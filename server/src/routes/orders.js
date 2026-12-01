@@ -26,19 +26,39 @@ router.post('/', async (req, res, next) => {
         if (!it.productId || !Number.isInteger(qty) || qty < 1) return fail(res, '商品参数错误')
         const [rows] = await conn.query('SELECT id, name, image, price, stock, freight FROM product WHERE id = ? FOR UPDATE', [it.productId])
         if (!rows.length) return fail(res, '商品不存在')
-        if (rows[0].stock < qty) return fail(res, `「${rows[0].name}」库存不足`)
-        lines.push({ ...rows[0], quantity: qty })
+        const line = { ...rows[0], quantity: qty, skuId: 0, skuSpecs: '' }
+        const sid = Number(it.skuId) || 0
+        if (sid > 0) {
+          const [skus] = await conn.query('SELECT id, product_id, specs, price, stock, image, status FROM product_sku WHERE id = ? FOR UPDATE', [sid])
+          if (!skus.length || skus[0].product_id !== Number(it.productId) || !skus[0].status) return fail(res, '规格不存在')
+          if (skus[0].stock < qty) return fail(res, `「${rows[0].name}」该规格库存不足`)
+          Object.assign(line, {
+            price: skus[0].price, stock: skus[0].stock,
+            image: skus[0].image || rows[0].image,
+            skuId: skus[0].id, skuSpecs: skus[0].specs
+          })
+        } else if (rows[0].stock < qty) {
+          return fail(res, `「${rows[0].name}」库存不足`)
+        }
+        lines.push(line)
       }
     } else if (fromCart) {
       const [rows] = await conn.query(
-        `SELECT p.id, p.name, p.image, p.price, p.stock, p.freight, ci.quantity, ci.id AS cartId
+        `SELECT p.id, p.name, p.freight, ci.quantity, ci.id AS cartId, ci.sku_id AS skuId,
+           COALESCE(NULLIF(s.image, ''), p.image) AS image,
+           COALESCE(s.price, p.price) AS price,
+           COALESCE(s.stock, p.stock) AS stock,
+           s.specs AS skuSpecs
          FROM cart_item ci JOIN product p ON p.id = ci.product_id
+         LEFT JOIN product_sku s ON s.id = ci.sku_id
          WHERE ci.user_id = ? AND ci.checked = 1 AND p.is_on_sale = 1 FOR UPDATE`,
         [req.user.id]
       )
       if (!rows.length) return fail(res, '请先勾选要结算的商品')
       for (const r of rows) {
         if (r.stock < r.quantity) return fail(res, `「${r.name}」库存不足`)
+        r.skuId = r.skuId || 0
+        r.skuSpecs = r.skuSpecs || ''
       }
       lines = rows
     } else {
@@ -79,9 +99,12 @@ router.post('/', async (req, res, next) => {
     }
     for (const l of lines) {
       await conn.query(
-        'INSERT INTO order_item (order_id, product_id, product_name, image, price, quantity) VALUES (?, ?, ?, ?, ?, ?)',
-        [orderId, l.id, l.name, l.image, l.price, l.quantity]
+        'INSERT INTO order_item (order_id, product_id, sku_id, sku_specs, product_name, image, price, quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [orderId, l.id, l.skuId || 0, l.skuSpecs || '', l.name, l.image, l.price, l.quantity]
       )
+      if (l.skuId > 0) {
+        await conn.query('UPDATE product_sku SET stock = stock - ? WHERE id = ?', [l.quantity, l.skuId])
+      }
       await conn.query('UPDATE product SET stock = stock - ?, sales = sales + ? WHERE id = ?', [l.quantity, l.quantity, l.id])
     }
     if (!directItems?.length) {
@@ -205,6 +228,9 @@ router.post('/:id/pay', async (req, res, next) => {
       const [items] = await conn.query('SELECT * FROM order_item WHERE order_id = ?', [req.params.id])
       await conn.beginTransaction()
       for (const it of items) {
+        if (it.sku_id > 0) {
+          await conn.query('UPDATE product_sku SET stock = stock + ? WHERE id = ?', [it.quantity, it.sku_id])
+        }
         await conn.query('UPDATE product SET stock = stock + ?, sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.quantity, it.product_id])
       }
       await conn.query('UPDATE orders SET status = ? WHERE id = ?', ['cancelled', req.params.id])
@@ -235,6 +261,9 @@ router.post('/:id/cancel', async (req, res, next) => {
     const [items] = await conn.query('SELECT * FROM order_item WHERE order_id = ?', [req.params.id])
     await conn.beginTransaction()
     for (const it of items) {
+      if (it.sku_id > 0) {
+        await conn.query('UPDATE product_sku SET stock = stock + ? WHERE id = ?', [it.quantity, it.sku_id])
+      }
       await conn.query('UPDATE product SET stock = stock + ?, sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.quantity, it.product_id])
     }
     await conn.query('UPDATE orders SET status = ? WHERE id = ?', ['cancelled', req.params.id])

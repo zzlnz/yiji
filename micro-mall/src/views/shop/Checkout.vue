@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { getProduct, createOrder, getAddresses, getAvailableCoupons } from '@/api/shop'
 import { useCartStore } from '@/stores/cart'
-import { formatPrice } from '@/utils/format'
+import { formatPrice, formatSku } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -65,7 +65,11 @@ const onSubmit = async () => {
     payload.remark = remark.value.trim()
     if (coupon.value) payload.couponId = coupon.value.id
     if (isDirect.value) {
-      payload.items = [{ productId: Number(route.query.productId), quantity: Number(route.query.quantity || 1) }]
+      payload.items = [{
+        productId: Number(route.query.productId),
+        quantity: Number(route.query.quantity || 1),
+        skuId: Number(route.query.skuId) || 0
+      }]
     }
     const order = await createOrder(payload)
     if (!addresses.value.length) {
@@ -84,7 +88,16 @@ onMounted(async () => {
   try {
     if (isDirect.value) {
       const p = await getProduct(route.query.productId)
-      lines.value = [{ ...p, quantity: Number(route.query.quantity || 1) }]
+      const sid = Number(route.query.skuId) || 0
+      const sku = sid > 0 ? p.skus?.find(s => s.id === sid) : null
+      lines.value = [{
+        ...p,
+        quantity: Number(route.query.quantity || 1),
+        skuId: sid,
+        skuSpecsText: sku ? formatSku(sku.specs) : '',
+        price: sku ? sku.price : p.price,
+        image: sku?.image || p.image
+      }]
     } else {
       await cart.init()
       lines.value = cart.checkedList
@@ -145,6 +158,7 @@ onMounted(async () => {
           <img :src="l.image" :alt="l.name" loading="lazy" />
           <div class="info">
             <div class="name">{{ l.name }}</div>
+            <div v-if="l.skuSpecsText" class="sku">{{ l.skuSpecsText }}</div>
             <div class="sub">{{ formatPrice(l.price) }} × {{ l.quantity }}</div>
           </div>
         </div>
@@ -280,6 +294,11 @@ onMounted(async () => {
 .info .name {
   font-size: 14px;
   line-height: 1.4;
+}
+.info .sku {
+  font-size: 12px;
+  color: var(--text-4);
+  margin-top: 2px;
 }
 .info .sub {
   font-size: 12px;

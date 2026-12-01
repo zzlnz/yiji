@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showConfirmDialog } from 'vant'
 import { getOrders, cancelOrder, receiveOrder } from '@/api/shop'
-import { formatPrice, orderStatusText, formatTime } from '@/utils/format'
+import { formatPrice, orderStatusText, formatTime, formatSku } from '@/utils/format'
 import OrderActions from '@/components/OrderActions.vue'
 import PageState from '@/components/PageState.vue'
 
@@ -116,7 +116,10 @@ const onReceive = async order => {
           </div>
           <div v-for="it in o.items" :key="it.id" class="item">
             <img :src="it.image" :alt="it.product_name" loading="lazy" />
-            <div class="name">{{ it.product_name }}</div>
+            <div class="goods-info">
+              <div class="name">{{ it.product_name }}</div>
+              <div v-if="formatSku(it.sku_specs)" class="specs">{{ formatSku(it.sku_specs) }}</div>
+            </div>
             <div class="qty">×{{ it.quantity }}</div>
           </div>
           <div class="foot">
@@ -208,12 +211,20 @@ const onReceive = async order => {
   object-fit: cover;
   background: var(--fill-2);
 }
-.item .name {
+.item .goods-info {
   flex: 1;
+  min-width: 0;
+}
+.item .name {
   font-size: 13px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.item .specs {
+  font-size: 11px;
+  color: var(--text-4);
+  margin-top: 2px;
 }
 .item .qty {
   font-size: 12px;

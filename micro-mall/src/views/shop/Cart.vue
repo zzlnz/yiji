@@ -85,6 +85,7 @@ const onCheckout = () => {
           <img :src="item.image" :alt="item.name" loading="lazy" @click="router.push(`/product/${item.productId}`)" />
           <div class="info">
             <div class="name">{{ item.name }}</div>
+            <div v-if="item.skuSpecsText" class="specs">{{ item.skuSpecsText }}</div>
             <div class="bottom">
               <span class="price">{{ formatPrice(item.price) }}</span>
               <van-stepper
@@ -188,6 +189,11 @@ const onCheckout = () => {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+}
+.info .specs {
+  font-size: 12px;
+  color: var(--text-4);
+  margin-top: 2px;
 }
 .bottom {
   display: flex;

@@ -43,24 +43,30 @@ export const useCartStore = defineStore('cart', {
       else this.items = []
       this.ready = true
     },
-    async add(product, quantity = 1) {
+    async add(product, quantity = 1, sku = null) {
       const user = useUserStore()
+      const skuId = sku?.id || 0
+      const effPrice = sku && sku.price != null ? sku.price : product.price
+      const effStock = sku && sku.stock != null ? sku.stock : product.stock
+      const effImage = sku?.image || product.image
       if (user.isUser) {
-        await addCart({ productId: product.id, quantity })
+        await addCart({ productId: product.id, quantity, skuId })
         this.items = await getCart()
       } else {
-        const hit = this.local.find(i => i.productId === product.id)
-        if (hit) hit.quantity = Math.min(hit.quantity + quantity, product.stock)
+        const hit = this.local.find(i => i.productId === product.id && (i.skuId || 0) === skuId)
+        if (hit) hit.quantity = Math.min(hit.quantity + quantity, effStock)
         else this.local.push({
-          id: `local-${product.id}`,
+          id: `local-${product.id}-${skuId}`,
           productId: product.id,
+          skuId,
           quantity,
           checked: 1,
           name: product.name,
-          image: product.image,
-          price: product.price,
-          stock: product.stock,
-          freight: product.freight
+          image: effImage,
+          price: effPrice,
+          stock: effStock,
+          freight: product.freight,
+          skuSpecsText: sku?.specsText || ''
         })
         this.saveLocal()
       }
@@ -109,7 +115,7 @@ export const useCartStore = defineStore('cart', {
     // 登录/注册成功后调用：合并本地车并清空
     async mergeIfNeeded() {
       if (this.local.length) {
-        this.items = await mergeCart(this.local.map(i => ({ productId: i.productId, quantity: i.quantity })))
+        this.items = await mergeCart(this.local.map(i => ({ productId: i.productId, quantity: i.quantity, skuId: i.skuId || 0 })))
         this.local = []
         this.saveLocal()
       } else {

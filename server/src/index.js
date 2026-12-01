@@ -2,6 +2,7 @@ import express from 'express'
 import cors from 'cors'
 import { pool } from './db.js'
 import { config } from './config.js'
+import { parseSpecGroups } from './utils/sku.js'
 import authRouter from './routes/auth.js'
 import cartRouter from './routes/cart.js'
 import ordersRouter from './routes/orders.js'
@@ -89,7 +90,12 @@ app.get('/api/products/:id', async (req, res, next) => {
     )
     if (!rows.length) return res.status(404).json({ code: 404, message: '商品不存在或已下架' })
     const [images] = await pool.query('SELECT url FROM product_image WHERE product_id = ? ORDER BY sort', [req.params.id])
-    ok(res, { ...rows[0], album: images.map(i => i.url) })
+    const [skus] = await pool.query(
+      'SELECT id, sku_code AS skuCode, specs, price, stock, image, status FROM product_sku WHERE product_id = ? AND status = 1 ORDER BY id',
+      [req.params.id]
+    )
+    const specGroups = parseSpecGroups(rows[0].specs)
+    ok(res, { ...rows[0], album: images.map(i => i.url), skus, specGroups })
   } catch (e) { next(e) }
 })
 

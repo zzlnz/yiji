@@ -2,12 +2,50 @@ import { Router } from 'express'
 import bcrypt from 'bcryptjs'
 import { pool } from '../db.js'
 import { authRequired } from '../middleware/auth.js'
+import { parseSpecGroups } from '../utils/sku.js'
 
 const router = Router()
 router.use(authRequired('admin'))
 
 const ok = (res, data) => res.json({ code: 0, message: 'ok', data })
 const fail = (res, message, status = 400) => res.status(status).json({ code: status, message })
+
+// 同步商品 SKU：有 id 更新、无 id 新增，未在列表中的删除；有 SKU 时回写商品总库存 / 起步价
+const syncSkus = async (productId, skus) => {
+  const list = Array.isArray(skus) ? skus : []
+  const keepIds = []
+  for (const k of list) {
+    const price = Number(k.price)
+    const stock = Number(k.stock)
+    const specs = typeof k.specs === 'string' ? k.specs : JSON.stringify(k.specs || [])
+    const status = k.status === 0 ? 0 : 1
+    if (k.id) {
+      keepIds.push(Number(k.id))
+      await pool.query(
+        'UPDATE product_sku SET specs = ?, price = ?, stock = ?, image = ?, status = ? WHERE id = ? AND product_id = ?',
+        [specs, Number.isFinite(price) ? price : 0, Number.isFinite(stock) ? stock : 0, k.image || '', status, k.id, productId]
+      )
+    } else {
+      const [r] = await pool.query(
+        'INSERT INTO product_sku (product_id, specs, price, stock, image, status) VALUES (?, ?, ?, ?, ?, ?)',
+        [productId, specs, Number.isFinite(price) ? price : 0, Number.isFinite(stock) ? stock : 0, k.image || '', status]
+      )
+      keepIds.push(r.insertId)
+    }
+  }
+  if (keepIds.length) {
+    await pool.query('DELETE FROM product_sku WHERE product_id = ? AND id NOT IN (?)', [productId, keepIds])
+  } else {
+    await pool.query('DELETE FROM product_sku WHERE product_id = ?', [productId])
+  }
+  if (list.length) {
+    const [[agg]] = await pool.query(
+      'SELECT COALESCE(SUM(stock), 0) AS totalStock, COALESCE(MIN(price), 0) AS minPrice FROM product_sku WHERE product_id = ? AND status = 1',
+      [productId]
+    )
+    await pool.query('UPDATE product SET stock = ?, price = ? WHERE id = ?', [agg.totalStock, agg.minPrice, productId])
+  }
+}
 
 /* ---------- 分类管理 ---------- */
 
@@ -109,7 +147,9 @@ router.get('/products/:id', async (req, res, next) => {
     const [rows] = await pool.query('SELECT * FROM product WHERE id = ?', [req.params.id])
     if (!rows.length) return fail(res, '商品不存在', 404)
     const [images] = await pool.query('SELECT url FROM product_image WHERE product_id = ? ORDER BY sort', [req.params.id])
-    ok(res, { ...rows[0], album: images.map(i => i.url) })
+    const [skus] = await pool.query('SELECT id, sku_code AS skuCode, specs, price, stock, image, status FROM product_sku WHERE product_id = ? ORDER BY id', [req.params.id])
+    const specGroups = parseSpecGroups(rows[0].specs)
+    ok(res, { ...rows[0], album: images.map(i => i.url), skus, specGroups })
   } catch (e) { next(e) }
 })
 
@@ -129,6 +169,7 @@ router.post('/products', async (req, res, next) => {
     for (let i = 0; i < album.length; i++) {
       await pool.query('INSERT INTO product_image (product_id, url, sort) VALUES (?, ?, ?)', [result.insertId, album[i], i])
     }
+    if (Array.isArray(b.skus)) await syncSkus(result.insertId, b.skus)
     ok(res, { id: result.insertId })
   } catch (e) { next(e) }
 })
@@ -141,6 +182,7 @@ router.post('/products/batch', async (req, res, next) => {
     if (!['onSale', 'offSale', 'delete'].includes(action)) return fail(res, '不支持的批量操作')
     if (action === 'delete') {
       await pool.query('DELETE FROM product_image WHERE product_id IN (?)', [ids])
+      await pool.query('DELETE FROM product_sku WHERE product_id IN (?)', [ids])
       await pool.query('DELETE FROM cart_item WHERE product_id IN (?)', [ids])
       await pool.query('DELETE FROM product WHERE id IN (?)', [ids])
     } else {
@@ -169,6 +211,7 @@ router.put('/products/:id', async (req, res, next) => {
         await pool.query('INSERT INTO product_image (product_id, url, sort) VALUES (?, ?, ?)', [req.params.id, b.album[i], i])
       }
     }
+    if (Array.isArray(b.skus)) await syncSkus(Number(req.params.id), b.skus)
     ok(res, null)
   } catch (e) { next(e) }
 })
@@ -176,6 +219,7 @@ router.put('/products/:id', async (req, res, next) => {
 router.delete('/products/:id', async (req, res, next) => {
   try {
     await pool.query('DELETE FROM product_image WHERE product_id = ?', [req.params.id])
+    await pool.query('DELETE FROM product_sku WHERE product_id = ?', [req.params.id])
     await pool.query('DELETE FROM cart_item WHERE product_id = ?', [req.params.id])
     await pool.query('DELETE FROM product WHERE id = ?', [req.params.id])
     ok(res, null)
@@ -235,6 +279,9 @@ router.post('/orders/:id/refund', async (req, res, next) => {
     const [items] = await conn.query('SELECT * FROM order_item WHERE order_id = ?', [req.params.id])
     await conn.beginTransaction()
     for (const it of items) {
+      if (it.sku_id > 0) {
+        await conn.query('UPDATE product_sku SET stock = stock + ? WHERE id = ?', [it.quantity, it.sku_id])
+      }
       await conn.query('UPDATE product SET stock = stock + ?, sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.quantity, it.product_id])
     }
     await conn.query('UPDATE after_sale SET status = ?, handled_at = NOW() WHERE id = ?', ['done', sales[0].id])
@@ -308,6 +355,9 @@ router.post('/after-sales/:id/approve', async (req, res, next) => {
     await conn.beginTransaction()
     if (a.type === 'return_refund') {
       for (const it of items) {
+        if (it.sku_id > 0) {
+          await conn.query('UPDATE product_sku SET stock = stock + ? WHERE id = ?', [it.quantity, it.sku_id])
+        }
         await conn.query('UPDATE product SET stock = stock + ?, sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.quantity, it.product_id])
       }
     }

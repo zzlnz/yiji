@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showImagePreview } from 'vant'
 import { getProduct, getProductReviews } from '@/api/shop'
-import { formatPrice, formatTime } from '@/utils/format'
+import { formatPrice, formatTime, formatSku } from '@/utils/format'
 import { useCartStore } from '@/stores/cart'
 import { useUserStore } from '@/stores/user'
 import { useFavoritesStore } from '@/stores/favorites'
@@ -26,6 +26,64 @@ const skuMode = ref('cart')
 const quantity = ref(1)
 const activeTab = ref(0)
 const reviews = ref({ list: [], count: 0, avg: 0 })
+const selectedSpecs = ref({}) // { 颜色: '黑色', 尺码: 'M' }
+
+// 把 SKU 的 specs JSON 解析成 { 规格名: 规格值 } 映射
+const skuSpecMap = sku => {
+  try {
+    const m = {}
+    JSON.parse(sku.specs).forEach(s => { m[s.name] = s.value })
+    return m
+  } catch { return {} }
+}
+
+const hasSku = computed(() => !!(product.value?.specGroups?.length && product.value?.skus?.length))
+const specGroups = computed(() => product.value?.specGroups || [])
+const allSelected = computed(() => hasSku.value && specGroups.value.every(g => selectedSpecs.value[g.name]))
+
+// 所有规格选完后命中的 SKU
+const matchedSku = computed(() => {
+  if (!hasSku.value || !allSelected.value) return null
+  return product.value.skus.find(s => {
+    const m = skuSpecMap(s)
+    return specGroups.value.every(g => m[g.name] === selectedSpecs.value[g.name])
+  }) || null
+})
+
+const currentPrice = computed(() => (matchedSku.value ? matchedSku.value.price : product.value?.price))
+const currentStock = computed(() => (matchedSku.value ? matchedSku.value.stock : product.value?.stock) ?? 0)
+const currentImage = computed(() => matchedSku.value?.image || product.value?.image)
+const selectedText = computed(() =>
+  hasSku.value ? specGroups.value.map(g => selectedSpecs.value[g.name] || `请选择${g.name}`).join(' / ') : (product.value?.specs || '默认')
+)
+
+// 某规格值是否可选（无货或与已选冲突时置灰）
+const isValueDisabled = (gName, value) => {
+  if (!product.value?.skus?.length) return false
+  return !product.value.skus.some(s => {
+    if (Number(s.stock) <= 0) return false
+    const m = skuSpecMap(s)
+    if (m[gName] !== value) return false
+    return specGroups.value.every(g => g.name === gName || !selectedSpecs.value[g.name] || m[g.name] === selectedSpecs.value[g.name])
+  })
+}
+
+const selectSpec = (gName, value) => {
+  if (isValueDisabled(gName, value)) return
+  selectedSpecs.value = { ...selectedSpecs.value, [gName]: value }
+}
+
+// 打开弹层 / 加载商品时，顺序预选第一个有货组合
+const initSelection = () => {
+  const sel = {}
+  if (hasSku.value) {
+    for (const g of specGroups.value) {
+      const first = g.values.find(v => !isValueDisabled(g.name, v))
+      if (first) sel[g.name] = first
+    }
+  }
+  selectedSpecs.value = sel
+}
 
 const isFav = computed(() => !!product.value && fav.isFav(product.value.id))
 const reviewTabTitle = computed(() => (reviews.value.count ? `评价(${reviews.value.count})` : '评价'))
@@ -41,26 +99,40 @@ const images = computed(() => {
 
 const openSku = mode => {
   skuMode.value = mode
+  initSelection()
   quantity.value = 1
   showSku.value = true
 }
 
 const skuImgRef = ref(null)
 const onSkuConfirm = async () => {
+  if (hasSku.value) {
+    if (!allSelected.value) { showToast('请选择完整规格'); return }
+    if (!matchedSku.value) { showToast('该规格已售罄'); return }
+    if (Number(matchedSku.value.stock) < quantity.value) { showToast('该规格库存不足'); return }
+  } else if (Number(product.value.stock) < quantity.value) {
+    showToast('库存不足'); return
+  }
   // 弹层关闭前先记录商品图位置，作为加购飞入动画起点
   const rect = skuImgRef.value?.getBoundingClientRect()
-  const image = product.value.image
+  const image = currentImage.value
+  const skuArg = matchedSku.value
+    ? {
+        id: matchedSku.value.id, price: matchedSku.value.price, stock: matchedSku.value.stock,
+        image: matchedSku.value.image, specsText: formatSku(matchedSku.value.specs)
+      }
+    : null
   showSku.value = false
   if (skuMode.value === 'cart') {
     try {
-      await cart.add(product.value, quantity.value)
+      await cart.add(product.value, quantity.value, skuArg)
       flyToCart(rect, image)
       showToast('已加入购物车')
     } catch (e) {
       showToast(e.message)
     }
   } else {
-    router.push({ path: '/checkout', query: { productId: product.value.id, quantity: quantity.value } })
+    router.push({ path: '/checkout', query: { productId: product.value.id, quantity: quantity.value, skuId: matchedSku.value?.id || 0 } })
   }
 }
 
@@ -74,6 +146,7 @@ const load = async () => {
     ])
     product.value = p
     history.add(p.id)
+    initSelection()
     if (rv) reviews.value = rv
   } catch {
     error.value = true
@@ -108,17 +181,17 @@ onMounted(load)
 
       <div class="price-block">
         <div class="price-row">
-          <span class="price">{{ formatPrice(product.price) }}</span>
+          <span class="price">{{ formatPrice(currentPrice) }}</span>
           <span v-if="product.original_price" class="origin">{{ formatPrice(product.original_price) }}</span>
         </div>
         <div class="meta">
           <span>运费：{{ Number(product.freight) > 0 ? formatPrice(product.freight) : '包邮' }}</span>
-          <span :class="{ 'low-stock': product.stock > 0 && product.stock < 10 }">
-            {{ product.stock === 0 ? '已售罄' : product.stock < 10 ? `仅剩${product.stock}件，抢购从速` : `剩余${product.stock}件` }}
+          <span :class="{ 'low-stock': currentStock > 0 && currentStock < 10 }">
+            {{ currentStock === 0 ? '已售罄' : currentStock < 10 ? `仅剩${currentStock}件，抢购从速` : `剩余${currentStock}件` }}
           </span>
         </div>
         <div class="title">{{ product.name }}</div>
-        <div class="specs">规格：{{ product.specs || '默认' }}</div>
+        <div class="specs">{{ hasSku ? '已选：' + selectedText : '规格：' + (product.specs || '默认') }}</div>
       </div>
 
       <van-cell-group inset class="cells">
@@ -130,8 +203,8 @@ onMounted(load)
         <van-tab title="参数">
           <van-cell-group inset>
             <van-cell title="品牌" :value="product.brand || '—'" />
-            <van-cell title="价格" :value="formatPrice(product.price)" />
-            <van-cell title="规格" :value="product.specs || '—'" />
+            <van-cell title="价格" :value="formatPrice(currentPrice)" />
+            <van-cell title="规格" :value="hasSku ? selectedText : (product.specs || '—')" />
             <van-cell title="分类" :value="product.category_name" />
           </van-cell-group>
         </van-tab>
@@ -171,19 +244,34 @@ onMounted(load)
 
       <van-popup v-model:show="showSku" position="bottom" round class="sku-popup">
         <div class="sku-head">
-          <img ref="skuImgRef" :src="product.image" :alt="product.name" loading="lazy" />
-          <div>
-            <div class="sku-price">{{ formatPrice(product.price) }}</div>
-            <div class="sku-stock">库存{{ product.stock }}件 · 规格：{{ product.specs || '默认' }}</div>
+          <img ref="skuImgRef" :src="currentImage" :alt="product.name" loading="lazy" />
+          <div class="sku-info">
+            <div class="sku-price">{{ formatPrice(currentPrice) }}</div>
+            <div class="sku-stock">库存{{ currentStock }}件</div>
+            <div class="sku-selected">{{ hasSku ? '已选：' + selectedText : '规格：' + (product.specs || '默认') }}</div>
+          </div>
+        </div>
+        <div v-if="hasSku" class="sku-specs">
+          <div v-for="g in specGroups" :key="g.name" class="spec-group">
+            <div class="spec-label">{{ g.name }}</div>
+            <div class="spec-values">
+              <span
+                v-for="v in g.values"
+                :key="v"
+                class="spec-tag"
+                :class="{ active: selectedSpecs[g.name] === v, disabled: isValueDisabled(g.name, v) }"
+                @click="selectSpec(g.name, v)"
+              >{{ v }}</span>
+            </div>
           </div>
         </div>
         <van-cell title="购买数量">
           <template #value>
-            <van-stepper v-model="quantity" :min="1" :max="product.stock" integer />
+            <van-stepper v-model="quantity" :min="1" :max="currentStock || 1" integer />
           </template>
         </van-cell>
         <div class="sku-actions">
-          <van-button block round type="danger" @click="onSkuConfirm">
+          <van-button block round type="danger" :disabled="hasSku && (!allSelected || currentStock === 0)" @click="onSkuConfirm">
             {{ skuMode === 'cart' ? '加入购物车' : '立即购买' }}
           </van-button>
         </div>
@@ -289,6 +377,53 @@ onMounted(load)
 }
 .sku-actions {
   padding: 16px;
+}
+.sku-info {
+  flex: 1;
+  min-width: 0;
+}
+.sku-selected {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-top: 4px;
+}
+.sku-specs {
+  padding: 4px 16px 8px;
+}
+.spec-group {
+  margin-bottom: 12px;
+}
+.spec-label {
+  font-size: 13px;
+  color: var(--text-3);
+  margin-bottom: 8px;
+}
+.spec-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.spec-tag {
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--fill-2);
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.15s;
+}
+.spec-tag.active {
+  color: var(--brand);
+  border-color: var(--brand);
+  background: var(--surface);
+  font-weight: 600;
+}
+.spec-tag.disabled {
+  color: var(--text-5);
+  text-decoration: line-through;
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 .low-stock {
   color: var(--brand);

@@ -23,3 +23,27 @@ export const afterSaleTypeText = {
 }
 
 export const formatTime = t => (t ? String(t).replace('T', ' ').slice(0, 16) : '')
+
+// 解析 product.specs：新版规格组 JSON，旧版纯文本返回 null
+export const parseSpecGroups = specs => {
+  if (!specs) return null
+  try {
+    const arr = JSON.parse(specs)
+    if (Array.isArray(arr) && arr.length && arr.every(g => g && g.name && Array.isArray(g.values))) return arr
+  } catch {
+    /* 旧版纯文本 */
+  }
+  return null
+}
+
+// SKU 规格展示文本：解析 JSON → "颜色:黑色 尺码:M"，纯文本原样返回
+export const formatSku = specs => {
+  if (!specs) return ''
+  try {
+    const arr = typeof specs === 'string' ? JSON.parse(specs) : specs
+    if (Array.isArray(arr) && arr.length) return arr.map(s => `${s.name}:${s.value}`).join(' ')
+  } catch {
+    return String(specs)
+  }
+  return String(specs)
+}

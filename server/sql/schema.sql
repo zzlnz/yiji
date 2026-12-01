@@ -2,7 +2,7 @@
 CREATE DATABASE IF NOT EXISTS micro_mall DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE micro_mall;
 
-DROP TABLE IF EXISTS visit_log, chat_record, message_group, after_sale, review, order_item, orders, cart_item, product_image, product, category, user_coupon, coupon, address, user, admin_user, lottery_log, check_in;
+DROP TABLE IF EXISTS visit_log, chat_record, message_group, after_sale, review, order_item, orders, cart_item, product_sku, product_image, product, category, user_coupon, coupon, address, user, admin_user, lottery_log, check_in;
 
 CREATE TABLE admin_user (
   id INT PRIMARY KEY AUTO_INCREMENT,
@@ -66,14 +66,30 @@ CREATE TABLE product_image (
   KEY idx_product (product_id)
 ) ENGINE=InnoDB;
 
+-- 多规格 SKU：同一商品的不同规格组合，拥有独立价格 / 库存 / 图片
+-- specs 存规格快照 JSON，如 [{"name":"颜色","value":"红"},{"name":"尺码","value":"L"}]
+CREATE TABLE product_sku (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  product_id INT NOT NULL,
+  sku_code VARCHAR(50) NOT NULL DEFAULT '',
+  specs VARCHAR(255) NOT NULL DEFAULT '',
+  price DECIMAL(10,2) NOT NULL,
+  stock INT NOT NULL DEFAULT 0,
+  image VARCHAR(255) NOT NULL DEFAULT '',
+  status TINYINT NOT NULL DEFAULT 1,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_product (product_id)
+) ENGINE=InnoDB;
+
 CREATE TABLE cart_item (
   id INT PRIMARY KEY AUTO_INCREMENT,
   user_id INT NOT NULL,
   product_id INT NOT NULL,
+  sku_id INT NOT NULL DEFAULT 0,
   quantity INT NOT NULL DEFAULT 1,
   checked TINYINT NOT NULL DEFAULT 1,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uk_user_product (user_id, product_id)
+  UNIQUE KEY uk_user_product_sku (user_id, product_id, sku_id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE orders (
@@ -98,6 +114,8 @@ CREATE TABLE order_item (
   id INT PRIMARY KEY AUTO_INCREMENT,
   order_id INT NOT NULL,
   product_id INT NOT NULL,
+  sku_id INT NOT NULL DEFAULT 0,
+  sku_specs VARCHAR(255) NOT NULL DEFAULT '',
   product_name VARCHAR(100) NOT NULL,
   image VARCHAR(255) NOT NULL DEFAULT '',
   price DECIMAL(10,2) NOT NULL,

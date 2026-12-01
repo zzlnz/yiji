@@ -1,11 +1,11 @@
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getAdminCategories, getAdminProducts, getAdminProduct, addProduct, updateProduct, deleteProduct, batchProducts, uploadImage
 } from '@/api/admin'
-import { formatPrice } from '@/utils/format'
+import { formatPrice, formatSku } from '@/utils/format'
 
 const route = useRoute()
 const loading = ref(false)
@@ -88,9 +88,81 @@ const saving = ref(false)
 const emptyForm = () => ({
   id: null, name: '', categoryId: null, price: null, originalPrice: null,
   stock: 0, freight: 0, brand: '', specs: '', description: '',
-  image: '', album: [], isNew: false, isHot: false
+  image: '', album: [], isNew: false, isHot: false,
+  multiSpec: false, specGroups: [], skus: []
 })
 const form = reactive(emptyForm())
+
+/* ---------- 多规格 SKU ---------- */
+// 把规格组合归一化为可比较的 key
+const specKey = specs => {
+  try {
+    const arr = typeof specs === 'string' ? JSON.parse(specs) : specs
+    return JSON.stringify((arr || []).slice().sort((a, b) => a.name.localeCompare(b.name)))
+  } catch {
+    return String(specs)
+  }
+}
+
+// 根据规格组的笛卡尔积重建 SKU 列表，保留已编辑的价格/库存/图片/ID
+const rebuildSkus = () => {
+  const groups = (form.specGroups || []).filter(g => g.name && g.values?.length)
+  if (!groups.length) { form.skus = []; return }
+  const combos = groups.reduce(
+    (acc, g) => acc.flatMap(a => g.values.map(v => [...a, { name: g.name, value: v }])),
+    [[]]
+  )
+  const exist = {}
+  ;(form.skus || []).forEach(s => { exist[specKey(s.specs)] = s })
+  form.skus = combos.map(combo => {
+    const specs = JSON.stringify(combo)
+    const old = exist[specKey(specs)]
+    return {
+      id: old?.id,
+      specs,
+      price: old?.price != null ? old.price : form.price,
+      stock: old?.stock != null ? old.stock : 0,
+      image: old?.image || '',
+      status: old?.status ?? 1
+    }
+  })
+}
+
+watch(() => form.specGroups, rebuildSkus, { deep: true })
+
+const addSpecGroup = () => {
+  form.specGroups.push({ name: '', values: [] })
+}
+const removeSpecGroup = i => {
+  form.specGroups.splice(i, 1)
+}
+const addSpecValue = (group, val) => {
+  const v = (val || '').trim()
+  if (!v || group.values.includes(v)) return
+  group.values.push(v)
+  // 通过重新赋值触发 watch（直接 push 已能被 deep 捕获，这里保险地整体重写）
+  form.specGroups = [...form.specGroups]
+}
+const removeSpecValue = (group, i) => {
+  group.values.splice(i, 1)
+  form.specGroups = [...form.specGroups]
+}
+const toggleMultiSpec = val => {
+  if (val) {
+    // 开启：若当前 specs 是可解析的规格组则复用，否则给一个空组便于编辑
+    try {
+      const arr = JSON.parse(form.specs)
+      if (Array.isArray(arr) && arr.every(g => g.name && Array.isArray(g.values))) {
+        form.specGroups = arr
+        return
+      }
+    } catch { /* 非 JSON，忽略 */ }
+    form.specGroups = [{ name: '', values: [] }]
+  } else {
+    form.specGroups = []
+    form.skus = []
+  }
+}
 
 const openAdd = () => {
   isEdit.value = false
@@ -101,6 +173,7 @@ const openAdd = () => {
 const openEdit = async row => {
   try {
     const detail = await getAdminProduct(row.id)
+    const specGroups = detail.specGroups || null
     isEdit.value = true
     Object.assign(form, emptyForm(), {
       id: row.id,
@@ -116,8 +189,19 @@ const openEdit = async row => {
       image: row.image,
       album: detail.album || [],
       isNew: !!row.is_new,
-      isHot: !!row.is_hot
+      isHot: !!row.is_hot,
+      multiSpec: !!specGroups,
+      specGroups: specGroups ? specGroups.map(g => ({ name: g.name, values: [...g.values] })) : [],
+      skus: (detail.skus || []).map(s => ({
+        id: s.id, specs: s.specs, price: Number(s.price), stock: s.stock, image: s.image || '', status: s.status
+      }))
     })
+    // 已有规格组时以现有 SKU 为准，不再按空规格重建
+    if (specGroups && detail.skus?.length) {
+      form.skus = (detail.skus || []).map(s => ({
+        id: s.id, specs: s.specs, price: Number(s.price), stock: s.stock, image: s.image || '', status: s.status
+      }))
+    }
     dialogVisible.value = true
   } catch (e) {
     ElMessage.error(e.message)
@@ -161,6 +245,14 @@ const save = async () => {
   if (!form.name.trim()) return ElMessage.warning('请输入商品名称')
   if (!form.categoryId) return ElMessage.warning('请选择所属分类')
   if (form.price == null || form.price < 0) return ElMessage.warning('请输入正确的价格')
+  if (form.multiSpec) {
+    if (!form.specGroups.length) return ElMessage.warning('请至少添加一个规格组')
+    for (const g of form.specGroups) {
+      if (!g.name.trim()) return ElMessage.warning('请填写规格组名称')
+      if (!g.values.length) return ElMessage.warning(`规格组「${g.name}」请至少添加一个规格值`)
+    }
+    if (!form.skus.length) return ElMessage.warning('未生成 SKU，请检查规格组')
+  }
   saving.value = true
   try {
     const payload = {
@@ -171,12 +263,15 @@ const save = async () => {
       stock: form.stock,
       freight: form.freight,
       brand: form.brand,
-      specs: form.specs,
+      specs: form.multiSpec ? JSON.stringify(form.specGroups) : form.specs,
       description: form.description,
       image: form.image,
       album: form.album,
       isNew: form.isNew,
-      isHot: form.isHot
+      isHot: form.isHot,
+      skus: form.multiSpec
+        ? form.skus.map(k => ({ id: k.id, specs: k.specs, price: k.price, stock: k.stock, image: k.image, status: k.status }))
+        : []
     }
     if (isEdit.value) await updateProduct(form.id, payload)
     else await addProduct(payload)
@@ -352,7 +447,8 @@ const batchAction = async action => {
           </el-col>
           <el-col :span="12">
             <el-form-item label="价格" required>
-              <el-input-number v-model="form.price" :min="0" :precision="2" :step="1" controls-position="right" style="width: 100%" />
+              <el-input-number v-model="form.price" :min="0" :precision="2" :step="1" :disabled="form.multiSpec" controls-position="right" style="width: 100%" />
+              <div v-if="form.multiSpec" class="form-tip">多规格价格由各 SKU 汇总（取起步价）</div>
             </el-form-item>
           </el-col>
         </el-row>
@@ -364,7 +460,8 @@ const batchAction = async action => {
           </el-col>
           <el-col :span="12">
             <el-form-item label="库存">
-              <el-input-number v-model="form.stock" :min="0" controls-position="right" style="width: 100%" />
+              <el-input-number v-model="form.stock" :min="0" :disabled="form.multiSpec" controls-position="right" style="width: 100%" />
+              <div v-if="form.multiSpec" class="form-tip">多规格库存由各 SKU 汇总</div>
             </el-form-item>
           </el-col>
         </el-row>
@@ -380,7 +477,54 @@ const batchAction = async action => {
             </el-form-item>
           </el-col>
         </el-row>
-        <el-form-item label="规格">
+        <el-form-item label="多规格">
+          <el-switch v-model="form.multiSpec" @change="toggleMultiSpec" active-text="开启多规格 SKU" />
+        </el-form-item>
+        <template v-if="form.multiSpec">
+          <el-form-item label="规格组">
+            <div class="spec-groups">
+              <div v-for="(g, gi) in form.specGroups" :key="gi" class="spec-group-row">
+                <el-input v-model="g.name" placeholder="规格名，如：颜色" style="width: 110px" />
+                <div class="tag-list">
+                  <el-tag v-for="(v, vi) in g.values" :key="vi" closable @close="removeSpecValue(g, vi)" style="margin-right: 6px">{{ v }}</el-tag>
+                  <el-input
+                    v-model="g._input"
+                    placeholder="输入后回车添加"
+                    size="small"
+                    style="width: 130px"
+                    @keyup.enter="addSpecValue(g, g._input); g._input = ''"
+                  />
+                </div>
+                <el-button link type="danger" @click="removeSpecGroup(gi)">删除组</el-button>
+              </div>
+              <el-button size="small" @click="addSpecGroup">+ 添加规格组</el-button>
+            </div>
+          </el-form-item>
+          <el-form-item label="SKU 列表">
+            <el-table :data="form.skus" size="small" border class="sku-table">
+              <el-table-column label="规格" min-width="170">
+                <template #default="{ row }">{{ formatSku(row.specs) }}</template>
+              </el-table-column>
+              <el-table-column label="价格" width="140">
+                <template #default="{ row }">
+                  <el-input-number v-model="row.price" :min="0" :precision="2" controls-position="right" size="small" style="width: 100%" />
+                </template>
+              </el-table-column>
+              <el-table-column label="库存" width="120">
+                <template #default="{ row }">
+                  <el-input-number v-model="row.stock" :min="0" controls-position="right" size="small" style="width: 100%" />
+                </template>
+              </el-table-column>
+              <el-table-column label="图片" min-width="140">
+                <template #default="{ row }">
+                  <el-input v-model="row.image" placeholder="留空则用主图" size="small" />
+                </template>
+              </el-table-column>
+            </el-table>
+            <div class="form-tip">共 {{ form.skus.length }} 个 SKU；保存后价格 / 库存将自动汇总到商品</div>
+          </el-form-item>
+        </template>
+        <el-form-item v-else label="规格">
           <el-input v-model="form.specs" maxlength="255" placeholder="如：黑色 / 128G" />
         </el-form-item>
         <el-form-item label="商品简介">
@@ -531,5 +675,32 @@ const batchAction = async action => {
 .album-add:hover {
   border-color: var(--admin-primary);
   color: var(--admin-primary);
+}
+.form-tip {
+  font-size: 12px;
+  color: var(--admin-text-3);
+  margin-top: 4px;
+  line-height: 1.5;
+}
+.spec-groups {
+  width: 100%;
+}
+.spec-group-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.tag-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 1;
+  min-width: 200px;
+}
+.sku-table {
+  width: 100%;
 }
 </style>
