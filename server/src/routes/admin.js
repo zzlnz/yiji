@@ -720,4 +720,142 @@ router.post('/users/:id/reset-password', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
+/* ============ 评价审核管理 ============ */
+// 评价列表（关键字 / 评分 / 状态 / 商品 筛选 + 分页）
+router.get('/reviews', async (req, res, next) => {
+  const { keyword = '', rating = '', status = '', productId = '', page = 1, pageSize = 10 } = req.query
+  const where = []
+  const args = []
+  if (keyword) { where.push('(r.content LIKE ? OR p.name LIKE ? OR u.nickname LIKE ?)'); args.push(`%${keyword}%`, `%${keyword}%`, `%${keyword}%`) }
+  if (rating) { where.push('r.rating = ?'); args.push(Number(rating)) }
+  if (status !== '') { where.push('r.status = ?'); args.push(Number(status)) }
+  if (productId) { where.push('r.product_id = ?'); args.push(Number(productId)) }
+  const ws = where.length ? 'WHERE ' + where.join(' AND ') : ''
+  const pg = Number(page), ps = Number(pageSize)
+  try {
+    const [[t]] = await pool.query(`SELECT COUNT(*) c FROM review r LEFT JOIN product p ON p.id=r.product_id LEFT JOIN user u ON u.id=r.user_id ${ws}`, args)
+    const [rows] = await pool.query(
+      `SELECT r.*, p.name AS productName, p.image AS productImage, u.nickname, u.avatar
+       FROM review r LEFT JOIN product p ON p.id=r.product_id LEFT JOIN user u ON u.id=r.user_id
+       ${ws} ORDER BY r.id DESC LIMIT ? OFFSET ?`, [...args, ps, (pg - 1) * ps]
+    )
+    ok(res, { list: rows, total: t.c })
+  } catch (e) { next(e) }
+})
+// 显示 / 隐藏评价
+router.put('/reviews/:id/status', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    const status = Number(req.body?.status) === 0 ? 0 : 1
+    const [r] = await pool.query('UPDATE review SET status = ? WHERE id = ?', [status, id])
+    if (!r.affectedRows) return fail(res, '评价不存在', 404)
+    ok(res, { id, status })
+  } catch (e) { next(e) }
+})
+// 商家回复
+router.put('/reviews/:id/reply', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    const reply = String(req.body?.reply || '').slice(0, 500)
+    const [r] = await pool.query('UPDATE review SET reply = ? WHERE id = ?', [reply, id])
+    if (!r.affectedRows) return fail(res, '评价不存在', 404)
+    ok(res, { id, reply })
+  } catch (e) { next(e) }
+})
+// 删除评价
+router.delete('/reviews/:id', async (req, res, next) => {
+  try {
+    const [r] = await pool.query('DELETE FROM review WHERE id = ?', [Number(req.params.id)])
+    if (!r.affectedRows) return fail(res, '评价不存在', 404)
+    ok(res, { id: Number(req.params.id) })
+  } catch (e) { next(e) }
+})
+
+/* ============ 客服工作台 ============ */
+// 会话列表：每用户一条，含最后消息与未读数
+router.get('/chat/sessions', async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(`
+      SELECT c.user_id, u.nickname, u.avatar, u.phone,
+        (SELECT content FROM chat_record WHERE user_id = c.user_id ORDER BY id DESC LIMIT 1) AS last_content,
+        (SELECT created_at FROM chat_record WHERE user_id = c.user_id ORDER BY id DESC LIMIT 1) AS last_time,
+        (SELECT COUNT(*) FROM chat_record WHERE user_id = c.user_id AND sender = 'user' AND is_read = 0) AS unread,
+        (SELECT COUNT(*) FROM chat_record WHERE user_id = c.user_id) AS total
+      FROM (SELECT DISTINCT user_id FROM chat_record) c
+      LEFT JOIN user u ON u.id = c.user_id
+      ORDER BY last_time DESC
+    `)
+    ok(res, rows)
+  } catch (e) { next(e) }
+})
+// 某用户的全部消息（读取后标记已读）
+router.get('/chat/:userId', async (req, res, next) => {
+  try {
+    const uid = Number(req.params.userId)
+    const [rows] = await pool.query('SELECT * FROM chat_record WHERE user_id = ? ORDER BY id ASC', [uid])
+    await pool.query("UPDATE chat_record SET is_read = 1 WHERE user_id = ? AND sender = 'user'", [uid])
+    ok(res, rows)
+  } catch (e) { next(e) }
+})
+// 客服回复
+router.post('/chat/:userId', async (req, res, next) => {
+  try {
+    const uid = Number(req.params.userId)
+    const content = String(req.body?.content || '').trim()
+    if (!content) return fail(res, '内容不能为空')
+    const [g] = await pool.query('SELECT group_id FROM chat_record WHERE user_id = ? ORDER BY id DESC LIMIT 1', [uid])
+    const groupId = g[0]?.group_id || 1
+    const [r] = await pool.query(
+      'INSERT INTO chat_record (user_id, group_id, sender, content, is_read) VALUES (?, ?, ?, ?, ?)',
+      [uid, groupId, 'service', content.slice(0, 500), 0]
+    )
+    await pool.query("UPDATE chat_record SET is_read = 1 WHERE user_id = ? AND sender = 'user'", [uid])
+    const [[row]] = await pool.query('SELECT * FROM chat_record WHERE id = ?', [r.insertId])
+    ok(res, row)
+  } catch (e) { next(e) }
+})
+// 标记会话已读
+router.post('/chat/:userId/read', async (req, res, next) => {
+  try {
+    const uid = Number(req.params.userId)
+    await pool.query("UPDATE chat_record SET is_read = 1 WHERE user_id = ? AND sender = 'user'", [uid])
+    ok(res, { userId: uid })
+  } catch (e) { next(e) }
+})
+
+/* ============ 快捷回复 ============ */
+router.get('/quick-replies', async (req, res, next) => {
+  try {
+    const [rows] = await pool.query('SELECT * FROM quick_reply ORDER BY sort DESC, id ASC')
+    ok(res, rows)
+  } catch (e) { next(e) }
+})
+router.post('/quick-replies', async (req, res, next) => {
+  try {
+    const content = String(req.body?.content || '').trim().slice(0, 255)
+    if (!content) return fail(res, '内容不能为空')
+    const sort = Number(req.body?.sort) || 0
+    const [r] = await pool.query('INSERT INTO quick_reply (content, sort) VALUES (?, ?)', [content, sort])
+    ok(res, { id: r.insertId, content, sort })
+  } catch (e) { next(e) }
+})
+router.put('/quick-replies/:id', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    const content = String(req.body?.content || '').trim().slice(0, 255)
+    if (!content) return fail(res, '内容不能为空')
+    const sort = Number(req.body?.sort) || 0
+    const [r] = await pool.query('UPDATE quick_reply SET content = ?, sort = ? WHERE id = ?', [content, sort, id])
+    if (!r.affectedRows) return fail(res, '不存在', 404)
+    ok(res, { id, content, sort })
+  } catch (e) { next(e) }
+})
+router.delete('/quick-replies/:id', async (req, res, next) => {
+  try {
+    const [r] = await pool.query('DELETE FROM quick_reply WHERE id = ?', [Number(req.params.id)])
+    if (!r.affectedRows) return fail(res, '不存在', 404)
+    ok(res, { id: Number(req.params.id) })
+  } catch (e) { next(e) }
+})
+
 export default router

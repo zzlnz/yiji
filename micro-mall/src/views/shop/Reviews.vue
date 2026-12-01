@@ -38,12 +38,16 @@ onMounted(load)
         <div class="head">
           <img :src="r.productImage" :alt="r.productName" loading="lazy" />
           <div class="info">
-            <div class="name">{{ r.productName }}</div>
+            <div class="name">
+              {{ r.productName }}
+              <span v-if="Number(r.status) === 0" class="pending-tag">审核中</span>
+            </div>
             <van-rate :model-value="r.rating" readonly :size="14" color="var(--brand)" void-color="var(--border-1)" />
           </div>
           <span class="time">{{ formatTime(r.created_at) }}</span>
         </div>
         <div class="content">{{ r.content || '用户未填写评价内容' }}</div>
+        <div v-if="r.reply" class="reply">商家回复：{{ r.reply }}</div>
         <div class="order-no">订单号：{{ r.order_no }}</div>
       </div>
     </div>
@@ -106,5 +110,24 @@ onMounted(load)
   font-size: 11px;
   color: var(--text-5);
   margin-top: 8px;
+}
+.pending-tag {
+  display: inline-block;
+  font-size: 10px;
+  color: #fa8c16;
+  border: 1px solid #fa8c16;
+  border-radius: 3px;
+  padding: 0 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.reply {
+  font-size: 12px;
+  color: var(--brand);
+  background: var(--fill-2);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  margin-top: 8px;
+  line-height: 1.5;
 }
 </style>

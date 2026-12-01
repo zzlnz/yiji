@@ -206,6 +206,16 @@ await db.query(`INSERT INTO seckill (id,product_id,seckill_price,original_price,
   (3,6,6.80,12.80,100,60,3,DATE_SUB(NOW(),INTERVAL 1 DAY),DATE_ADD(NOW(),INTERVAL 1 DAY),1,8),
   (4,2,139.00,199.00,20,0,1,DATE_ADD(NOW(),INTERVAL 2 HOUR),DATE_ADD(NOW(),INTERVAL 26 HOUR),1,7)`)
 
+// 客服快捷回复
+await ins('quick_reply', ['id', 'content', 'sort'], [
+  [1, '亲，您好，欢迎光临微商城，很高兴为您服务~', 10],
+  [2, '请问有什么可以帮您的吗？', 9],
+  [3, '商品都是正品保障，支持 7 天无理由退换货哦~', 8],
+  [4, '现货商品一般 24 小时内发货，预售商品以详情页说明为准。', 7],
+  [5, '订单问题请您提供一下订单号，我马上为您查询~', 6],
+  [6, '感谢您的支持，祝您购物愉快！', 5]
+])
+
 const [[pc]] = await db.query('SELECT COUNT(*) AS c FROM product')
 const [[cc]] = await db.query('SELECT COUNT(*) AS c FROM category')
 const [[oc]] = await db.query('SELECT COUNT(*) AS c FROM orders')

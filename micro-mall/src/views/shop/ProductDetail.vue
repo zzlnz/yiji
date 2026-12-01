@@ -263,6 +263,7 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
                 <van-rate :model-value="r.rating" readonly :size="12" color="var(--brand)" void-color="var(--border-1)" />
               </div>
               <div class="r-content">{{ r.content || '用户未填写评价内容' }}</div>
+              <div v-if="r.reply" class="r-reply">商家回复：{{ r.reply }}</div>
               <div class="r-time">{{ formatTime(r.created_at) }}</div>
             </div>
             <div v-if="!reviews.list.length" class="no-review">暂无评价，购买后快来抢首评</div>
@@ -583,6 +584,15 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
   color: var(--text-2);
   line-height: 1.6;
   margin-top: 8px;
+}
+.r-reply {
+  font-size: 12px;
+  color: var(--brand);
+  background: var(--fill-2);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  margin-top: 6px;
+  line-height: 1.5;
 }
 .r-time {
   font-size: 11px;

@@ -105,13 +105,13 @@ app.get('/api/products/:id', async (req, res, next) => {
 app.get('/api/products/:id/reviews', async (req, res, next) => {
   try {
     const [rows] = await pool.query(
-      `SELECT r.id, r.rating, r.content, r.created_at, u.nickname, u.avatar
+      `SELECT r.id, r.rating, r.content, r.reply, r.created_at, u.nickname, u.avatar
        FROM review r LEFT JOIN user u ON u.id = r.user_id
-       WHERE r.product_id = ? ORDER BY r.id DESC LIMIT 20`,
+       WHERE r.product_id = ? AND r.status = 1 ORDER BY r.id DESC LIMIT 20`,
       [req.params.id]
     )
     const [stats] = await pool.query(
-      'SELECT COUNT(*) AS count, AVG(rating) AS avg FROM review WHERE product_id = ?',
+      'SELECT COUNT(*) AS count, AVG(rating) AS avg FROM review WHERE product_id = ? AND status = 1',
       [req.params.id]
     )
     ok(res, { list: rows, count: stats[0].count, avg: Number(stats[0].avg || 0) })

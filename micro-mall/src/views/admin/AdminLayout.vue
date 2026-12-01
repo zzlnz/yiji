@@ -1,7 +1,8 @@
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
+import { getChatSessions } from '@/api/admin'
 import MusicToggle from '@/components/MusicToggle.vue'
 
 const route = useRoute()
@@ -17,8 +18,20 @@ const navItems = [
   { path: '/admin/users', label: '用户管理' },
   { path: '/admin/coupons', label: '优惠券管理' },
   { path: '/admin/seckill', label: '秒杀活动' },
+  { path: '/admin/reviews', label: '评价审核' },
+  { path: '/admin/service', label: '客服工作台' },
   { path: '/admin/profile', label: '个人中心' }
 ]
+
+// 客服未读消息角标（轮询）
+const unreadChat = ref(0)
+const loadUnread = async () => {
+  try {
+    const list = await getChatSessions()
+    unreadChat.value = list.reduce((s, x) => s + (Number(x.unread) || 0), 0)
+  } catch { /* 忽略 */ }
+}
+let unreadTimer = null
 
 // 窄屏侧栏改为 off-canvas 抽屉
 const isMobile = ref(window.innerWidth < 768)
@@ -27,8 +40,17 @@ const onResize = () => {
   isMobile.value = window.innerWidth < 768
   if (!isMobile.value) drawer.value = false
 }
-onMounted(() => window.addEventListener('resize', onResize))
-onBeforeUnmount(() => window.removeEventListener('resize', onResize))
+onMounted(() => {
+  window.addEventListener('resize', onResize)
+  loadUnread()
+  unreadTimer = setInterval(loadUnread, 30000)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onResize)
+  if (unreadTimer) clearInterval(unreadTimer)
+})
+// 进入客服页后清掉角标（读取消息会标记已读）
+watch(() => route.path, p => { if (p === '/admin/service') unreadChat.value = 0 })
 
 const onMenuSelect = () => {
   if (isMobile.value) drawer.value = false
@@ -56,7 +78,10 @@ const onCommand = cmd => {
         active-text-color="var(--on-brand)"
         @select="onMenuSelect"
       >
-        <el-menu-item v-for="n in navItems" :key="n.path" :index="n.path">{{ n.label }}</el-menu-item>
+        <el-menu-item v-for="n in navItems" :key="n.path" :index="n.path">
+          {{ n.label }}
+          <span v-if="n.path === '/admin/service' && unreadChat > 0" class="nav-badge">{{ unreadChat > 99 ? '99+' : unreadChat }}</span>
+        </el-menu-item>
       </el-menu>
     </el-aside>
     <el-container>
@@ -105,6 +130,16 @@ const onCommand = cmd => {
 }
 .el-menu {
   border-right: none;
+}
+.nav-badge {
+  margin-left: 6px;
+  background: #ff4d4f;
+  color: #fff;
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 8px;
+  line-height: 16px;
+  vertical-align: middle;
 }
 .admin-header {
   display: flex;

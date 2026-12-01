@@ -3,6 +3,7 @@ import { pool } from '../db.js'
 import { authRequired } from '../middleware/auth.js'
 import { changePoints, changeBalance, POINTS } from '../utils/wallet.js'
 import { getDescendantIds } from '../utils/category.js'
+import { containsSensitive } from '../utils/sensitive.js'
 
 const router = Router()
 router.use(authRequired('user'))
@@ -392,16 +393,18 @@ router.post('/:id/review', async (req, res, next) => {
     if (orders[0].status !== 'pending_review') return fail(res, '仅待评价订单可评价')
     const [items] = await conn.query('SELECT * FROM order_item WHERE order_id = ?', [req.params.id])
     await conn.beginTransaction()
+    const reviewStatus = containsSensitive(content) ? 0 : 1
+    const cleanContent = String(content).slice(0, 500)
     for (const it of items) {
       await conn.query(
-        'INSERT INTO review (order_id, product_id, user_id, rating, content) VALUES (?, ?, ?, ?, ?)',
-        [req.params.id, it.product_id, req.user.id, score, String(content).slice(0, 500)]
+        'INSERT INTO review (order_id, product_id, user_id, rating, content, status, reply) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [req.params.id, it.product_id, req.user.id, score, cleanContent, reviewStatus, '']
       )
     }
     await changePoints(conn, req.user.id, POINTS.REVIEW, 'review', `评价奖励 +${POINTS.REVIEW} 积分`, Number(req.params.id))
     await conn.query('UPDATE orders SET status = ? WHERE id = ?', ['completed', req.params.id])
     await conn.commit()
-    ok(res, { id: Number(req.params.id), status: 'completed', pointsEarned: POINTS.REVIEW })
+    ok(res, { id: Number(req.params.id), status: 'completed', pointsEarned: POINTS.REVIEW, reviewStatus })
   } catch (e) {
     await conn.rollback().catch(() => {})
     next(e)

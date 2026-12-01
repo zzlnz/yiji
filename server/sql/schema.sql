@@ -135,6 +135,8 @@ CREATE TABLE review (
   user_id INT NOT NULL,
   rating TINYINT NOT NULL DEFAULT 5,
   content VARCHAR(500) NOT NULL DEFAULT '',
+  status TINYINT NOT NULL DEFAULT 1 COMMENT '1显示 0隐藏待审核',
+  reply VARCHAR(500) NOT NULL DEFAULT '' COMMENT '商家回复',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
@@ -171,8 +173,17 @@ CREATE TABLE chat_record (
   group_id INT NOT NULL,
   sender VARCHAR(10) NOT NULL DEFAULT 'user',
   content VARCHAR(500) NOT NULL,
+  is_read TINYINT NOT NULL DEFAULT 0 COMMENT '用户消息是否已被客服阅读',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  KEY idx_user_group (user_id, group_id)
+  KEY idx_user_group (user_id, group_id),
+  KEY idx_user (user_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE quick_reply (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  content VARCHAR(255) NOT NULL,
+  sort INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
 CREATE TABLE visit_log (

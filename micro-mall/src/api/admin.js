@@ -46,6 +46,22 @@ export const updateSeckill = (id, data) => request.put(`/admin/seckill/${id}`, d
 export const updateSeckillStatus = (id, status) => request.post(`/admin/seckill/${id}/status`, { status })
 export const deleteSeckill = id => request.delete(`/admin/seckill/${id}`)
 
+// 评价审核管理
+export const getAdminReviews = params => request.get('/admin/reviews', { params })
+export const updateReviewStatus = (id, status) => request.put(`/admin/reviews/${id}/status`, { status })
+export const replyReview = (id, reply) => request.put(`/admin/reviews/${id}/reply`, { reply })
+export const deleteReview = id => request.delete(`/admin/reviews/${id}`)
+
+// 客服工作台
+export const getChatSessions = () => request.get('/admin/chat/sessions')
+export const getChatMessages = userId => request.get(`/admin/chat/${userId}`)
+export const sendChatReply = (userId, content) => request.post(`/admin/chat/${userId}`, { content })
+export const markChatRead = userId => request.post(`/admin/chat/${userId}/read`)
+export const getQuickReplies = () => request.get('/admin/quick-replies')
+export const addQuickReply = data => request.post('/admin/quick-replies', data)
+export const updateQuickReply = (id, data) => request.put(`/admin/quick-replies/${id}`, data)
+export const deleteQuickReply = id => request.delete(`/admin/quick-replies/${id}`)
+
 // 统计
 export const getOverview = () => request.get('/stats/overview')
 export const getMonthly = year => request.get('/stats/monthly', { params: { year } })
