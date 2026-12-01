@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { pool } from '../db.js'
 import { authRequired } from '../middleware/auth.js'
 import { changePoints, changeBalance, POINTS } from '../utils/wallet.js'
+import { getDescendantIds } from '../utils/category.js'
 
 const router = Router()
 router.use(authRequired('user'))
@@ -25,7 +26,7 @@ router.post('/', async (req, res, next) => {
       for (const it of directItems) {
         const qty = Number(it.quantity)
         if (!it.productId || !Number.isInteger(qty) || qty < 1) return fail(res, '商品参数错误')
-        const [rows] = await conn.query('SELECT id, name, image, price, stock, freight FROM product WHERE id = ? FOR UPDATE', [it.productId])
+        const [rows] = await conn.query('SELECT id, name, image, price, stock, freight, category_id FROM product WHERE id = ? FOR UPDATE', [it.productId])
         if (!rows.length) return fail(res, '商品不存在')
         const line = { ...rows[0], quantity: qty, skuId: 0, skuSpecs: '' }
         const sid = Number(it.skuId) || 0
@@ -45,7 +46,7 @@ router.post('/', async (req, res, next) => {
       }
     } else if (fromCart) {
       const [rows] = await conn.query(
-        `SELECT p.id, p.name, p.freight, ci.quantity, ci.id AS cartId, ci.sku_id AS skuId,
+        `SELECT p.id, p.name, p.freight, p.category_id, ci.quantity, ci.id AS cartId, ci.sku_id AS skuId,
            COALESCE(NULLIF(s.image, ''), p.image) AS image,
            COALESCE(s.price, p.price) AS price,
            COALESCE(s.stock, p.stock) AS stock,
@@ -69,12 +70,12 @@ router.post('/', async (req, res, next) => {
     const goods = lines.reduce((s, l) => s + Number(l.price) * l.quantity, 0)
     const freight = lines.reduce((s, l) => Math.max(s, Number(l.freight)), 0)
 
-    // 优惠券校验：归属/状态/有效期/门槛，优惠金额不超过应付总额
+    // 优惠券校验：归属/状态/有效期/门槛，按券类型计算优惠（品类券按品类商品小计）
     let discount = 0
     let userCouponId = null
     if (couponId) {
       const [ucs] = await conn.query(
-        `SELECT uc.id, uc.status, uc.expire_at, c.amount, c.min_amount
+        `SELECT uc.id, uc.status, uc.expire_at, c.amount, c.min_amount, c.type, c.discount, c.category_id
          FROM user_coupon uc JOIN coupon c ON c.id = uc.coupon_id
          WHERE uc.id = ? AND uc.user_id = ? FOR UPDATE`,
         [couponId, req.user.id]
@@ -82,8 +83,24 @@ router.post('/', async (req, res, next) => {
       const uc = ucs[0]
       if (!uc || uc.status !== 'unused') return fail(res, '优惠券不可用')
       if (new Date(uc.expire_at).getTime() < Date.now()) return fail(res, '优惠券已过期')
-      if (goods < Number(uc.min_amount)) return fail(res, '商品金额未达到优惠券使用门槛')
-      discount = Math.min(Number(uc.amount), goods + freight)
+      // 计算基数：品类券按品类商品小计，其余按整单商品金额
+      let base = goods
+      if (uc.type === 'category' && uc.category_id) {
+        const descendants = new Set(await getDescendantIds(uc.category_id))
+        const catGoods = lines
+          .filter(l => descendants.has(Number(l.category_id)))
+          .reduce((s, l) => s + Number(l.price) * l.quantity, 0)
+        if (catGoods < Number(uc.min_amount)) return fail(res, '品类商品金额未达到优惠券使用门槛')
+        base = catGoods
+      } else if (goods < Number(uc.min_amount)) {
+        return fail(res, '商品金额未达到优惠券使用门槛')
+      }
+      if (uc.type === 'discount' && uc.discount) {
+        discount = base * (1 - Number(uc.discount))
+      } else {
+        discount = Number(uc.amount)
+      }
+      discount = Math.min(discount, base, goods + freight) // 不超过基数与应付总额
       userCouponId = uc.id
     }
     const orderNo = genOrderNo()

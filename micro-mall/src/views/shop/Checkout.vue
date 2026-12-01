@@ -39,7 +39,15 @@ const walletBalance = computed(() => Number(wallet.value?.balance || 0))
 const isDirect = computed(() => !!route.query.productId)
 const goods = computed(() => lines.value.reduce((s, l) => s + Number(l.price) * l.quantity, 0))
 const freight = computed(() => lines.value.reduce((s, l) => Math.max(s, Number(l.freight || 0)), 0))
-const discount = computed(() => (coupon.value ? Number(coupon.value.amount) : 0))
+const discount = computed(() => {
+  const c = coupon.value
+  if (!c) return 0
+  if (c.type === 'discount') {
+    const d = goods.value * (1 - Number(c.discount))
+    return Math.min(d, goods.value)
+  }
+  return Math.min(Number(c.amount), goods.value + freight.value)
+})
 const payableBase = computed(() => goods.value + freight.value - discount.value)
 const wantPoints = computed(() => Math.max(0, Math.floor(Number(pointsToUse.value) || 0)))
 const pointsValue = computed(() => {
@@ -55,7 +63,7 @@ const balanceValue = computed(() => (useBalance.value ? Math.min(walletBalance.v
 const total = computed(() => Math.max(afterPoints.value - balanceValue.value, 0))
 const totalDeduction = computed(() => discount.value + pointsValue.value + balanceValue.value)
 const couponText = computed(() => {
-  if (coupon.value) return `-¥${Number(coupon.value.amount).toFixed(2)}`
+  if (coupon.value) return `-¥${discount.value.toFixed(2)}`
   return coupons.value.length ? `${coupons.value.length} 张可用` : '无可用优惠券'
 })
 
@@ -135,7 +143,7 @@ onMounted(async () => {
     }
     const [addrs, avail, w] = await Promise.all([
       getAddresses(),
-      getAvailableCoupons(goods.value),
+      getAvailableCoupons(goods.value, lines.value.map(l => l.category_id).filter(Boolean)),
       getWallet().catch(() => null)
     ])
     addresses.value = addrs
@@ -259,8 +267,10 @@ onMounted(async () => {
         </div>
         <div v-for="c in coupons" :key="c.id" class="pick-item" @click="pickCoupon(c)">
           <div class="pick-main">
-            <div class="coupon-name">{{ c.name }} <span class="coupon-amount">-¥{{ Number(c.amount) }}</span></div>
-            <div class="coupon-cond">满 {{ Number(c.min_amount) }} 可用 · {{ String(c.expire_at).replace('T', ' ').slice(0, 10) }} 到期</div>
+            <div class="coupon-name">{{ c.name }}
+              <span class="coupon-amount">{{ c.type === 'discount' ? `${(Number(c.discount) * 10).toFixed(1)}折` : `-¥${Number(c.amount)}` }}</span>
+            </div>
+            <div class="coupon-cond">{{ Number(c.min_amount) > 0 ? `满${Number(c.min_amount)}可用 · ` : '' }}{{ String(c.expire_at).replace('T', ' ').slice(0, 10) }} 到期</div>
           </div>
           <van-icon v-if="coupon?.id === c.id" name="success" class="pick-check" />
         </div>

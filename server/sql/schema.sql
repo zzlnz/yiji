@@ -192,14 +192,22 @@ CREATE TABLE address (
   KEY idx_user (user_id)
 ) ENGINE=InnoDB;
 
--- 优惠券模板（满减 / 积分兑换）
+-- 优惠券模板（满减 / 折扣 / 无门槛 / 品类券 / 新人券）
 CREATE TABLE coupon (
   id INT PRIMARY KEY AUTO_INCREMENT,
   name VARCHAR(50) NOT NULL,
-  amount DECIMAL(10,2) NOT NULL,
-  min_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+  type VARCHAR(20) NOT NULL DEFAULT 'full_reduction' COMMENT 'full_reduction满减/discount折扣/no_threshold无门槛/category品类券/new_user新人券',
+  amount DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '满减/无门槛/品类券的优惠金额',
+  discount DECIMAL(3,2) NULL COMMENT '折扣率（0.10~0.99），折扣券用',
+  min_amount DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '使用门槛金额',
+  category_id INT NULL COMMENT '品类券限定分类 id',
   valid_days INT NOT NULL DEFAULT 7,
   points_cost INT NOT NULL DEFAULT 0 COMMENT '积分兑换所需积分，0 表示不可兑换',
+  status TINYINT NOT NULL DEFAULT 1 COMMENT '1启用 0停用',
+  total_count INT NOT NULL DEFAULT 0 COMMENT '发放总量，0 不限',
+  received_count INT NOT NULL DEFAULT 0 COMMENT '已领取数',
+  per_user_limit INT NOT NULL DEFAULT 1 COMMENT '每人限领张数',
+  description VARCHAR(200) NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 

@@ -42,7 +42,9 @@ export const setDefaultAddress = id => request.put(`/addresses/${id}/default`)
 
 // 优惠券
 export const getMyCoupons = params => request.get('/coupons/mine', { params })
-export const getAvailableCoupons = amount => request.get('/coupons/available', { params: { amount } })
+export const getAvailableCoupons = (amount, categoryIds) =>
+  request.get('/coupons/available', { params: { amount, categoryIds: categoryIds?.join(',') } })
+export const getCouponCenter = () => request.get('/coupons/center')
 export const receiveCoupon = couponId => request.post('/coupons/receive', { couponId })
 
 // 签到 / 抽奖

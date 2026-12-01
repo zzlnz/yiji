@@ -5,7 +5,7 @@ import {
   ElEmpty,
   ElForm, ElFormItem, ElHeader, ElImage, ElInput, ElInputNumber, ElMain, ElMenu, ElMenuItem,
   ElOption, ElOptionGroup, ElPagination, ElRadio, ElRadioGroup, ElRow, ElSelect, ElSwitch,
-  ElTable, ElTableColumn, ElTag, ElUpload, ElLoading
+  ElTable, ElTableColumn, ElTag, ElUpload, ElLoading, ElCheckbox
 } from 'element-plus'
 
 import 'element-plus/es/components/base/style/css'
@@ -13,6 +13,7 @@ import 'element-plus/es/components/aside/style/css'
 import 'element-plus/es/components/avatar/style/css'
 import 'element-plus/es/components/button/style/css'
 import 'element-plus/es/components/card/style/css'
+import 'element-plus/es/components/checkbox/style/css'
 import 'element-plus/es/components/col/style/css'
 import 'element-plus/es/components/container/style/css'
 import 'element-plus/es/components/date-picker/style/css'
@@ -57,7 +58,7 @@ const components = [
   ElEmpty,
   ElForm, ElFormItem, ElHeader, ElImage, ElInput, ElInputNumber, ElMain, ElMenu, ElMenuItem,
   ElOption, ElOptionGroup, ElPagination, ElRadio, ElRadioGroup, ElRow, ElSelect, ElSwitch,
-  ElTable, ElTableColumn, ElTag, ElUpload, ElLoading
+  ElTable, ElTableColumn, ElTag, ElUpload, ElLoading, ElCheckbox
 ]
 
 export default {

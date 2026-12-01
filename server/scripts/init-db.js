@@ -183,11 +183,16 @@ await ins('visit_log', ['path'], Array.from({ length: 121 }, () => ['/']))
 await ins('address', ['user_id', 'receiver', 'phone', 'detail', 'is_default'], [
   [1, '王女士', '13800138000', '广东省东莞市大学路1号', 1]
 ])
-await ins('coupon', ['id', 'name', 'amount', 'min_amount', 'valid_days'], [
-  [1, '新人满39减5', 5, 39, 7],
-  [2, '满99减10', 10, 99, 15],
-  [3, '满199减20', 20, 199, 30],
-  [4, '签到满29减3', 3, 29, 7]
+await ins('coupon', ['id','name','type','amount','discount','min_amount','category_id','valid_days','points_cost','status','total_count','received_count','per_user_limit','description'], [
+  [1, '新人满39减5', 'new_user', 5, null, 39, null, 7, 0, 1, 0, 0, 1, '新人专享，满39元可用'],
+  [2, '满99减10', 'full_reduction', 10, null, 99, null, 15, 800, 1, 0, 0, 1, '积分兑换，满99元可用'],
+  [3, '满199减20', 'full_reduction', 20, null, 199, null, 30, 1500, 1, 0, 0, 1, '积分兑换，满199元可用'],
+  [4, '签到满29减3', 'full_reduction', 3, null, 29, null, 7, 300, 1, 0, 0, 1, '积分兑换，满29元可用'],
+  [5, '全场8折券', 'discount', 0, 0.80, 99, null, 7, 0, 1, 0, 0, 1, '全场商品8折，满99元可用'],
+  [6, '无门槛5元券', 'no_threshold', 5, null, 0, null, 7, 0, 1, 0, 0, 1, '无门槛立减5元'],
+  [7, '美妆满199减30', 'category', 30, null, 199, 7, 15, 0, 1, 0, 0, 1, '限美妆护肤分类商品'],
+  [8, '新人专享满50减15', 'new_user', 15, null, 50, null, 7, 0, 1, 0, 0, 1, '新人专享，满50元可用'],
+  [9, '数码满99减15', 'category', 15, null, 99, 5, 15, 0, 1, 0, 0, 1, '限手机数码分类商品']
 ])
 await ins('user_coupon', ['user_id', 'coupon_id', 'status', 'expire_at'], [
   [1, 1, 'unused', '2026-12-20 23:59:59'],

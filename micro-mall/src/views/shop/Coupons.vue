@@ -18,6 +18,13 @@ const tabs = [
 
 const filtered = computed(() => list.value.filter(c => c.status === tabs[active.value].status))
 
+const TYPE_LABELS = { full_reduction: '满减', discount: '折扣', no_threshold: '无门槛', category: '品类', new_user: '新人' }
+const condText = c => {
+  if (c.type === 'category') return Number(c.min_amount) > 0 ? `满${Number(c.min_amount)}可用 · 限品类` : '限品类商品'
+  if (Number(c.min_amount) > 0) return `满 ${Number(c.min_amount)} 可用`
+  return '无门槛'
+}
+
 const load = async () => {
   loading.value = true
   error.value = false
@@ -48,11 +55,16 @@ const dateOnly = t => String(t || '').replace('T', ' ').slice(0, 10)
     <div v-else class="list stagger">
       <div v-for="(c, i) in filtered" :key="c.id" class="coupon" :class="c.status" :style="{ '--i': i }">
         <div class="left">
-          <div class="amount"><span class="symbol">¥</span>{{ Number(c.amount) }}</div>
-          <div class="cond">满 {{ Number(c.min_amount) }} 可用</div>
+          <div v-if="c.type === 'discount'" class="amount">{{ (Number(c.discount) * 10).toFixed(1) }}<span class="symbol">折</span></div>
+          <div v-else class="amount"><span class="symbol">¥</span>{{ Number(c.amount) }}</div>
+          <div class="cond">{{ condText(c) }}</div>
         </div>
         <div class="right">
-          <div class="name">{{ c.name }}</div>
+          <div class="name-row">
+            <span class="name">{{ c.name }}</span>
+            <van-tag v-if="c.type" size="mini" type="primary" plain>{{ TYPE_LABELS[c.type] || c.type }}</van-tag>
+          </div>
+          <div v-if="c.description" class="desc">{{ c.description }}</div>
           <div class="expire">{{ c.status === 'unused' ? '有效期至' : c.status === 'used' ? '使用时间' : '过期时间' }} {{ dateOnly(c.status === 'used' ? c.used_at : c.expire_at) }}</div>
         </div>
         <van-tag v-if="c.status !== 'unused'" class="status-tag" type="default" size="medium">
@@ -112,9 +124,19 @@ const dateOnly = t => String(t || '').replace('T', ' ').slice(0, 10)
   min-width: 0;
   padding: 14px 12px;
 }
+.name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .name {
   font-size: 15px;
   font-weight: 600;
+}
+.desc {
+  font-size: 11px;
+  color: var(--text-4);
+  margin-top: 2px;
 }
 .expire {
   font-size: 12px;

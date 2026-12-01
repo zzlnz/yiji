@@ -408,6 +408,136 @@ router.post('/after-sales/:id/reject', async (req, res, next) => {
   }
 })
 
+/* ---------- 优惠券管理 ---------- */
+
+const COUPON_TYPES = ['full_reduction', 'discount', 'no_threshold', 'category', 'new_user']
+
+// 校验并归一化券参数（创建/编辑共用）
+function parseCoupon(body) {
+  const name = String(body?.name || '').trim()
+  if (!name) return new Error('券名称不能为空')
+  const type = COUPON_TYPES.includes(body?.type) ? body.type : 'full_reduction'
+  const amount = Math.max(0, Number(body?.amount) || 0)
+  if (type !== 'discount' && amount <= 0) return new Error('请输入优惠金额')
+  let discount = body?.discount === '' || body?.discount == null ? null : Number(body.discount)
+  if (type === 'discount') {
+    if (!discount || discount <= 0 || discount >= 1) return new Error('折扣券折扣率需在 0~1 之间（如 0.8 表示 8 折）')
+  } else {
+    discount = null
+  }
+  const min_amount = Math.max(0, Number(body?.min_amount) || 0)
+  const category_id = type === 'category' && body?.category_id ? Number(body.category_id) : null
+  const valid_days = Math.max(1, Math.min(3650, Number(body?.valid_days) || 7))
+  const points_cost = Math.max(0, Number(body?.points_cost) || 0)
+  const status = Number(body?.status) === 0 ? 0 : 1
+  const total_count = Math.max(0, Number(body?.total_count) || 0)
+  const per_user_limit = Math.max(0, Math.min(999, Number(body?.per_user_limit ?? 1)))
+  const description = body?.description ? String(body.description).slice(0, 200) : null
+  return { name, type, amount: amount.toFixed(2), discount, min_amount: min_amount.toFixed(2), category_id, valid_days, points_cost, status, total_count, per_user_limit, description }
+}
+
+// 券列表：含领取/使用统计，支持类型筛选 + 分页
+router.get('/coupons', async (req, res, next) => {
+  try {
+    const { type, page = 1, pageSize = 10 } = req.query
+    const where = []
+    const params = []
+    if (type) { where.push('c.type = ?'); params.push(type) }
+    const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : ''
+    const p = Math.max(1, Number(page) || 1)
+    const size = Math.min(100, Math.max(1, Number(pageSize) || 10))
+    const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM coupon c ${whereSql}`, params)
+    const [list] = await pool.query(
+      `SELECT c.*,
+         (SELECT COUNT(*) FROM user_coupon uc WHERE uc.coupon_id = c.id) AS received_total,
+         (SELECT COUNT(*) FROM user_coupon uc WHERE uc.coupon_id = c.id AND uc.status = 'used') AS used_total
+       FROM coupon c ${whereSql} ORDER BY c.id DESC LIMIT ? OFFSET ?`,
+      [...params, size, (p - 1) * size]
+    )
+    ok(res, { list, total, page: p, pageSize: size })
+  } catch (e) { next(e) }
+})
+
+// 创建券
+router.post('/coupons', async (req, res, next) => {
+  try {
+    const data = parseCoupon(req.body)
+    if (data instanceof Error) return fail(res, data.message)
+    const [result] = await pool.query(
+      `INSERT INTO coupon (name, type, amount, discount, min_amount, category_id, valid_days, points_cost, status, total_count, per_user_limit, description)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [data.name, data.type, data.amount, data.discount, data.min_amount, data.category_id, data.valid_days, data.points_cost, data.status, data.total_count, data.per_user_limit, data.description]
+    )
+    ok(res, { id: result.insertId })
+  } catch (e) { next(e) }
+})
+
+// 编辑券
+router.put('/coupons/:id', async (req, res, next) => {
+  try {
+    const [exist] = await pool.query('SELECT id FROM coupon WHERE id = ?', [req.params.id])
+    if (!exist.length) return fail(res, '优惠券不存在', 404)
+    const data = parseCoupon(req.body)
+    if (data instanceof Error) return fail(res, data.message)
+    await pool.query(
+      `UPDATE coupon SET name=?, type=?, amount=?, discount=?, min_amount=?, category_id=?, valid_days=?, points_cost=?, status=?, total_count=?, per_user_limit=?, description=? WHERE id=?`,
+      [data.name, data.type, data.amount, data.discount, data.min_amount, data.category_id, data.valid_days, data.points_cost, data.status, data.total_count, data.per_user_limit, data.description, req.params.id]
+    )
+    ok(res, { id: Number(req.params.id) })
+  } catch (e) { next(e) }
+})
+
+// 启用/停用
+router.post('/coupons/:id/status', async (req, res, next) => {
+  try {
+    const status = Number(req.body?.status) === 0 ? 0 : 1
+    await pool.query('UPDATE coupon SET status = ? WHERE id = ?', [status, req.params.id])
+    ok(res, { id: Number(req.params.id), status })
+  } catch (e) { next(e) }
+})
+
+// 删除券（仅当无任何领取记录时）
+router.delete('/coupons/:id', async (req, res, next) => {
+  try {
+    const [[{ c }]] = await pool.query('SELECT COUNT(*) AS c FROM user_coupon WHERE coupon_id = ?', [req.params.id])
+    if (c > 0) return fail(res, '该优惠券已有领取记录，无法删除，可改为停用')
+    await pool.query('DELETE FROM coupon WHERE id = ?', [req.params.id])
+    ok(res, { id: Number(req.params.id) })
+  } catch (e) { next(e) }
+})
+
+// 发放券：指定用户（user_id 或 username）或批量发放给所有启用用户，跳过已领满者
+router.post('/coupons/:id/grant', async (req, res, next) => {
+  try {
+    const [exist] = await pool.query('SELECT * FROM coupon WHERE id = ?', [req.params.id])
+    if (!exist.length) return fail(res, '优惠券不存在', 404)
+    const c = exist[0]
+    const { userId, username, toAll = false } = req.body || {}
+    let userIds = []
+    if (toAll) {
+      const [rows] = await pool.query('SELECT id FROM user WHERE status = 1')
+      userIds = rows.map(r => r.id)
+    } else if (userId) {
+      userIds = [Number(userId)]
+    } else if (username) {
+      const [rows] = await pool.query('SELECT id FROM user WHERE username = ? OR nickname = ? LIMIT 1', [username, username])
+      if (!rows.length) return fail(res, '用户不存在', 404)
+      userIds = [rows[0].id]
+    } else {
+      return fail(res, '请指定发放对象')
+    }
+    let granted = 0
+    for (const uid of userIds) {
+      const [[h]] = await pool.query('SELECT COUNT(*) c FROM user_coupon WHERE user_id = ? AND coupon_id = ?', [uid, c.id])
+      if (c.per_user_limit > 0 && h.c >= c.per_user_limit) continue
+      await pool.query('INSERT INTO user_coupon (user_id, coupon_id, expire_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? DAY))', [uid, c.id, c.valid_days])
+      granted++
+    }
+    if (granted) await pool.query('UPDATE coupon SET received_count = received_count + ? WHERE id = ?', [granted, c.id])
+    ok(res, { granted, total: userIds.length })
+  } catch (e) { next(e) }
+})
+
 /* ---------- 个人中心 ---------- */
 
 router.put('/profile', async (req, res, next) => {

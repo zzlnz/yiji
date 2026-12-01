@@ -11,7 +11,7 @@ const fail = (res, message, status = 400) => res.status(status).json({ code: sta
 
 // 关联 SKU：价格 / 库存 / 图片优先取 SKU，没有 SKU 回退到商品级
 const CART_SELECT = `SELECT ci.id, ci.product_id AS productId, ci.sku_id AS skuId, ci.quantity, ci.checked,
-  p.name, p.freight, p.is_on_sale AS onSale,
+  p.name, p.freight, p.category_id, p.is_on_sale AS onSale,
   COALESCE(NULLIF(s.image, ''), p.image) AS image,
   COALESCE(s.price, p.price) AS price,
   COALESCE(s.stock, p.stock) AS stock,

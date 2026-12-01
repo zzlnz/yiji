@@ -31,6 +31,14 @@ export const getAdminUser = id => request.get(`/admin/users/${id}`)
 export const updateUserStatus = (id, status) => request.post(`/admin/users/${id}/status`, { status })
 export const resetUserPassword = id => request.post(`/admin/users/${id}/reset-password`)
 
+// 优惠券管理
+export const getAdminCoupons = params => request.get('/admin/coupons', { params })
+export const addCoupon = data => request.post('/admin/coupons', data)
+export const updateCoupon = (id, data) => request.put(`/admin/coupons/${id}`, data)
+export const updateCouponStatus = (id, status) => request.post(`/admin/coupons/${id}/status`, { status })
+export const deleteCoupon = id => request.delete(`/admin/coupons/${id}`)
+export const grantCoupon = (id, data) => request.post(`/admin/coupons/${id}/grant`, data)
+
 // 统计
 export const getOverview = () => request.get('/stats/overview')
 export const getMonthly = year => request.get('/stats/monthly', { params: { year } })

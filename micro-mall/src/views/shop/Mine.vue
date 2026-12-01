@@ -110,6 +110,7 @@ const onLogout = async () => {
 
     <van-cell-group inset class="cells">
       <van-cell title="签到领券" icon="calendar-o" is-link @click="router.push('/checkin')" />
+      <van-cell title="领券中心" icon="gift-o" is-link @click="router.push('/coupon-center')" />
       <van-cell title="我的钱包" icon="gold-coin-o" is-link @click="router.push('/wallet')" />
       <van-cell title="收货地址" icon="location-o" is-link @click="router.push('/addresses')" />
       <van-cell title="我的优惠券" icon="coupon-o" is-link @click="router.push('/coupons')" />

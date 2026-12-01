@@ -13,6 +13,7 @@ export const adminRoutes = [
       { path: 'orders', name: 'admin-orders', component: () => import('@/views/admin/OrderManage.vue'), meta: { title: '订单管理', requiresAuth: 'admin' } },
       { path: 'after-sales', name: 'admin-after-sales', component: () => import('@/views/admin/AfterSaleManage.vue'), meta: { title: '售后管理', requiresAuth: 'admin' } },
       { path: 'users', name: 'admin-users', component: () => import('@/views/admin/UserManage.vue'), meta: { title: '用户管理', requiresAuth: 'admin' } },
+      { path: 'coupons', name: 'admin-coupons', component: () => import('@/views/admin/CouponManage.vue'), meta: { title: '优惠券管理', requiresAuth: 'admin' } },
       { path: 'profile', name: 'admin-profile', component: () => import('@/views/admin/Profile.vue'), meta: { title: '个人中心', requiresAuth: 'admin' } }
     ]
   }
