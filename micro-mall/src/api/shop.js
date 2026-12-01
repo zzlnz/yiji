@@ -1,18 +1,20 @@
 import request from './request'
+import { withCache } from '@/utils/apiCache'
 
-export const getCategories = () => request.get('/categories')
+// 低频变动数据做内存缓存（TTL 5 分钟），减少重复请求
+export const getCategories = withCache('categories', () => request.get('/categories'))
 export const getProducts = params => request.get('/products', { params })
 export const getProduct = id => request.get(`/products/${id}`)
 export const getProductReviews = id => request.get(`/products/${id}/reviews`)
 
 // 首页轮播图
-export const getBanners = () => request.get('/banners')
+export const getBanners = withCache('banners', () => request.get('/banners'))
 
 // 猜你喜欢
 export const getRecommend = params => request.get('/recommend', { params })
 
 // 筛选面板选项（分类 + 品牌）
-export const getProductFilters = () => request.get('/products/filters')
+export const getProductFilters = withCache('productFilters', () => request.get('/products/filters'))
 
 // 购物车
 export const getCart = () => request.get('/cart')

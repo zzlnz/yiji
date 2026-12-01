@@ -70,4 +70,29 @@ router.afterEach(to => {
   sessionStorage.removeItem(`chunk-reload:${to.fullPath}`)
 })
 
+// 路由预取（文档 2.4.2）：首屏渲染完成后，在浏览器空闲时段预加载各懒加载页面 chunk，
+// 后续跳转命中缓存即可秒开。不阻塞首屏，失败静默。
+export function prefetchRoutes() {
+  const ric = window.requestIdleCallback || (cb => setTimeout(() => cb(), 1500))
+  ric(
+    () => {
+      const loaders = []
+      const walk = routes =>
+        routes.forEach(r => {
+          if (typeof r.component === 'function') loaders.push(r.component)
+          if (r.children) walk(r.children)
+        })
+      walk(router.options.routes)
+      loaders.forEach(fn => {
+        try {
+          Promise.resolve(fn()).catch(() => {})
+        } catch {
+          /* 忽略预取失败 */
+        }
+      })
+    },
+    { timeout: 4000 }
+  )
+}
+
 export default router

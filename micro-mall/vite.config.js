@@ -16,5 +16,20 @@ export default defineConfig({
       '/api': 'http://localhost:3000',
       '/uploads': 'http://localhost:3000'
     }
+  },
+  build: {
+    // 分包：将大型第三方库拆成独立 chunk，便于浏览器缓存与并行加载
+    chunkSizeWarningLimit: 1200,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return
+          if (id.includes('element-plus')) return 'element-plus'
+          if (id.includes('echarts')) return 'echarts'
+          if (id.includes('vant')) return 'vant'
+          if (/\/(vue|vue-router|pinia|@vue)\//.test(id) || id.includes('vue')) return 'vue-vendor'
+        }
+      }
+    }
   }
 })

@@ -25,6 +25,7 @@ const showTheme = ref(false)
 const themeOptions = [
   { key: 'light', name: '经典浅色', desc: '默认清爽配色' },
   { key: 'dark', name: '深色模式', desc: '夜间护眼，沉浸购物' },
+  { key: 'system', name: '跟随系统', desc: '自动匹配系统外观' },
   { key: 'festival', name: '新春限定', desc: '红金配色，节日氛围' }
 ]
 const pickTheme = k => {
@@ -57,9 +58,10 @@ const onLogout = async () => {
   <div class="mine">
     <div class="user-card">
       <template v-if="user.isUser">
-        <el-avatar :size="56" :src="user.userInfo?.avatar || undefined" class="avatar" @click="router.push('/profile')">
-          {{ (user.userInfo?.nickname || '用')[0] }}
-        </el-avatar>
+        <div class="avatar" @click="router.push('/profile')">
+          <img v-if="user.userInfo?.avatar" :src="user.userInfo.avatar" alt="头像" />
+          <span v-else>{{ (user.userInfo?.nickname || '用')[0] }}</span>
+        </div>
         <div class="user-info" @click="router.push('/profile')">
           <div class="nickname">{{ user.userInfo?.nickname || user.userInfo?.username }}</div>
           <div class="username">账号：{{ user.userInfo?.username }} ›</div>
@@ -122,7 +124,7 @@ const onLogout = async () => {
       <van-cell title="主题皮肤" icon="brush-o" is-link :value="THEME_LABELS[theme]" @click="showTheme = true" />
     </van-cell-group>
 
-    <van-popup v-model:show="showTheme" position="bottom" round>
+    <van-popup v-model:show="showTheme" position="bottom" round aria-label="主题皮肤选择">
       <div class="theme-picker">
         <div class="theme-title">主题皮肤</div>
         <div
@@ -158,10 +160,25 @@ const onLogout = async () => {
   color: var(--on-brand);
 }
 .avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
   background: rgba(255, 255, 255, 0.3);
   color: var(--on-brand);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 600;
+  overflow: hidden;
   flex-shrink: 0;
   cursor: pointer;
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 .user-info {
   flex: 1;

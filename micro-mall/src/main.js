@@ -1,11 +1,9 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { showToast, showSuccessToast } from 'vant'
-import { ElMessage } from 'element-plus'
-import element from './plugins/element'
 import vant from './plugins/vant'
 import App from './App.vue'
-import router from './router'
+import router, { prefetchRoutes } from './router'
 import './assets/styles/tokens.css'
 import './assets/styles/base.css'
 import './utils/theme'
@@ -27,9 +25,10 @@ window.addEventListener(
   true
 )
 
-// 全局提示：后台用 Element 消息，商城用 Vant 轻提示
-const notify = (message, type = 'warning') => {
+// 全局提示：后台用 Element 消息，商城用 Vant 轻提示。Element 按需动态引入，避免拖慢商城首屏。
+const notify = async (message, type = 'warning') => {
   if (window.location.pathname.startsWith('/admin')) {
+    const { ElMessage } = await import('element-plus')
     ElMessage({ message, type })
   } else if (type === 'success') {
     showSuccessToast(message)
@@ -57,9 +56,23 @@ app.config.errorHandler = (err, instance, info) => {
 
 app.use(createPinia())
 app.use(router)
-app.use(element)
 app.use(vant)
+
+// Element Plus 仅后台使用：首次进入 /admin 路由时再动态加载并注册，
+// 商城首屏不加载 Element 及其样式，显著减小初始包体积。
+let elementInstalled = false
+router.beforeEach(async to => {
+  if (to.path.startsWith('/admin') && !elementInstalled) {
+    elementInstalled = true
+    const element = (await import('./plugins/element')).default
+    app.use(element)
+  }
+})
+
 app.mount('#app')
+
+// 首屏渲染后，空闲时段预取各懒加载页面 chunk（文档 2.4.2）
+prefetchRoutes()
 
 // PWA：仅生产环境注册 Service Worker，避免 dev 模式缓存干扰验收
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
