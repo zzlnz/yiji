@@ -1,17 +1,17 @@
 // Vant 按需注册：仅安装项目实际使用的组件（样式保留全量 CSS，体积占比小）
 import {
   ActionBar, ActionBarButton, ActionBarIcon, Button, Cell, CellGroup, Checkbox,
-  Empty, Field, Form, Grid, GridItem, Icon, List, Loading, NavBar, Popup, Rate,
-  Search, Sidebar, SidebarItem, Skeleton, Step, Stepper, Steps, SubmitBar,
-  Swipe, SwipeCell, SwipeItem, Tab, Tabbar, TabbarItem, Tabs, Tag
+  Empty, Field, Form, Grid, GridItem, Icon, List, Loading, NavBar, Popup, PullRefresh,
+  Rate, Search, Sidebar, SidebarItem, Skeleton, Step, Stepper, Steps, SubmitBar,
+  Swipe, SwipeCell, SwipeItem, Switch, Tab, Tabbar, TabbarItem, Tabs, Tag
 } from 'vant'
 import 'vant/lib/index.css'
 
 const components = [
   ActionBar, ActionBarButton, ActionBarIcon, Button, Cell, CellGroup, Checkbox,
-  Empty, Field, Form, Grid, GridItem, Icon, List, Loading, NavBar, Popup, Rate,
-  Search, Sidebar, SidebarItem, Skeleton, Step, Stepper, Steps, SubmitBar,
-  Swipe, SwipeCell, SwipeItem, Tab, Tabbar, TabbarItem, Tabs, Tag
+  Empty, Field, Form, Grid, GridItem, Icon, List, Loading, NavBar, Popup, PullRefresh,
+  Rate, Search, Sidebar, SidebarItem, Skeleton, Step, Stepper, Steps, SubmitBar,
+  Swipe, SwipeCell, SwipeItem, Switch, Tab, Tabbar, TabbarItem, Tabs, Tag
 ]
 
 export default {

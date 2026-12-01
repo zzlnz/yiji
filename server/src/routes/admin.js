@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs'
 import { pool } from '../db.js'
 import { authRequired } from '../middleware/auth.js'
 import { parseSpecGroups } from '../utils/sku.js'
+import { changePoints } from '../utils/wallet.js'
 
 const router = Router()
 router.use(authRequired('admin'))
@@ -284,6 +285,10 @@ router.post('/orders/:id/refund', async (req, res, next) => {
       }
       await conn.query('UPDATE product SET stock = stock + ?, sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.quantity, it.product_id])
     }
+    if (Number(orders[0].points_earned) > 0) {
+      await changePoints(conn, orders[0].user_id, -Number(orders[0].points_earned), 'refund', '售后退款扣回积分', Number(req.params.id))
+      await conn.query('UPDATE orders SET points_earned = 0 WHERE id = ?', [req.params.id])
+    }
     await conn.query('UPDATE after_sale SET status = ?, handled_at = NOW() WHERE id = ?', ['done', sales[0].id])
     await conn.query('UPDATE orders SET status = ? WHERE id = ?', ['completed', req.params.id])
     await conn.commit()
@@ -360,6 +365,10 @@ router.post('/after-sales/:id/approve', async (req, res, next) => {
         }
         await conn.query('UPDATE product SET stock = stock + ?, sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.quantity, it.product_id])
       }
+    }
+    if (Number(orders[0].points_earned) > 0) {
+      await changePoints(conn, orders[0].user_id, -Number(orders[0].points_earned), 'refund', '售后退款扣回积分', Number(a.order_id))
+      await conn.query('UPDATE orders SET points_earned = 0 WHERE id = ?', [a.order_id])
     }
     await conn.query('UPDATE after_sale SET status = ?, refund_amount = ?, admin_remark = ?, handled_at = NOW() WHERE id = ?',
       ['completed', amount.toFixed(2), String(remark).slice(0, 255), a.id])

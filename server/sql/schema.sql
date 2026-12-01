@@ -2,7 +2,7 @@
 CREATE DATABASE IF NOT EXISTS micro_mall DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE micro_mall;
 
-DROP TABLE IF EXISTS visit_log, chat_record, message_group, after_sale, review, order_item, orders, cart_item, product_sku, product_image, product, category, user_coupon, coupon, address, user, admin_user, lottery_log, check_in;
+DROP TABLE IF EXISTS visit_log, chat_record, message_group, after_sale, review, order_item, orders, cart_item, product_sku, product_image, product, category, user_coupon, coupon, address, user, admin_user, lottery_log, check_in, points_log, wallet_log, wallet;
 
 CREATE TABLE admin_user (
   id INT PRIMARY KEY AUTO_INCREMENT,
@@ -103,6 +103,9 @@ CREATE TABLE orders (
   remark VARCHAR(255) NOT NULL DEFAULT '',
   coupon_id INT NULL,
   discount_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+  balance_used DECIMAL(10,2) NOT NULL DEFAULT 0,
+  points_used INT NOT NULL DEFAULT 0,
+  points_earned INT NOT NULL DEFAULT 0,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   paid_at DATETIME NULL,
   received_at DATETIME NULL,
@@ -188,13 +191,14 @@ CREATE TABLE address (
   KEY idx_user (user_id)
 ) ENGINE=InnoDB;
 
--- 优惠券模板（满减）
+-- 优惠券模板（满减 / 积分兑换）
 CREATE TABLE coupon (
   id INT PRIMARY KEY AUTO_INCREMENT,
   name VARCHAR(50) NOT NULL,
   amount DECIMAL(10,2) NOT NULL,
   min_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
   valid_days INT NOT NULL DEFAULT 7,
+  points_cost INT NOT NULL DEFAULT 0 COMMENT '积分兑换所需积分，0 表示不可兑换',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
@@ -227,6 +231,43 @@ CREATE TABLE lottery_log (
   user_id INT NOT NULL,
   prize VARCHAR(50) NOT NULL,
   coupon_id INT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_user (user_id)
+) ENGINE=InnoDB;
+
+-- 用户钱包（余额 + 积分），每个用户一行
+CREATE TABLE wallet (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  user_id INT NOT NULL UNIQUE,
+  balance DECIMAL(10,2) NOT NULL DEFAULT 0,
+  points INT NOT NULL DEFAULT 0,
+  total_recharged DECIMAL(10,2) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- 余额流水（充值 / 消费 / 退款）
+CREATE TABLE wallet_log (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  user_id INT NOT NULL,
+  change_amount DECIMAL(10,2) NOT NULL COMMENT '正数收入，负数支出',
+  balance_after DECIMAL(10,2) NOT NULL,
+  type VARCHAR(20) NOT NULL DEFAULT '' COMMENT 'recharge/consume/refund',
+  remark VARCHAR(255) NOT NULL DEFAULT '',
+  ref_id INT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_user (user_id)
+) ENGINE=InnoDB;
+
+-- 积分流水（签到 / 下单 / 评价 / 兑换 / 抵扣）
+CREATE TABLE points_log (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  user_id INT NOT NULL,
+  change_amount INT NOT NULL COMMENT '正数获得，负数消耗',
+  balance_after INT NOT NULL,
+  type VARCHAR(20) NOT NULL DEFAULT '' COMMENT 'checkin/order/review/exchange/deduct/refund',
+  remark VARCHAR(255) NOT NULL DEFAULT '',
+  ref_id INT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   KEY idx_user (user_id)
 ) ENGINE=InnoDB;

@@ -18,7 +18,7 @@ const error = ref(false)
 const grids = [
   { icon: 'calendar-o', text: '签到领券', to: '/checkin' },
   { icon: 'video-o', text: '直播' },
-  { icon: 'gold-coin-o', text: '充值中心' },
+  { icon: 'gold-coin-o', text: '充值中心', to: '/wallet' },
   { icon: 'edit', text: '购物心得', to: '/reviews' },
   { icon: 'new-arrival-o', text: '新品首发', to: '/search?filter=new' },
   { icon: 'fire-o', text: '热销榜单', to: '/search?filter=hot' },

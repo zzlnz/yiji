@@ -1,16 +1,25 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, showConfirmDialog } from 'vant'
 import { useUserStore } from '@/stores/user'
 import { useCartStore } from '@/stores/cart'
 import { useFavoritesStore } from '@/stores/favorites'
+import { getWallet } from '@/api/shop'
 import { theme, applyTheme, THEME_LABELS } from '@/utils/theme'
 
 const router = useRouter()
 const user = useUserStore()
 const cart = useCartStore()
 const fav = useFavoritesStore()
+const wallet = ref(null)
+
+onMounted(async () => {
+  if (!user.isUser) return
+  try {
+    wallet.value = await getWallet()
+  } catch {}
+})
 
 const showTheme = ref(false)
 const themeOptions = [
@@ -70,6 +79,19 @@ const onLogout = async () => {
       </template>
     </div>
 
+    <div v-if="user.isUser" class="wallet-card" @click="router.push('/wallet')">
+      <div class="w-item">
+        <div class="w-label">账户余额</div>
+        <div class="w-value">¥{{ Number(wallet?.balance || 0).toFixed(2) }}</div>
+      </div>
+      <div class="w-divider" />
+      <div class="w-item">
+        <div class="w-label">我的积分</div>
+        <div class="w-value">{{ wallet?.points || 0 }}</div>
+      </div>
+      <van-button size="small" type="danger" round @click.stop="router.push('/wallet')">充值 / 明细</van-button>
+    </div>
+
     <div class="order-card">
       <div class="card-title">
         <span>我的订单</span>
@@ -88,6 +110,7 @@ const onLogout = async () => {
 
     <van-cell-group inset class="cells">
       <van-cell title="签到领券" icon="calendar-o" is-link @click="router.push('/checkin')" />
+      <van-cell title="我的钱包" icon="gold-coin-o" is-link @click="router.push('/wallet')" />
       <van-cell title="收货地址" icon="location-o" is-link @click="router.push('/addresses')" />
       <van-cell title="我的优惠券" icon="coupon-o" is-link @click="router.push('/coupons')" />
       <van-cell title="我的收藏" icon="star-o" is-link :value="fav.count ? `${fav.count} 件` : ''" @click="router.push('/favorites')" />
@@ -163,6 +186,20 @@ const onLogout = async () => {
   margin-top: 12px;
   padding-top: 12px;
 }
+.wallet-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, #fff1f0, #ffe7e3);
+  cursor: pointer;
+}
+.w-item { flex: 1; }
+.w-label { font-size: 12px; color: var(--text-4); }
+.w-value { font-size: 20px; font-weight: 700; color: var(--brand); margin-top: 4px; }
+.w-divider { width: 1px; height: 32px; background: var(--border-2); }
 .card-title {
   display: flex;
   justify-content: space-between;

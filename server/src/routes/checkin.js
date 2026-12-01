@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { pool } from '../db.js'
 import { authRequired } from '../middleware/auth.js'
+import { changePoints, POINTS } from '../utils/wallet.js'
 
 const router = Router()
 router.use(authRequired('user'))
@@ -59,23 +60,40 @@ router.get('/status', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-// 今日签到：发签到券，连签每满 7 天额外发满99减10
+// 今日签到：发签到券 + 奖励积分，连签每满 7 天额外发满99减10
 router.post('/', async (req, res, next) => {
+  const conn = await pool.getConnection()
   try {
     const uid = req.user.id
-    const [[dup]] = await pool.query('SELECT COUNT(*) AS n FROM check_in WHERE user_id = ? AND check_date = CURDATE()', [uid])
+    const [[dup]] = await conn.query('SELECT COUNT(*) AS n FROM check_in WHERE user_id = ? AND check_date = CURDATE()', [uid])
     if (dup.n > 0) return fail(res, '今日已签到，明天再来吧')
-    const [y] = await pool.query(
+    const [y] = await conn.query(
       'SELECT streak FROM check_in WHERE user_id = ? AND check_date = DATE_SUB(CURDATE(), INTERVAL 1 DAY)',
       [uid]
     )
     const streak = y.length ? y[0].streak + 1 : 1
-    await pool.query('INSERT INTO check_in (user_id, check_date, streak) VALUES (?, CURDATE(), ?)', [uid, streak])
-    await grant(uid, 4)
+    await conn.beginTransaction()
+    await conn.query('INSERT INTO check_in (user_id, check_date, streak) VALUES (?, CURDATE(), ?)', [uid, streak])
+    const points = await changePoints(conn, uid, POINTS.CHECKIN, 'checkin', `每日签到 +${POINTS.CHECKIN} 积分`)
+    await conn.query(
+      'INSERT INTO user_coupon (user_id, coupon_id, expire_at) SELECT ?, id, DATE_ADD(NOW(), INTERVAL valid_days DAY) FROM coupon WHERE id = ?',
+      [uid, 4]
+    )
     const bonus = streak % 7 === 0
-    if (bonus) await grant(uid, 2)
-    ok(res, { streak, bonus, lotteryLeft: await chancesLeft(uid) })
-  } catch (e) { next(e) }
+    if (bonus) {
+      await conn.query(
+        'INSERT INTO user_coupon (user_id, coupon_id, expire_at) SELECT ?, id, DATE_ADD(NOW(), INTERVAL valid_days DAY) FROM coupon WHERE id = ?',
+        [uid, 2]
+      )
+    }
+    await conn.commit()
+    ok(res, { streak, bonus, pointsEarned: POINTS.CHECKIN, points, lotteryLeft: await chancesLeft(uid) })
+  } catch (e) {
+    await conn.rollback().catch(() => {})
+    next(e)
+  } finally {
+    conn.release()
+  }
 })
 
 // 抽奖：消耗 1 次机会（每次签到 +1），服务端加权随机决定奖品

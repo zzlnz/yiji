@@ -54,6 +54,8 @@ router.post('/user/register', async (req, res, next) => {
       'INSERT INTO user (username, password_hash, nickname) VALUES (?, ?, ?)',
       [username, hash, nickname || username]
     )
+    // 新用户初始化钱包
+    await pool.query('INSERT IGNORE INTO wallet (user_id) VALUES (?)', [result.insertId])
     ok(res, {
       token: signToken({ id: result.insertId, username, role: 'user' }),
       userInfo: { id: result.insertId, username, nickname: nickname || username, role: 'user', avatar: '' }

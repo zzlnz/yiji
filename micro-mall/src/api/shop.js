@@ -50,6 +50,13 @@ export const getCheckinStatus = () => request.get('/checkin/status')
 export const doCheckin = () => request.post('/checkin')
 export const drawLottery = () => request.post('/checkin/lottery')
 
+// 钱包 / 积分
+export const getWallet = () => request.get('/wallet')
+export const rechargeWallet = amount => request.post('/wallet/recharge', { amount })
+export const getWalletLogs = () => request.get('/wallet/logs')
+export const getExchangeCoupons = () => request.get('/wallet/exchange-coupons')
+export const exchangeCoupon = couponId => request.post('/wallet/exchange', { couponId })
+
 // 批量商品（收藏/浏览历史）
 export const getProductsByIds = ids => request.get('/products/batch', { params: { ids: ids.join(',') } })
 

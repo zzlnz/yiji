@@ -64,6 +64,7 @@ const onCheckin = async () => {
       title: '签到成功',
       lines: [
         `已连续签到 ${r.streak} 天`,
+        `获得 ${r.pointsEarned || 10} 积分`,
         '获得 满29减3 优惠券',
         ...(r.bonus ? ['连签满 7 天，额外获得 满99减10 优惠券'] : []),
         '抽奖机会 +1，试试手气吧'

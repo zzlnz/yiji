@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { pool } from '../db.js'
 import { authRequired } from '../middleware/auth.js'
+import { changePoints, changeBalance, POINTS } from '../utils/wallet.js'
 
 const router = Router()
 router.use(authRequired('user'))
@@ -15,7 +16,7 @@ const genOrderNo = () => `SO${Date.now()}${Math.floor(Math.random() * 900 + 100)
 router.post('/', async (req, res, next) => {
   const conn = await pool.getConnection()
   try {
-    const { receiver, address, items: directItems, fromCart = true, couponId } = req.body || {}
+    const { receiver, address, items: directItems, fromCart = true, couponId, useBalance = false, pointsToUse = 0 } = req.body || {}
     if (!receiver || !address) return fail(res, '请填写收货人和收货地址')
     const remark = String(req.body?.remark || '').trim().slice(0, 100)
 
@@ -85,17 +86,42 @@ router.post('/', async (req, res, next) => {
       discount = Math.min(Number(uc.amount), goods + freight)
       userCouponId = uc.id
     }
-    const total = Math.max(goods + freight - discount, 0).toFixed(2)
     const orderNo = genOrderNo()
+    const payableBase = goods + freight - discount // 优惠券抵扣后应付
 
     await conn.beginTransaction()
+    // 钱包抵扣：积分（100 积分抵 1 元）+ 余额，均不超过应付金额
+    await conn.query('INSERT IGNORE INTO wallet (user_id) VALUES (?)', [req.user.id])
+    const [[wallet]] = await conn.query('SELECT balance, points FROM wallet WHERE user_id = ? FOR UPDATE', [req.user.id])
+    let pointsDeduction = 0
+    let actualPointsUsed = 0
+    const wantPoints = Math.max(0, Math.floor(Number(pointsToUse) || 0))
+    if (wantPoints > 0) {
+      const maxByPoints = Math.floor(Number(wallet.points) / POINTS.PER_YUAN)
+      const maxByAmount = Math.max(0, Math.floor(payableBase))
+      pointsDeduction = Math.min(maxByPoints, maxByAmount, Math.floor(wantPoints / POINTS.PER_YUAN))
+      actualPointsUsed = pointsDeduction * POINTS.PER_YUAN
+    }
+    const afterPoints = payableBase - pointsDeduction
+    let balanceDeduction = 0
+    if (useBalance && afterPoints > 0) {
+      balanceDeduction = Math.min(Number(wallet.balance), afterPoints)
+    }
+    const total = Math.max(afterPoints - balanceDeduction, 0).toFixed(2)
+
     const [result] = await conn.query(
-      'INSERT INTO orders (order_no, user_id, total_amount, status, receiver, address, remark, coupon_id, discount_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [orderNo, req.user.id, total, 'pending_payment', receiver, address, remark, userCouponId, discount]
+      'INSERT INTO orders (order_no, user_id, total_amount, status, receiver, address, remark, coupon_id, discount_amount, balance_used, points_used) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [orderNo, req.user.id, total, 'pending_payment', receiver, address, remark, userCouponId, discount, balanceDeduction.toFixed(2), actualPointsUsed]
     )
     const orderId = result.insertId
     if (userCouponId) {
       await conn.query('UPDATE user_coupon SET status = ?, used_at = NOW(), order_id = ? WHERE id = ?', ['used', orderId, userCouponId])
+    }
+    if (actualPointsUsed > 0) {
+      await changePoints(conn, req.user.id, -actualPointsUsed, 'deduct', `下单抵扣 ${pointsDeduction} 元`, orderId)
+    }
+    if (balanceDeduction > 0) {
+      await changeBalance(conn, req.user.id, -balanceDeduction, 'consume', `下单支付 ¥${balanceDeduction.toFixed(2)}`, orderId)
     }
     for (const l of lines) {
       await conn.query(
@@ -233,12 +259,27 @@ router.post('/:id/pay', async (req, res, next) => {
         }
         await conn.query('UPDATE product SET stock = stock + ?, sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.quantity, it.product_id])
       }
+      if (Number(o.points_used) > 0) {
+        await changePoints(conn, req.user.id, Number(o.points_used), 'refund', '订单超时关闭退回积分', Number(req.params.id))
+      }
+      if (Number(o.balance_used) > 0) {
+        await changeBalance(conn, req.user.id, Number(o.balance_used), 'refund', '订单超时关闭退回余额', Number(req.params.id))
+      }
       await conn.query('UPDATE orders SET status = ? WHERE id = ?', ['cancelled', req.params.id])
       await conn.commit()
       return fail(res, '订单已超时关闭，库存已退回，请重新下单')
     }
-    await conn.query('UPDATE orders SET status = ?, paid_at = NOW() WHERE id = ?', ['pending_receipt', req.params.id])
-    ok(res, { id: Number(req.params.id), status: 'pending_receipt' })
+    await conn.beginTransaction()
+    const [[g]] = await conn.query('SELECT COALESCE(SUM(price * quantity), 0) AS goods FROM order_item WHERE order_id = ?', [req.params.id])
+    const earned = Math.max(1, Math.floor(Number(g.goods)))
+    if (Number(o.points_earned) === 0) {
+      await changePoints(conn, req.user.id, earned, 'order', `下单奖励 +${earned} 积分`, Number(req.params.id))
+      await conn.query('UPDATE orders SET status = ?, paid_at = NOW(), points_earned = ? WHERE id = ?', ['pending_receipt', earned, req.params.id])
+    } else {
+      await conn.query('UPDATE orders SET status = ?, paid_at = NOW() WHERE id = ?', ['pending_receipt', req.params.id])
+    }
+    await conn.commit()
+    ok(res, { id: Number(req.params.id), status: 'pending_receipt', pointsEarned: earned })
   } catch (e) {
     await conn.rollback().catch(() => {})
     next(e)
@@ -265,6 +306,12 @@ router.post('/:id/cancel', async (req, res, next) => {
         await conn.query('UPDATE product_sku SET stock = stock + ? WHERE id = ?', [it.quantity, it.sku_id])
       }
       await conn.query('UPDATE product SET stock = stock + ?, sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.quantity, it.product_id])
+    }
+    if (Number(orders[0].points_used) > 0) {
+      await changePoints(conn, req.user.id, Number(orders[0].points_used), 'refund', '订单取消退回积分', Number(req.params.id))
+    }
+    if (Number(orders[0].balance_used) > 0) {
+      await changeBalance(conn, req.user.id, Number(orders[0].balance_used), 'refund', '订单取消退回余额', Number(req.params.id))
     }
     await conn.query('UPDATE orders SET status = ? WHERE id = ?', ['cancelled', req.params.id])
     await conn.commit()
@@ -295,9 +342,10 @@ router.post('/:id/review', async (req, res, next) => {
         [req.params.id, it.product_id, req.user.id, score, String(content).slice(0, 500)]
       )
     }
+    await changePoints(conn, req.user.id, POINTS.REVIEW, 'review', `评价奖励 +${POINTS.REVIEW} 积分`, Number(req.params.id))
     await conn.query('UPDATE orders SET status = ? WHERE id = ?', ['completed', req.params.id])
     await conn.commit()
-    ok(res, { id: Number(req.params.id), status: 'completed' })
+    ok(res, { id: Number(req.params.id), status: 'completed', pointsEarned: POINTS.REVIEW })
   } catch (e) {
     await conn.rollback().catch(() => {})
     next(e)

@@ -23,6 +23,7 @@ export const afterSaleTypeText = {
 }
 
 export const formatTime = t => (t ? String(t).replace('T', ' ').slice(0, 16) : '')
+export const formatDateTime = formatTime
 
 // 解析 product.specs：新版规格组 JSON，旧版纯文本返回 null
 export const parseSpecGroups = specs => {

@@ -2,9 +2,11 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
-import { getProduct, createOrder, getAddresses, getAvailableCoupons } from '@/api/shop'
+import { getProduct, createOrder, getAddresses, getAvailableCoupons, getWallet } from '@/api/shop'
 import { useCartStore } from '@/stores/cart'
 import { formatPrice, formatSku } from '@/utils/format'
+
+const POINTS_PER_YUAN = 100
 
 const route = useRoute()
 const router = useRouter()
@@ -27,15 +29,37 @@ const coupons = ref([])
 const coupon = ref(null)
 const showCoupon = ref(false)
 
+// 钱包抵扣：余额 + 积分（与后端计算保持一致）
+const wallet = ref(null)
+const useBalance = ref(false)
+const pointsToUse = ref('')
+const walletPoints = computed(() => Number(wallet.value?.points || 0))
+const walletBalance = computed(() => Number(wallet.value?.balance || 0))
+
 const isDirect = computed(() => !!route.query.productId)
 const goods = computed(() => lines.value.reduce((s, l) => s + Number(l.price) * l.quantity, 0))
 const freight = computed(() => lines.value.reduce((s, l) => Math.max(s, Number(l.freight || 0)), 0))
 const discount = computed(() => (coupon.value ? Number(coupon.value.amount) : 0))
-const total = computed(() => Math.max(goods.value + freight.value - discount.value, 0))
+const payableBase = computed(() => goods.value + freight.value - discount.value)
+const wantPoints = computed(() => Math.max(0, Math.floor(Number(pointsToUse.value) || 0)))
+const pointsValue = computed(() => {
+  if (wantPoints.value <= 0) return 0
+  return Math.min(
+    Math.floor(walletPoints.value / POINTS_PER_YUAN),
+    Math.max(0, Math.floor(payableBase.value)),
+    Math.floor(wantPoints.value / POINTS_PER_YUAN)
+  )
+})
+const afterPoints = computed(() => payableBase.value - pointsValue.value)
+const balanceValue = computed(() => (useBalance.value ? Math.min(walletBalance.value, afterPoints.value) : 0))
+const total = computed(() => Math.max(afterPoints.value - balanceValue.value, 0))
+const totalDeduction = computed(() => discount.value + pointsValue.value + balanceValue.value)
 const couponText = computed(() => {
   if (coupon.value) return `-¥${Number(coupon.value.amount).toFixed(2)}`
   return coupons.value.length ? `${coupons.value.length} 张可用` : '无可用优惠券'
 })
+
+const useAllPoints = () => { pointsToUse.value = String(walletPoints.value) }
 
 const pickAddress = a => {
   selected.value = a
@@ -64,6 +88,8 @@ const onSubmit = async () => {
   try {
     payload.remark = remark.value.trim()
     if (coupon.value) payload.couponId = coupon.value.id
+    payload.useBalance = useBalance.value
+    payload.pointsToUse = Number(pointsToUse.value) || 0
     if (isDirect.value) {
       payload.items = [{
         productId: Number(route.query.productId),
@@ -107,13 +133,15 @@ onMounted(async () => {
         return
       }
     }
-    const [addrs, avail] = await Promise.all([
+    const [addrs, avail, w] = await Promise.all([
       getAddresses(),
-      getAvailableCoupons(goods.value)
+      getAvailableCoupons(goods.value),
+      getWallet().catch(() => null)
     ])
     addresses.value = addrs
     selected.value = addrs.find(a => a.is_default) || addrs[0] || null
     coupons.value = avail
+    wallet.value = w
     if (!addrs.length) {
       const saved = JSON.parse(localStorage.getItem('lastAddress') || 'null')
       if (saved) {
@@ -168,13 +196,37 @@ onMounted(async () => {
         <van-field v-model="remark" label="订单备注" placeholder="选填，给商家留言" maxlength="100" />
       </div>
 
+      <div class="wallet-deduct">
+        <div class="wd-row">
+          <div class="wd-info">
+            <div class="wd-name">余额抵扣 <span class="wd-avail">可用 ¥{{ walletBalance.toFixed(2) }}</span></div>
+            <div class="wd-sub">本次可抵 ¥{{ (useBalance ? balanceValue : 0).toFixed(2) }}</div>
+          </div>
+          <van-switch v-model="useBalance" size="20" />
+        </div>
+        <div class="wd-row">
+          <div class="wd-info">
+            <div class="wd-name">积分抵扣 <span class="wd-avail">{{ walletPoints }} 积分</span></div>
+            <div class="wd-sub">100 积分抵 1 元，本次抵 ¥{{ pointsValue.toFixed(2) }}</div>
+          </div>
+          <div class="points-input">
+            <input v-model="pointsToUse" type="number" min="0" placeholder="0" />
+            <span class="use-all" @click="useAllPoints">全部</span>
+          </div>
+        </div>
+        <div v-if="pointsValue > 0 || balanceValue > 0" class="wd-summary">
+          <span v-if="pointsValue > 0">积分 -¥{{ pointsValue.toFixed(2) }}</span>
+          <span v-if="balanceValue > 0">余额 -¥{{ balanceValue.toFixed(2) }}</span>
+        </div>
+      </div>
+
       <van-submit-bar
         :price="Math.round(total * 100)"
         button-text="提交订单"
         :loading="submitting"
         @submit="onSubmit"
       >
-        <template v-if="discount > 0" #tip>已优惠 ¥{{ discount.toFixed(2) }}</template>
+        <template v-if="totalDeduction > 0" #tip>已优惠 ¥{{ totalDeduction.toFixed(2) }}</template>
       </van-submit-bar>
     </template>
 
@@ -357,5 +409,38 @@ onMounted(async () => {
   font-size: 13px;
   color: var(--text-4);
   padding: 20px 0;
+}
+.wallet-deduct {
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  margin: 12px;
+  padding: 4px 12px;
+}
+.wd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--fill-2);
+}
+.wd-row:last-of-type { border-bottom: none; }
+.wd-info { flex: 1; min-width: 0; }
+.wd-name { font-size: 14px; font-weight: 500; }
+.wd-avail { font-size: 11px; color: var(--text-4); font-weight: 400; margin-left: 6px; }
+.wd-sub { font-size: 11px; color: var(--text-4); margin-top: 3px; }
+.points-input {
+  display: flex; align-items: center; gap: 6px;
+}
+.points-input input {
+  width: 72px; height: 30px; border: 1px solid var(--border-2); border-radius: 6px;
+  text-align: center; font-size: 13px; background: var(--bg);
+}
+.use-all {
+  font-size: 12px; color: var(--brand); padding: 4px 8px;
+  border: 1px solid var(--brand); border-radius: 12px; cursor: pointer;
+}
+.wd-summary {
+  padding: 8px 0 12px; font-size: 12px; color: var(--brand);
+  display: flex; gap: 12px;
 }
 </style>
