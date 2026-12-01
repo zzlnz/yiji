@@ -288,6 +288,13 @@ const transition = async (req, res, next, from, to, extraCols = {}) => {
 
 // 模拟支付：超过 30 分钟未支付自动关单并回滚库存
 const PAY_TIMEOUT_MS = 30 * 60 * 1000
+const CARRIERS = ['顺丰速运', '中通快递', '圆通速递', '韵达快递', '京东物流', '德邦快递']
+const genTracking = orderId => {
+  const carrier = CARRIERS[orderId % CARRIERS.length]
+  const trackingNo = `${carrier.slice(0, 2)}${String(1000000 + orderId).slice(-7)}`
+  return { carrier, trackingNo }
+}
+const PAY_METHODS = ['weixin', 'alipay', 'balance', 'cod']
 router.post('/:id/pay', async (req, res, next) => {
   const conn = await pool.getConnection()
   try {
@@ -323,14 +330,16 @@ router.post('/:id/pay', async (req, res, next) => {
     await conn.beginTransaction()
     const [[g]] = await conn.query('SELECT COALESCE(SUM(price * quantity), 0) AS goods FROM order_item WHERE order_id = ?', [req.params.id])
     const earned = Math.max(1, Math.floor(Number(g.goods)))
+    const method = PAY_METHODS.includes(req.body?.method) ? req.body.method : 'weixin'
+    const { carrier, trackingNo } = genTracking(Number(req.params.id))
     if (Number(o.points_earned) === 0) {
       await changePoints(conn, req.user.id, earned, 'order', `下单奖励 +${earned} 积分`, Number(req.params.id))
-      await conn.query('UPDATE orders SET status = ?, paid_at = NOW(), points_earned = ? WHERE id = ?', ['pending_receipt', earned, req.params.id])
+      await conn.query('UPDATE orders SET status = ?, paid_at = NOW(), points_earned = ?, pay_method = ?, tracking_no = ?, carrier = ? WHERE id = ?', ['pending_receipt', earned, method, trackingNo, carrier, req.params.id])
     } else {
-      await conn.query('UPDATE orders SET status = ?, paid_at = NOW() WHERE id = ?', ['pending_receipt', req.params.id])
+      await conn.query('UPDATE orders SET status = ?, paid_at = NOW(), pay_method = ?, tracking_no = ?, carrier = ? WHERE id = ?', ['pending_receipt', method, trackingNo, carrier, req.params.id])
     }
     await conn.commit()
-    ok(res, { id: Number(req.params.id), status: 'pending_receipt', pointsEarned: earned })
+    ok(res, { id: Number(req.params.id), status: 'pending_receipt', pointsEarned: earned, payMethod: method })
   } catch (e) {
     await conn.rollback().catch(() => {})
     next(e)

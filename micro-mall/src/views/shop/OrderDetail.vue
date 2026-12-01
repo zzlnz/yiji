@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showConfirmDialog } from 'vant'
 import { getOrder, cancelOrder, receiveOrder } from '@/api/shop'
@@ -14,6 +14,10 @@ const loading = ref(true)
 const error = ref(false)
 const actions = ref(null)
 
+const PAY_METHOD_TEXT = { weixin: '微信支付', alipay: '支付宝', balance: '余额支付', cod: '货到付款' }
+const CARRIERS = ['顺丰速运', '中通快递', '圆通速递', '韵达快递', '京东物流', '德邦快递']
+const padTrack = id => `${CARRIERS[id % CARRIERS.length].slice(0, 2)}${String(1000000 + id).slice(-7)}`
+
 const fetchOrder = async () => {
   error.value = false
   try {
@@ -23,37 +27,64 @@ const fetchOrder = async () => {
   }
 }
 
-// 物流/状态时间轴：按订单状态推导节点与当前进度
-const steps = computed(() => {
+// 运单信息（老数据无运单时按订单号生成确定性模拟值）
+const shipped = computed(() => ['pending_receipt', 'pending_review', 'completed', 'after_sale'].includes(order.value?.status))
+const trackingInfo = computed(() => {
   const o = order.value
-  if (!o) return { list: [], active: 0 }
-  const s = [{ title: '下单成功', desc: formatTime(o.created_at) }]
+  if (!o) return null
+  const id = Number(o.id)
+  const carrier = o.carrier || CARRIERS[id % CARRIERS.length]
+  const trackingNo = o.tracking_no || padTrack(id)
+  return { carrier, trackingNo }
+})
+const copyTracking = () => {
+  const t = trackingInfo.value
+  if (!t) return
+  navigator.clipboard?.writeText(t.trackingNo)
+  showToast('运单号已复制')
+}
+const mapOrigin = '杭州仓'
+const mapDest = computed(() => {
+  const addr = order.value?.address || ''
+  return addr ? addr.slice(0, 6) : '收货地'
+})
+const mapReached = computed(() => ['pending_review', 'completed'].includes(order.value?.status))
+
+// 富物流时间轴：节点带状态图标 / 地点 / 时间
+const shipProgress = computed(() => {
+  const o = order.value
+  if (!o) return { current: '', nodes: [] }
+  const fmt = t => (t ? formatTime(t) : '')
+  const shift = (t, sec) => (t ? formatTime(new Date(new Date(t).getTime() + sec * 1000)) : '')
+  const nodes = [{ icon: 'orders-o', title: '已下单', desc: '订单提交成功', loc: '微商城', time: fmt(o.created_at), done: true }]
   if (o.status === 'cancelled') {
-    s.push({ title: '订单已取消', desc: '库存已退回' })
-    return { list: s, active: 1 }
+    nodes.push({ icon: 'close', title: '订单已取消', desc: '库存已退回', loc: '-', time: '', done: true })
+    return { current: '已取消', nodes }
   }
   if (o.status === 'pending_payment') {
-    s.push({ title: '等待付款', desc: '请尽快完成支付' })
-    return { list: s, active: 1 }
+    nodes.push({ icon: 'pay-circle', title: '等待付款', desc: '请尽快完成支付', loc: '-', time: '', done: false })
+    return { current: '待付款', nodes }
   }
-  s.push({ title: '付款成功', desc: o.paid_at ? formatTime(o.paid_at) : '' })
+  nodes.push({ icon: 'success', title: '已付款', desc: `${PAY_METHOD_TEXT[o.pay_method] || '在线支付'} 支付成功`, loc: '线上支付', time: fmt(o.paid_at), done: true })
+  if (shipped.value) {
+    nodes.push({ icon: 'shop', title: '商家已发货', desc: '包裹已打包并交付承运商', loc: '杭州仓', time: shift(o.paid_at, 2 * 3600), done: true })
+    nodes.push({ icon: 'logistics', title: '运输中', desc: '快件已到达分拨中心', loc: '上海转运中心', time: shift(o.paid_at, 8 * 3600), done: true })
+  }
   if (o.status === 'pending_receipt') {
-    s.push({ title: '商家已发货', desc: '包裹运输中，请耐心等待' })
-    s.push({ title: '等待收货', desc: '验货后确认收货' })
-    return { list: s, active: 3 }
+    nodes.push({ icon: 'location-o', title: '派送中', desc: '快递员正在为您派送，请保持电话畅通', loc: '收货城市', time: shift(o.paid_at, 20 * 3600), done: false })
+    return { current: '派送中', nodes }
   }
-  s.push({ title: '商家已发货', desc: '包裹已送达' })
-  s.push({ title: '已签收', desc: o.received_at ? formatTime(o.received_at) : '' })
-  if (o.status === 'pending_review') {
-    s.push({ title: '等待评价', desc: '分享你的购物体验' })
-    return { list: s, active: 3 }
+  if (['pending_review', 'completed', 'after_sale'].includes(o.status)) {
+    nodes.push({ icon: 'location-o', title: '派送中', desc: '快递员已完成派送', loc: '收货城市', time: shift(o.paid_at, 20 * 3600), done: true })
+    nodes.push({ icon: 'success', title: '已签收', desc: '本人签收，感谢你的购买', loc: o.address || '收货地址', time: fmt(o.received_at), done: true })
+    if (o.status === 'pending_review') return { current: '已签收，待评价', nodes }
+    if (o.status === 'after_sale') {
+      nodes.push({ icon: 'service', title: '售后处理中', desc: '客服正在处理你的申请', loc: '-', time: '', done: false })
+      return { current: '售后处理中', nodes }
+    }
+    return { current: '已完成', nodes }
   }
-  if (o.status === 'after_sale') {
-    s.push({ title: '售后处理中', desc: '客服正在处理你的申请' })
-    return { list: s, active: 3 }
-  }
-  s.push({ title: '交易完成', desc: '感谢你的购买' })
-  return { list: s, active: s.length }
+  return { current: orderStatusText[o.status] || o.status, nodes }
 })
 
 const onCancel = async () => {
@@ -69,12 +100,14 @@ const onCancel = async () => {
 
 const onReceive = async () => {
   try {
-    await showConfirmDialog({ title: '确认收货', message: '请确认已收到商品。' })
+    await showConfirmDialog({ title: '确认收货', message: '请确认已收到商品，确认后订单完成并可立即评价。' })
   } catch { return }
   try {
     await receiveOrder(order.value.id)
     showToast('已确认收货')
-    fetchOrder()
+    await fetchOrder()
+    // 收货后自动唤起评价弹窗
+    nextTick(() => actions.value?.openReview(order.value))
   } catch (e) { showToast(e.message) }
 }
 
@@ -114,14 +147,40 @@ onMounted(async () => {
         <van-cell title="实付款" :value="formatPrice(order.total_amount)" />
       </div>
 
-      <van-cell-group inset class="card" title="订单进度">
-        <van-steps direction="vertical" :active="steps.active" active-color="var(--brand)" class="steps">
-          <van-step v-for="(st, i) in steps.list" :key="i">
-            <div class="step-title">{{ st.title }}</div>
-            <div class="step-desc">{{ st.desc }}</div>
-          </van-step>
-        </van-steps>
-      </van-cell-group>
+      <div class="card logistics-card">
+        <div class="lg-title">
+          <span>订单进度</span>
+          <em class="lg-current">{{ shipProgress.current }}</em>
+        </div>
+        <div v-if="shipped && trackingInfo" class="track-head">
+          <div class="track-text">
+            <span class="track-carrier">{{ trackingInfo.carrier }}</span>
+            <span class="track-no">{{ trackingInfo.trackingNo }}</span>
+          </div>
+          <van-button size="small" plain @click="copyTracking">复制</van-button>
+        </div>
+        <div v-if="shipped" class="lmap">
+          <div class="lmap-track">
+            <span class="lmap-dot from"></span>
+            <span class="lmap-line"></span>
+            <span class="lmap-moving" :class="{ reached: mapReached }"><van-icon name="logistics" /></span>
+            <span class="lmap-dot to"></span>
+          </div>
+          <div class="lmap-cities"><span>{{ mapOrigin }}</span><span>{{ mapDest }}</span></div>
+        </div>
+        <div class="timeline">
+          <div v-for="(n, i) in shipProgress.nodes" :key="i" class="tl-item" :class="{ done: n.done, last: i === shipProgress.nodes.length - 1 }">
+            <div class="tl-icon"><van-icon :name="n.icon" /></div>
+            <div class="tl-body">
+              <div class="tl-title">{{ n.title }}</div>
+              <div class="tl-desc">{{ n.desc }}</div>
+              <div class="tl-meta">
+                <van-icon name="location-o" />{{ n.loc }}<span v-if="n.time"> · {{ n.time }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <van-cell-group v-if="order.afterSale" inset class="card" title="售后信息">
         <van-cell title="申请原因" :value="order.afterSale.reason" />
@@ -267,4 +326,32 @@ onMounted(async () => {
   color: var(--text-5);
   margin-top: 4px;
 }
+.logistics-card { background: var(--surface); border-radius: var(--radius-lg); margin: 12px; padding: 14px 16px; }
+.lg-title { display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+.lg-current { font-style: normal; font-size: 12px; font-weight: 500; color: var(--brand); background: var(--brand-soft); padding: 2px 8px; border-radius: var(--radius-round); }
+.track-head { display: flex; align-items: center; justify-content: space-between; background: var(--fill-1); border-radius: var(--radius-md); padding: 8px 12px; margin-bottom: 12px; }
+.track-text { display: flex; flex-direction: column; gap: 2px; }
+.track-carrier { font-size: 13px; font-weight: 600; }
+.track-no { font-size: 11px; color: var(--text-4); font-family: ui-monospace, monospace; }
+.lmap { background: linear-gradient(135deg, #eef6ff, #f5f0ff); border-radius: var(--radius-md); padding: 16px 14px 10px; margin-bottom: 12px; }
+.lmap-track { position: relative; display: flex; align-items: center; height: 26px; }
+.lmap-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--brand); flex: 0 0 10px; }
+.lmap-dot.to { background: var(--success); }
+.lmap-line { flex: 1; height: 2px; background: repeating-linear-gradient(90deg, var(--brand) 0 6px, transparent 6px 12px); margin: 0 6px; }
+.lmap-moving { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; color: var(--brand); box-shadow: 0 2px 6px rgba(0,0,0,.15); font-size: 14px; animation: truckMove 3s ease-in-out infinite alternate; }
+.lmap-moving.reached { left: auto; right: 14px; animation: none; color: var(--success); }
+.lmap-cities { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); margin-top: 6px; }
+@keyframes truckMove { from { left: 14px; } to { left: calc(100% - 38px); } }
+.timeline { position: relative; }
+.tl-item { display: flex; gap: 10px; position: relative; padding-bottom: 14px; }
+.tl-item:not(.last)::before { content: ''; position: absolute; left: 11px; top: 24px; bottom: 0; width: 2px; background: var(--fill-2); }
+.tl-item.done:not(.last)::before { background: var(--brand); }
+.tl-icon { width: 24px; height: 24px; border-radius: 50%; background: var(--fill-2); color: var(--text-4); display: flex; align-items: center; justify-content: center; font-size: 13px; flex: 0 0 24px; z-index: 1; }
+.tl-item.done .tl-icon { background: var(--brand); color: #fff; }
+.tl-body { flex: 1; min-width: 0; }
+.tl-title { font-size: 13px; font-weight: 600; color: var(--text-2); }
+.tl-item.done .tl-title { color: var(--text-1); }
+.tl-desc { font-size: 12px; color: var(--text-4); margin-top: 2px; }
+.tl-meta { font-size: 11px; color: var(--text-5); margin-top: 3px; display: flex; align-items: center; gap: 3px; }
+.tl-meta .van-icon { font-size: 11px; }
 </style>
