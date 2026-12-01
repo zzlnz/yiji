@@ -1,8 +1,8 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showImagePreview } from 'vant'
-import { getProduct, getProductReviews } from '@/api/shop'
+import { getProduct, getProductReviews, getSeckillByProduct } from '@/api/shop'
 import { formatPrice, formatTime, formatSku } from '@/utils/format'
 import { useCartStore } from '@/stores/cart'
 import { useUserStore } from '@/stores/user'
@@ -56,6 +56,31 @@ const currentImage = computed(() => matchedSku.value?.image || product.value?.im
 const selectedText = computed(() =>
   hasSku.value ? specGroups.value.map(g => selectedSpecs.value[g.name] || `请选择${g.name}`).join(' / ') : (product.value?.specs || '默认')
 )
+
+// 秒杀活动：进行中活动可走秒杀价直购
+const seckill = ref(null)
+const buySeckill = computed(() => !!seckill.value && seckill.value.status === 'active')
+const fmtCd = sec => {
+  sec = Math.max(0, Math.floor(sec))
+  const h = String(Math.floor(sec / 3600)).padStart(2, '0')
+  const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0')
+  const s = String(sec % 60).padStart(2, '0')
+  return `${h}:${m}:${s}`
+}
+let seckillTimer = null
+const tick = () => { if (seckill.value && seckill.value.countdown > 0) seckill.value.countdown -= 1 }
+
+const buyNow = () => {
+  if (buySeckill.value) {
+    if (seckill.value.remain <= 0) { showToast('秒杀已抢光'); return }
+    const lim = Number(seckill.value.limit_per_user) || 0
+    if (lim > 0 && quantity.value > lim) { showToast(`每人限购${lim}件`); return }
+    if (quantity.value > seckill.value.remain) { showToast(`秒杀仅剩${seckill.value.remain}件`); return }
+    router.push({ path: '/checkout', query: { productId: product.value.id, quantity: quantity.value, skuId: 0, seckillId: seckill.value.id } })
+  } else {
+    openSku('buy')
+  }
+}
 
 // 某规格值是否可选（无货或与已选冲突时置灰）
 const isValueDisabled = (gName, value) => {
@@ -140,11 +165,13 @@ const load = async () => {
   loading.value = true
   error.value = false
   try {
-    const [p, rv] = await Promise.all([
+    const [p, rv, sk] = await Promise.all([
       getProduct(route.params.id),
-      getProductReviews(route.params.id).catch(() => null)
+      getProductReviews(route.params.id).catch(() => null),
+      getSeckillByProduct(route.params.id).catch(() => null)
     ])
     product.value = p
+    seckill.value = sk || null
     history.add(p.id)
     initSelection()
     if (rv) reviews.value = rv
@@ -155,7 +182,8 @@ const load = async () => {
   }
 }
 
-onMounted(load)
+onMounted(() => { load(); seckillTimer = setInterval(tick, 1000) })
+onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
 </script>
 
 <template>
@@ -180,7 +208,15 @@ onMounted(load)
       </van-swipe>
 
       <div class="price-block">
-        <div class="price-row">
+        <div v-if="buySeckill" class="seckill-banner">
+          <span class="sk-tag">秒杀</span>
+          <span class="sk-price">¥{{ Number(seckill.seckill_price).toFixed(2) }}</span>
+          <span class="sk-origin">¥{{ formatPrice(product.original_price || product.price) }}</span>
+          <span class="sk-countdown">距结束 {{ fmtCd(seckill.countdown) }}</span>
+          <div class="sk-bar"><div class="sk-bar-inner" :style="{ width: seckill.progress + '%' }"></div></div>
+          <span class="sk-sold">已抢{{ seckill.progress }}% · 剩余{{ seckill.remain }}件 · 每人限购{{ seckill.limit_per_user > 0 ? seckill.limit_per_user : '不限' }}</span>
+        </div>
+        <div v-else class="price-row">
           <span class="price">{{ formatPrice(currentPrice) }}</span>
           <span v-if="product.original_price" class="origin">{{ formatPrice(product.original_price) }}</span>
         </div>
@@ -239,7 +275,7 @@ onMounted(load)
         <van-action-bar-icon icon="cart-o" text="购物车" :badge="cart.count > 0 ? cart.count : ''" @click="router.push('/cart')" />
         <van-action-bar-icon :icon="isFav ? 'like' : 'like-o'" :text="isFav ? '已收藏' : '收藏'" :class="{ 'fav-on': isFav }" @click="toggleFav" />
         <van-action-bar-button type="warning" text="加入购物车" :disabled="product.stock === 0" @click="openSku('cart')" />
-        <van-action-bar-button type="danger" text="立即购买" :disabled="product.stock === 0" @click="openSku('buy')" />
+        <van-action-bar-button type="danger" :text="buySeckill ? '马上抢' : '立即购买'" :disabled="product.stock === 0" @click="buyNow" />
       </van-action-bar>
 
       <van-popup v-model:show="showSku" position="bottom" round class="sku-popup">
@@ -317,6 +353,58 @@ onMounted(load)
 .origin {
   color: var(--text-5);
   text-decoration: line-through;
+}
+.seckill-banner {
+  background: linear-gradient(135deg, #fff1f0, #ffe8e6);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.seckill-banner .sk-tag {
+  background: #ff4d4f;
+  color: #fff;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+.seckill-banner .sk-price {
+  color: #ff4d4f;
+  font-size: 22px;
+  font-weight: 700;
+}
+.seckill-banner .sk-origin {
+  color: var(--text-5);
+  font-size: 13px;
+  text-decoration: line-through;
+}
+.seckill-banner .sk-countdown {
+  margin-left: auto;
+  font-size: 12px;
+  color: #fff;
+  background: #ff4d4f;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.seckill-banner .sk-bar {
+  flex-basis: 100%;
+  height: 7px;
+  background: #ffe0e0;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.seckill-banner .sk-bar-inner {
+  height: 100%;
+  background: linear-gradient(90deg, #ff7a45, #ff4d4f);
+}
+.seckill-banner .sk-sold {
+  flex-basis: 100%;
+  font-size: 11px;
+  color: #ff4d4f;
 }
 .meta {
   display: flex;

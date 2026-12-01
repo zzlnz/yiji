@@ -98,11 +98,14 @@ const submitForm = async () => {
 }
 
 // ---------- 状态 / 删除 ----------
-const onStatusChange = async row => {
+const onStatusChange = async (row, val) => {
+  const next = val ? 1 : 0
+  row.status = next
   try {
-    await updateCouponStatus(row.id, row.status ? 1 : 0)
-    ElMessage.success(row.status ? '已启用' : '已停用')
-  } catch { row.status = row.status ? 0 : 1 }
+    await updateCouponStatus(row.id, next)
+    ElMessage.success(next ? '已启用' : '已停用')
+    load()
+  } catch { row.status = next ? 0 : 1; load() }
 }
 const onDelete = async row => {
   try {
@@ -181,7 +184,7 @@ const doGrant = async () => {
       </el-table-column>
       <el-table-column label="状态" width="80">
         <template #default="{ row }">
-          <el-switch :model-value="row.status === 1" @change="onStatusChange(row)" />
+          <el-switch :model-value="row.status === 1" @change="val => onStatusChange(row, val)" />
         </template>
       </el-table-column>
       <el-table-column label="操作" width="190" fixed="right">

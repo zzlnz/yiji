@@ -199,6 +199,12 @@ await ins('user_coupon', ['user_id', 'coupon_id', 'status', 'expire_at'], [
   [1, 2, 'unused', '2026-12-25 23:59:59'],
   [1, 3, 'unused', '2027-01-01 23:59:59']
 ])
+// 秒杀活动：3 个进行中（不同进度）+ 1 个即将开始，时间相对 NOW 保证长期有效
+await db.query(`INSERT INTO seckill (id,product_id,seckill_price,original_price,stock,sold,limit_per_user,start_time,end_time,status,sort) VALUES
+  (1,10,16.80,26.80,50,20,2,DATE_SUB(NOW(),INTERVAL 1 DAY),DATE_ADD(NOW(),INTERVAL 1 DAY),1,10),
+  (2,3,88.00,128.00,30,9,1,DATE_SUB(NOW(),INTERVAL 1 DAY),DATE_ADD(NOW(),INTERVAL 1 DAY),1,9),
+  (3,6,6.80,12.80,100,60,3,DATE_SUB(NOW(),INTERVAL 1 DAY),DATE_ADD(NOW(),INTERVAL 1 DAY),1,8),
+  (4,2,139.00,199.00,20,0,1,DATE_ADD(NOW(),INTERVAL 2 HOUR),DATE_ADD(NOW(),INTERVAL 26 HOUR),1,7)`)
 
 const [[pc]] = await db.query('SELECT COUNT(*) AS c FROM product')
 const [[cc]] = await db.query('SELECT COUNT(*) AS c FROM category')

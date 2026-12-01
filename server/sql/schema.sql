@@ -103,6 +103,7 @@ CREATE TABLE orders (
   address VARCHAR(255) NOT NULL DEFAULT '',
   remark VARCHAR(255) NOT NULL DEFAULT '',
   coupon_id INT NULL,
+  seckill_id INT NULL COMMENT '秒杀活动 id',
   discount_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
   balance_used DECIMAL(10,2) NOT NULL DEFAULT 0,
   points_used INT NOT NULL DEFAULT 0,
@@ -279,4 +280,22 @@ CREATE TABLE points_log (
   ref_id INT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   KEY idx_user (user_id)
+) ENGINE=InnoDB;
+
+-- 秒杀 / 限时抢购活动
+CREATE TABLE seckill (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  product_id INT NOT NULL,
+  seckill_price DECIMAL(10,2) NOT NULL COMMENT '秒杀价',
+  original_price DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '原价快照',
+  stock INT NOT NULL DEFAULT 0 COMMENT '秒杀库存',
+  sold INT NOT NULL DEFAULT 0 COMMENT '已抢数量',
+  limit_per_user INT NOT NULL DEFAULT 1 COMMENT '每人限购，0 不限',
+  start_time DATETIME NOT NULL,
+  end_time DATETIME NOT NULL,
+  status TINYINT NOT NULL DEFAULT 1 COMMENT '1启用 0停用',
+  sort INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_product (product_id),
+  KEY idx_status_time (status, start_time, end_time)
 ) ENGINE=InnoDB;

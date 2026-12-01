@@ -538,6 +538,90 @@ router.post('/coupons/:id/grant', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
+/* ---------- 秒杀活动管理 ---------- */
+const parseSeckill = body => {
+  const productId = Number(body.product_id)
+  if (!productId) throw new Error('请选择商品')
+  const price = Number(body.seckill_price)
+  if (!Number.isFinite(price) || price <= 0) throw new Error('秒杀价需大于 0')
+  const stock = Number(body.stock)
+  if (!Number.isInteger(stock) || stock < 0) throw new Error('库存需为非负整数')
+  const limit = Number(body.limit_per_user)
+  if (!Number.isInteger(limit) || limit < 0) throw new Error('每人限购需为非负整数')
+  const start = body.start_time, end = body.end_time
+  if (!start || !end) throw new Error('请选择开始与结束时间')
+  if (new Date(start).getTime() >= new Date(end).getTime()) throw new Error('结束时间需晚于开始时间')
+  return {
+    product_id: productId, seckill_price: price, stock, limit_per_user: limit,
+    start_time: start, end_time: end, sort: Number(body.sort) || 0,
+    status: body.status === 0 || body.status === '0' ? 0 : 1
+  }
+}
+
+router.get('/seckill', async (req, res, next) => {
+  try {
+    const { keyword, page = 1, pageSize = 10 } = req.query
+    const where = []
+    const params = []
+    if (keyword) { where.push('(s.id = ? OR p.name LIKE ?)'); params.push(keyword, `%${keyword}%`) }
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : ''
+    const p = Math.max(1, Number(page) || 1)
+    const size = Math.min(50, Math.max(1, Number(pageSize) || 10))
+    const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM seckill s JOIN product p ON p.id = s.product_id ${whereSql}`, params)
+    const [list] = await pool.query(
+      `SELECT s.*, p.name AS product_name, p.image AS product_image, p.price AS product_price
+       FROM seckill s JOIN product p ON p.id = s.product_id ${whereSql}
+       ORDER BY s.sort DESC, s.id DESC LIMIT ? OFFSET ?`,
+      [...params, size, (p - 1) * size]
+    )
+    ok(res, { list, total, page: p, pageSize: size })
+  } catch (e) { next(e) }
+})
+
+router.post('/seckill', async (req, res, next) => {
+  try {
+    const f = parseSeckill(req.body || {})
+    const [[p]] = await pool.query('SELECT price FROM product WHERE id = ?', [f.product_id])
+    if (!p) return fail(res, '商品不存在', 404)
+    const { insertId } = (await pool.query(
+      `INSERT INTO seckill (product_id, seckill_price, original_price, stock, sold, limit_per_user, start_time, end_time, status, sort)
+       VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+      [f.product_id, f.seckill_price, p.price, f.stock, f.limit_per_user, f.start_time, f.end_time, f.status, f.sort]
+    ))[0]
+    ok(res, { id: insertId })
+  } catch (e) { fail(res, e.message) }
+})
+
+router.put('/seckill/:id', async (req, res, next) => {
+  try {
+    const [exist] = await pool.query('SELECT id FROM seckill WHERE id = ?', [req.params.id])
+    if (!exist.length) return fail(res, '活动不存在', 404)
+    const f = parseSeckill(req.body || {})
+    const [[p]] = await pool.query('SELECT price FROM product WHERE id = ?', [f.product_id])
+    if (!p) return fail(res, '商品不存在', 404)
+    await pool.query(
+      `UPDATE seckill SET product_id=?, seckill_price=?, original_price=?, stock=?, limit_per_user=?, start_time=?, end_time=?, status=?, sort=? WHERE id=?`,
+      [f.product_id, f.seckill_price, p.price, f.stock, f.limit_per_user, f.start_time, f.end_time, f.status, f.sort, req.params.id]
+    )
+    ok(res, {})
+  } catch (e) { fail(res, e.message) }
+})
+
+router.post('/seckill/:id/status', async (req, res, next) => {
+  try {
+    const status = req.body?.status === 0 || req.body?.status === '0' ? 0 : 1
+    await pool.query('UPDATE seckill SET status = ? WHERE id = ?', [status, req.params.id])
+    ok(res, {})
+  } catch (e) { next(e) }
+})
+
+router.delete('/seckill/:id', async (req, res, next) => {
+  try {
+    await pool.query('DELETE FROM seckill WHERE id = ?', [req.params.id])
+    ok(res, {})
+  } catch (e) { next(e) }
+})
+
 /* ---------- 个人中心 ---------- */
 
 router.put('/profile', async (req, res, next) => {

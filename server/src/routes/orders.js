@@ -17,7 +17,7 @@ const genOrderNo = () => `SO${Date.now()}${Math.floor(Math.random() * 900 + 100)
 router.post('/', async (req, res, next) => {
   const conn = await pool.getConnection()
   try {
-    const { receiver, address, items: directItems, fromCart = true, couponId, useBalance = false, pointsToUse = 0 } = req.body || {}
+    const { receiver, address, items: directItems, fromCart = true, couponId, useBalance = false, pointsToUse = 0, seckillId } = req.body || {}
     if (!receiver || !address) return fail(res, '请填写收货人和收货地址')
     const remark = String(req.body?.remark || '').trim().slice(0, 100)
 
@@ -28,9 +28,30 @@ router.post('/', async (req, res, next) => {
         if (!it.productId || !Number.isInteger(qty) || qty < 1) return fail(res, '商品参数错误')
         const [rows] = await conn.query('SELECT id, name, image, price, stock, freight, category_id FROM product WHERE id = ? FOR UPDATE', [it.productId])
         if (!rows.length) return fail(res, '商品不存在')
-        const line = { ...rows[0], quantity: qty, skuId: 0, skuSpecs: '' }
+        const line = { ...rows[0], quantity: qty, skuId: 0, skuSpecs: '', isSeckill: false, seckillId: null }
         const sid = Number(it.skuId) || 0
-        if (sid > 0) {
+        // 秒杀活动：仅商品级（sid=0）直购支持，校验时间/库存/限购，按活动价
+        if (seckillId && sid === 0) {
+          const [sks] = await conn.query('SELECT * FROM seckill WHERE id = ? AND status = 1 FOR UPDATE', [seckillId])
+          const sk = sks[0]
+          if (!sk) return fail(res, '秒杀活动不存在或已结束')
+          if (Number(sk.product_id) !== Number(it.productId)) return fail(res, '秒杀活动与商品不匹配')
+          const now = Date.now()
+          if (now < new Date(sk.start_time).getTime()) return fail(res, '秒杀活动尚未开始')
+          if (now > new Date(sk.end_time).getTime()) return fail(res, '秒杀活动已结束')
+          if (Number(sk.stock) - Number(sk.sold) < qty) return fail(res, '秒杀库存不足')
+          if (Number(sk.limit_per_user) > 0) {
+            const [[bought]] = await conn.query(
+              `SELECT COALESCE(SUM(oi.quantity),0) q FROM orders o JOIN order_item oi ON oi.order_id = o.id
+               WHERE o.user_id = ? AND o.seckill_id = ? AND o.status IN ('pending_payment','pending_receipt','pending_review','completed')`,
+              [req.user.id, seckillId]
+            )
+            if (Number(bought.q) + qty > Number(sk.limit_per_user)) return fail(res, `每人限购 ${sk.limit_per_user} 件`)
+          }
+          line.price = sk.seckill_price
+          line.isSeckill = true
+          line.seckillId = sk.id
+        } else if (sid > 0) {
           const [skus] = await conn.query('SELECT id, product_id, specs, price, stock, image, status FROM product_sku WHERE id = ? FOR UPDATE', [sid])
           if (!skus.length || skus[0].product_id !== Number(it.productId) || !skus[0].status) return fail(res, '规格不存在')
           if (skus[0].stock < qty) return fail(res, `「${rows[0].name}」该规格库存不足`)
@@ -126,9 +147,10 @@ router.post('/', async (req, res, next) => {
     }
     const total = Math.max(afterPoints - balanceDeduction, 0).toFixed(2)
 
+    const orderSeckillId = lines.find(l => l.isSeckill)?.seckillId || null
     const [result] = await conn.query(
-      'INSERT INTO orders (order_no, user_id, total_amount, status, receiver, address, remark, coupon_id, discount_amount, balance_used, points_used) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [orderNo, req.user.id, total, 'pending_payment', receiver, address, remark, userCouponId, discount, balanceDeduction.toFixed(2), actualPointsUsed]
+      'INSERT INTO orders (order_no, user_id, total_amount, status, receiver, address, remark, coupon_id, seckill_id, discount_amount, balance_used, points_used) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [orderNo, req.user.id, total, 'pending_payment', receiver, address, remark, userCouponId, orderSeckillId, discount, balanceDeduction.toFixed(2), actualPointsUsed]
     )
     const orderId = result.insertId
     if (userCouponId) {
@@ -145,10 +167,15 @@ router.post('/', async (req, res, next) => {
         'INSERT INTO order_item (order_id, product_id, sku_id, sku_specs, product_name, image, price, quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [orderId, l.id, l.skuId || 0, l.skuSpecs || '', l.name, l.image, l.price, l.quantity]
       )
-      if (l.skuId > 0) {
-        await conn.query('UPDATE product_sku SET stock = stock - ? WHERE id = ?', [l.quantity, l.skuId])
+      if (l.isSeckill) {
+        // 秒杀库存独立扣减，条件更新防超卖；只增销量不扣商品总库存
+        const [upd] = await conn.query('UPDATE seckill SET sold = sold + ? WHERE id = ? AND (stock - sold) >= ?', [l.quantity, l.seckillId, l.quantity])
+        if (upd.affectedRows === 0) { await conn.rollback(); return fail(res, '秒杀库存不足，请重试', 409) }
+        await conn.query('UPDATE product SET sales = sales + ? WHERE id = ?', [l.quantity, l.id])
+      } else {
+        if (l.skuId > 0) await conn.query('UPDATE product_sku SET stock = stock - ? WHERE id = ?', [l.quantity, l.skuId])
+        await conn.query('UPDATE product SET stock = stock - ?, sales = sales + ? WHERE id = ?', [l.quantity, l.quantity, l.id])
       }
-      await conn.query('UPDATE product SET stock = stock - ?, sales = sales + ? WHERE id = ?', [l.quantity, l.quantity, l.id])
     }
     if (!directItems?.length) {
       await conn.query('DELETE FROM cart_item WHERE user_id = ? AND checked = 1', [req.user.id])
@@ -270,11 +297,17 @@ router.post('/:id/pay', async (req, res, next) => {
     if (Date.now() - new Date(o.created_at).getTime() > PAY_TIMEOUT_MS) {
       const [items] = await conn.query('SELECT * FROM order_item WHERE order_id = ?', [req.params.id])
       await conn.beginTransaction()
+      const isSeckillOrder = !!o.seckill_id
       for (const it of items) {
-        if (it.sku_id > 0) {
-          await conn.query('UPDATE product_sku SET stock = stock + ? WHERE id = ?', [it.quantity, it.sku_id])
+        if (isSeckillOrder) {
+          await conn.query('UPDATE seckill SET sold = GREATEST(sold - ?, 0) WHERE id = ?', [it.quantity, o.seckill_id])
+          await conn.query('UPDATE product SET sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.product_id])
+        } else {
+          if (it.sku_id > 0) {
+            await conn.query('UPDATE product_sku SET stock = stock + ? WHERE id = ?', [it.quantity, it.sku_id])
+          }
+          await conn.query('UPDATE product SET stock = stock + ?, sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.quantity, it.product_id])
         }
-        await conn.query('UPDATE product SET stock = stock + ?, sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.quantity, it.product_id])
       }
       if (Number(o.points_used) > 0) {
         await changePoints(conn, req.user.id, Number(o.points_used), 'refund', '订单超时关闭退回积分', Number(req.params.id))
@@ -318,11 +351,17 @@ router.post('/:id/cancel', async (req, res, next) => {
     if (orders[0].status !== 'pending_payment') return fail(res, '仅待付款订单可取消')
     const [items] = await conn.query('SELECT * FROM order_item WHERE order_id = ?', [req.params.id])
     await conn.beginTransaction()
+    const isSeckillOrder = !!orders[0].seckill_id
     for (const it of items) {
-      if (it.sku_id > 0) {
-        await conn.query('UPDATE product_sku SET stock = stock + ? WHERE id = ?', [it.quantity, it.sku_id])
+      if (isSeckillOrder) {
+        await conn.query('UPDATE seckill SET sold = GREATEST(sold - ?, 0) WHERE id = ?', [it.quantity, orders[0].seckill_id])
+        await conn.query('UPDATE product SET sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.product_id])
+      } else {
+        if (it.sku_id > 0) {
+          await conn.query('UPDATE product_sku SET stock = stock + ? WHERE id = ?', [it.quantity, it.sku_id])
+        }
+        await conn.query('UPDATE product SET stock = stock + ?, sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.quantity, it.product_id])
       }
-      await conn.query('UPDATE product SET stock = stock + ?, sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.quantity, it.product_id])
     }
     if (Number(orders[0].points_used) > 0) {
       await changePoints(conn, req.user.id, Number(orders[0].points_used), 'refund', '订单取消退回积分', Number(req.params.id))

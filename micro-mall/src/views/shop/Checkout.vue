@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
-import { getProduct, createOrder, getAddresses, getAvailableCoupons, getWallet } from '@/api/shop'
+import { getProduct, createOrder, getAddresses, getAvailableCoupons, getWallet, getSeckillByProduct } from '@/api/shop'
 import { useCartStore } from '@/stores/cart'
 import { formatPrice, formatSku } from '@/utils/format'
 
@@ -16,6 +16,7 @@ const receiver = ref('')
 const address = ref('')
 const remark = ref('')
 const lines = ref([])
+const seckill = ref(null)
 const loading = ref(true)
 const submitting = ref(false)
 
@@ -98,11 +99,13 @@ const onSubmit = async () => {
     if (coupon.value) payload.couponId = coupon.value.id
     payload.useBalance = useBalance.value
     payload.pointsToUse = Number(pointsToUse.value) || 0
+    if (seckill.value) payload.seckillId = seckill.value.id
     if (isDirect.value) {
       payload.items = [{
         productId: Number(route.query.productId),
         quantity: Number(route.query.quantity || 1),
-        skuId: Number(route.query.skuId) || 0
+        skuId: Number(route.query.skuId) || 0,
+        seckillId: seckill.value ? seckill.value.id : 0
       }]
     }
     const order = await createOrder(payload)
@@ -124,13 +127,21 @@ onMounted(async () => {
       const p = await getProduct(route.query.productId)
       const sid = Number(route.query.skuId) || 0
       const sku = sid > 0 ? p.skus?.find(s => s.id === sid) : null
+      // 秒杀：校验活动仍进行中后用秒杀价展示
+      let sk = null
+      try { sk = await getSeckillByProduct(route.query.productId) } catch { sk = null }
+      const skId = Number(route.query.seckillId) || 0
+      const useSeckill = !!(sk && sk.status === 'active' && (!skId || sk.id === skId))
+      seckill.value = useSeckill ? sk : null
       lines.value = [{
         ...p,
         quantity: Number(route.query.quantity || 1),
         skuId: sid,
         skuSpecsText: sku ? formatSku(sku.specs) : '',
-        price: sku ? sku.price : p.price,
-        image: sku?.image || p.image
+        price: useSeckill ? sk.seckill_price : (sku ? sku.price : p.price),
+        image: sku?.image || p.image,
+        isSeckill: useSeckill,
+        seckillId: useSeckill ? sk.id : 0
       }]
     } else {
       await cart.init()

@@ -14,6 +14,7 @@ export const adminRoutes = [
       { path: 'after-sales', name: 'admin-after-sales', component: () => import('@/views/admin/AfterSaleManage.vue'), meta: { title: '售后管理', requiresAuth: 'admin' } },
       { path: 'users', name: 'admin-users', component: () => import('@/views/admin/UserManage.vue'), meta: { title: '用户管理', requiresAuth: 'admin' } },
       { path: 'coupons', name: 'admin-coupons', component: () => import('@/views/admin/CouponManage.vue'), meta: { title: '优惠券管理', requiresAuth: 'admin' } },
+      { path: 'seckill', name: 'admin-seckill', component: () => import('@/views/admin/SeckillManage.vue'), meta: { title: '秒杀活动', requiresAuth: 'admin' } },
       { path: 'profile', name: 'admin-profile', component: () => import('@/views/admin/Profile.vue'), meta: { title: '个人中心', requiresAuth: 'admin' } }
     ]
   }

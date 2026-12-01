@@ -39,6 +39,13 @@ export const updateCouponStatus = (id, status) => request.post(`/admin/coupons/$
 export const deleteCoupon = id => request.delete(`/admin/coupons/${id}`)
 export const grantCoupon = (id, data) => request.post(`/admin/coupons/${id}/grant`, data)
 
+// 秒杀活动管理
+export const getAdminSeckills = params => request.get('/admin/seckill', { params })
+export const addSeckill = data => request.post('/admin/seckill', data)
+export const updateSeckill = (id, data) => request.put(`/admin/seckill/${id}`, data)
+export const updateSeckillStatus = (id, status) => request.post(`/admin/seckill/${id}/status`, { status })
+export const deleteSeckill = id => request.delete(`/admin/seckill/${id}`)
+
 // 统计
 export const getOverview = () => request.get('/stats/overview')
 export const getMonthly = year => request.get('/stats/monthly', { params: { year } })

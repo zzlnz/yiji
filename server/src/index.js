@@ -15,6 +15,7 @@ import addressesRouter from './routes/addresses.js'
 import couponsRouter from './routes/coupons.js'
 import checkinRouter from './routes/checkin.js'
 import walletRouter from './routes/wallet.js'
+import seckillRouter from './routes/seckill.js'
 
 const app = express()
 app.use(cors())
@@ -131,6 +132,7 @@ app.use('/api/addresses', addressesRouter)
 app.use('/api/coupons', couponsRouter)
 app.use('/api/checkin', checkinRouter)
 app.use('/api/wallet', walletRouter)
+app.use('/api/seckill', seckillRouter)
 
 app.use('/uploads', express.static(config.uploadRoot))
 

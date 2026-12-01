@@ -16,6 +16,7 @@ const navItems = [
   { path: '/admin/after-sales', label: '售后管理' },
   { path: '/admin/users', label: '用户管理' },
   { path: '/admin/coupons', label: '优惠券管理' },
+  { path: '/admin/seckill', label: '秒杀活动' },
   { path: '/admin/profile', label: '个人中心' }
 ]
 

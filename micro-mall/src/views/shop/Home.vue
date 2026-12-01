@@ -1,8 +1,8 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
-import { getProducts } from '@/api/shop'
+import { getProducts, getSeckillList } from '@/api/shop'
 import { formatPrice } from '@/utils/format'
 import ProductCard from '@/components/ProductCard.vue'
 import PageState from '@/components/PageState.vue'
@@ -15,6 +15,25 @@ const hotProducts = ref([])
 const loading = ref(true)
 const error = ref(false)
 const refreshing = ref(false)
+
+// 秒杀楼层
+const seckillList = ref([])
+const activeList = computed(() => seckillList.value.filter(s => s.status === 'active'))
+const endCountdown = ref(0)
+let timer = null
+const fmtCd = sec => {
+  sec = Math.max(0, Math.floor(sec))
+  const h = String(Math.floor(sec / 3600)).padStart(2, '0')
+  const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0')
+  const s = String(sec % 60).padStart(2, '0')
+  return `${h}:${m}:${s}`
+}
+const tick = () => {
+  const ends = activeList.value.map(s => s.countdown).filter(c => c > 0)
+  endCountdown.value = ends.length ? Math.min(...ends) : 0
+  activeList.value.forEach(s => { if (s.countdown > 0) s.countdown -= 1 })
+}
+const goSeckill = s => router.push(`/product/${s.product_id}?seckill=${s.id}`)
 
 const onRefresh = async () => {
   await load()
@@ -48,12 +67,15 @@ const load = async () => {
   loading.value = true
   error.value = false
   try {
-    const [news, hots] = await Promise.all([
+    const [news, hots, seckills] = await Promise.all([
       getProducts({ isNew: 1 }),
-      getProducts({ isHot: 1, limit: 5 })
+      getProducts({ isHot: 1, limit: 5 }),
+      getSeckillList().catch(() => [])
     ])
     newProducts.value = news
     hotProducts.value = hots
+    seckillList.value = seckills || []
+    tick()
   } catch {
     error.value = true
   } finally {
@@ -61,7 +83,8 @@ const load = async () => {
   }
 }
 
-onMounted(load)
+onMounted(() => { load(); timer = setInterval(tick, 1000) })
+onUnmounted(() => { if (timer) clearInterval(timer) })
 </script>
 
 <template>
@@ -81,6 +104,27 @@ onMounted(load)
 
     <PageState v-if="error" type="error" action-text="重试" @action="load" />
     <van-skeleton v-else title :row="3" :loading="loading">
+      <section v-if="seckillList.length" class="section seckill-floor">
+        <div class="sec-head">
+          <span class="sec-title">限时秒杀</span>
+          <span v-if="endCountdown > 0" class="cd">距结束 {{ fmtCd(endCountdown) }}</span>
+          <span class="more" @click="router.push('/seckill')">更多 ›</span>
+        </div>
+        <div class="seckill-scroll">
+          <div v-for="s in activeList" :key="s.id" class="sk-card" @click="goSeckill(s)">
+            <img :src="s.product_image" :alt="s.product_name" loading="lazy" />
+            <div class="sk-name">{{ s.product_name }}</div>
+            <div class="sk-price">
+              <span class="now">¥{{ Number(s.seckill_price).toFixed(2) }}</span>
+              <span class="old">¥{{ Number(s.original_price).toFixed(2) }}</span>
+            </div>
+            <div class="sk-bar"><div class="sk-bar-inner" :style="{ width: s.progress + '%' }"></div></div>
+            <div class="sk-tip">已抢{{ s.progress }}% · 剩{{ s.remain }}</div>
+          </div>
+          <div v-if="!activeList.length" class="sk-empty">暂无进行中的秒杀</div>
+        </div>
+      </section>
+
       <section class="section">
         <div class="section-title">每周上新</div>
         <div class="new-scroll stagger">
@@ -231,5 +275,102 @@ onMounted(load)
   margin-left: auto;
   font-size: 11px;
   color: var(--text-5);
+}
+.seckill-floor {
+  background: linear-gradient(135deg, #fff1f0, #ffe8e6);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+}
+.sec-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.sec-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #ff4d4f;
+}
+.cd {
+  font-size: 12px;
+  color: #fff;
+  background: #ff4d4f;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.more {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-4);
+}
+.seckill-scroll {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.sk-card {
+  flex: 0 0 100px;
+  background: #fff;
+  border-radius: var(--radius-sm);
+  padding: 6px;
+  cursor: pointer;
+}
+.sk-card img {
+  width: 100%;
+  height: 88px;
+  object-fit: cover;
+  border-radius: 4px;
+  background: var(--fill-2);
+}
+.sk-name {
+  font-size: 12px;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sk-price {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-top: 2px;
+}
+.sk-price .now {
+  color: #ff4d4f;
+  font-weight: 700;
+  font-size: 15px;
+}
+.sk-price .old {
+  color: var(--text-5);
+  font-size: 11px;
+  text-decoration: line-through;
+}
+.sk-bar {
+  height: 6px;
+  background: #ffe0e0;
+  border-radius: 3px;
+  margin-top: 4px;
+  overflow: hidden;
+}
+.sk-bar-inner {
+  height: 100%;
+  background: linear-gradient(90deg, #ff7a45, #ff4d4f);
+  border-radius: 3px;
+}
+.sk-tip {
+  font-size: 10px;
+  color: #ff4d4f;
+  margin-top: 2px;
+  text-align: center;
+}
+.sk-empty {
+  font-size: 12px;
+  color: var(--text-4);
+  padding: 20px 0;
+  text-align: center;
+  width: 100%;
 }
 </style>
