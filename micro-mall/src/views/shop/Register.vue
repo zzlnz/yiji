@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { useUserStore } from '@/stores/user'
 import { useCartStore } from '@/stores/cart'
+import PasswordStrength from '@/components/PasswordStrength.vue'
+import { PASSWORD_TIP } from '@/utils/password'
 
 const route = useRoute()
 const router = useRouter()
@@ -50,6 +52,10 @@ const onSubmit = async () => {
         <van-cell-group inset>
           <van-field v-model="form.username" name="username" label="用户名" placeholder="3-20 个字符" :rules="rules.username" />
           <van-field v-model="form.password" type="password" name="password" label="密码" placeholder="至少 6 位" :rules="rules.password" />
+          <div class="pwd-extra">
+            <PasswordStrength :value="form.password" />
+            <p class="pwd-tip">{{ PASSWORD_TIP }}</p>
+          </div>
           <van-field
             v-model="form.confirm"
             type="password"
@@ -99,4 +105,6 @@ const onSubmit = async () => {
   color: var(--info);
   text-decoration: none;
 }
+.pwd-extra { padding: 4px 16px 8px; }
+.pwd-tip { margin: 2px 0 0; font-size: 11px; color: var(--text-5); }
 </style>

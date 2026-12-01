@@ -22,8 +22,9 @@ const onLogin = () => {
     if (!valid) return
     loading.value = true
     try {
-      await user.login(form, 'admin')
+      const data = await user.login(form, 'admin')
       ElMessage.success('登录成功')
+      if (data.loginPlaceChanged) ElMessage.warning('检测到异地登录，请注意账号安全')
       router.replace(route.query.redirect || '/admin/dashboard')
     } catch (e) {
       ElMessage.error(e.message)

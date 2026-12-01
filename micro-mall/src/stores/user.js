@@ -4,7 +4,8 @@ import { adminLogin, userLogin, userRegister, getProfile } from '@/api/auth'
 export const useUserStore = defineStore('user', {
   state: () => ({
     token: localStorage.getItem('token') || '',
-    userInfo: JSON.parse(localStorage.getItem('userInfo') || 'null')
+    userInfo: JSON.parse(localStorage.getItem('userInfo') || 'null'),
+    lastLoginPlaceChanged: false
   }),
   getters: {
     isLogin: s => !!s.token,
@@ -13,22 +14,25 @@ export const useUserStore = defineStore('user', {
     role: s => s.userInfo?.role || ''
   },
   actions: {
-    setSession(token, userInfo) {
+    setSession(token, userInfo, refreshToken) {
       this.token = token
       this.userInfo = userInfo
       localStorage.setItem('token', token)
       localStorage.setItem('userInfo', JSON.stringify(userInfo))
+      if (refreshToken) localStorage.setItem('refreshToken', refreshToken)
     },
     // role: 'admin' | 'user'，双端共用一个会话
     async login(form, role) {
       const data = role === 'admin' ? await adminLogin(form) : await userLogin(form)
-      this.setSession(data.token, data.userInfo)
-      return data.userInfo
+      this.setSession(data.token, data.userInfo, data.refreshToken)
+      this.lastLoginPlaceChanged = !!data.loginPlaceChanged
+      return data
     },
     async register(form) {
       const data = await userRegister(form)
-      this.setSession(data.token, data.userInfo)
-      return data.userInfo
+      this.setSession(data.token, data.userInfo, data.refreshToken)
+      this.lastLoginPlaceChanged = false
+      return data
     },
     async fetchProfile() {
       const p = await getProfile()
@@ -49,6 +53,7 @@ export const useUserStore = defineStore('user', {
       this.token = ''
       this.userInfo = null
       localStorage.removeItem('token')
+      localStorage.removeItem('refreshToken')
       localStorage.removeItem('userInfo')
     }
   }

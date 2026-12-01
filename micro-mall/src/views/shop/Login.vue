@@ -16,9 +16,9 @@ const onSubmit = async () => {
   if (loading.value) return
   loading.value = true
   try {
-    await user.login({ username: form.username.trim(), password: form.password }, 'user')
+    const data = await user.login({ username: form.username.trim(), password: form.password }, 'user')
     await cart.mergeIfNeeded()
-    showToast('登录成功')
+    showToast(data.loginPlaceChanged ? '登录成功，检测到异地登录，请注意账号安全' : '登录成功')
     router.replace(route.query.redirect || '/')
   } catch (e) {
     showToast(e.message)

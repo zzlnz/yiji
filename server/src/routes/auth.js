@@ -11,20 +11,61 @@ const fail = (res, message, status = 400) => res.status(status).json({ code: sta
 
 const signToken = user =>
   jwt.sign({ id: user.id, username: user.username, role: user.role }, config.jwtSecret, { expiresIn: '7d' })
+// 刷新令牌（有效期更长，用于无感续期）
+const signRefresh = user =>
+  jwt.sign({ id: user.id, username: user.username, role: user.role, type: 'refresh' }, config.jwtSecret, { expiresIn: '30d' })
+
+// ---------- 登录失败限流（内存，按 角色:用户名:IP 计数） ----------
+const MAX_FAIL = 5
+const LOCK_MS = 60_000
+const failMap = new Map() // key -> { count, lockUntil }
+const clientIp = req => (String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || 'unknown')
+const checkLimit = (role, username, req) => {
+  const key = `${role}:${username}:${clientIp(req)}`
+  const rec = failMap.get(key)
+  if (rec && rec.lockUntil && Date.now() < rec.lockUntil) {
+    return { locked: true, sec: Math.ceil((rec.lockUntil - Date.now()) / 1000), key }
+  }
+  return { locked: false, key }
+}
+const recordFail = key => {
+  const rec = failMap.get(key) || { count: 0, lockUntil: 0 }
+  rec.count += 1
+  if (rec.count >= MAX_FAIL) rec.lockUntil = Date.now() + LOCK_MS
+  failMap.set(key, rec)
+  return rec.count
+}
+const clearLimit = key => failMap.delete(key)
+
+// ---------- 模拟登录地点（按 IP 哈希映射城市，用于异地登录提示） ----------
+const CITIES = ['北京', '上海', '广州', '深圳', '杭州', '成都', '武汉', '南京', '西安', '重庆']
+const placeOf = ip => {
+  let h = 0
+  for (let i = 0; i < ip.length; i++) h = (h * 31 + ip.charCodeAt(i)) >>> 0
+  return CITIES[h % CITIES.length]
+}
 
 // 管理员登录
 router.post('/admin/login', async (req, res, next) => {
   try {
     const { username, password } = req.body || {}
     if (!username || !password) return fail(res, '用户名和密码不能为空')
+    const lim = checkLimit('admin', username, req)
+    if (lim.locked) return fail(res, `登录失败次数过多，请 ${lim.sec} 秒后再试`, 429)
     const [rows] = await pool.query('SELECT * FROM admin_user WHERE username = ?', [username])
     const admin = rows[0]
     if (!admin || !bcrypt.compareSync(password, admin.password_hash)) {
+      recordFail(lim.key)
       return fail(res, '用户名或密码错误')
     }
-    await pool.query('UPDATE admin_user SET login_time = NOW() WHERE id = ?', [admin.id])
+    clearLimit(lim.key)
+    const newPlace = placeOf(clientIp(req))
+    const loginPlaceChanged = !!admin.login_place && admin.login_place !== newPlace
+    await pool.query('UPDATE admin_user SET login_time = NOW(), login_place = ? WHERE id = ?', [newPlace, admin.id])
     ok(res, {
       token: signToken({ id: admin.id, username: admin.username, role: 'admin' }),
+      refreshToken: signRefresh({ id: admin.id, username: admin.username, role: 'admin' }),
+      loginPlaceChanged,
       userInfo: {
         id: admin.id,
         username: admin.username,
@@ -32,7 +73,7 @@ router.post('/admin/login', async (req, res, next) => {
         role: 'admin',
         avatar: admin.avatar,
         loginTime: new Date().toISOString(),
-        loginPlace: admin.login_place
+        loginPlace: newPlace
       }
     })
   } catch (e) { next(e) }
@@ -58,6 +99,7 @@ router.post('/user/register', async (req, res, next) => {
     await pool.query('INSERT IGNORE INTO wallet (user_id) VALUES (?)', [result.insertId])
     ok(res, {
       token: signToken({ id: result.insertId, username, role: 'user' }),
+      refreshToken: signRefresh({ id: result.insertId, username, role: 'user' }),
       userInfo: { id: result.insertId, username, nickname: nickname || username, role: 'user', avatar: '' }
     })
   } catch (e) { next(e) }
@@ -69,16 +111,25 @@ router.post('/user/login', async (req, res, next) => {
     const username = String(req.body?.username || '').trim()
     const password = String(req.body?.password || '')
     if (!username || !password) return fail(res, '用户名和密码不能为空')
+    const lim = checkLimit('user', username, req)
+    if (lim.locked) return fail(res, `登录失败次数过多，请 ${lim.sec} 秒后再试`, 429)
     const [rows] = await pool.query('SELECT * FROM user WHERE username = ?', [username])
     const user = rows[0]
     if (!user || !bcrypt.compareSync(password, user.password_hash)) {
+      recordFail(lim.key)
       return fail(res, '用户名或密码错误')
     }
     if (user.status === 0) {
       return fail(res, '账号已被禁用，请联系管理员')
     }
+    clearLimit(lim.key)
+    const newPlace = placeOf(clientIp(req))
+    const loginPlaceChanged = !!user.login_place && user.login_place !== newPlace
+    await pool.query('UPDATE user SET login_place = ? WHERE id = ?', [newPlace, user.id])
     ok(res, {
       token: signToken({ id: user.id, username: user.username, role: 'user' }),
+      refreshToken: signRefresh({ id: user.id, username: user.username, role: 'user' }),
+      loginPlaceChanged,
       userInfo: {
         id: user.id,
         username: user.username,
@@ -87,6 +138,27 @@ router.post('/user/login', async (req, res, next) => {
         avatar: user.avatar,
         phone: user.phone
       }
+    })
+  } catch (e) { next(e) }
+})
+
+// 刷新令牌：用 refreshToken 换取新的 accessToken（无感续期）
+router.post('/refresh', async (req, res, next) => {
+  try {
+    const token = String(req.body?.refreshToken || '')
+    if (!token) return fail(res, '缺少刷新凭证', 401)
+    let payload
+    try { payload = jwt.verify(token, config.jwtSecret) } catch { return fail(res, '登录已过期，请重新登录', 401) }
+    if (payload.type !== 'refresh') return fail(res, '无效的刷新凭证', 401)
+    const isAdmin = payload.role === 'admin'
+    const table = isAdmin ? 'admin_user' : 'user'
+    const [rows] = await pool.query(`SELECT id, username${isAdmin ? '' : ', status'} FROM ${table} WHERE id = ?`, [payload.id])
+    const u = rows[0]
+    if (!u) return fail(res, '账号不存在', 401)
+    if (!isAdmin && u.status === 0) return fail(res, '账号已被禁用', 403)
+    ok(res, {
+      token: signToken({ id: u.id, username: u.username, role: payload.role }),
+      refreshToken: signRefresh({ id: u.id, username: u.username, role: payload.role })
     })
   } catch (e) { next(e) }
 })

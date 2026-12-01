@@ -5,6 +5,7 @@ import { showToast } from 'vant'
 import { updateProfile, updatePassword } from '@/api/auth'
 import { uploadAvatar } from '@/api/shop'
 import { useUserStore } from '@/stores/user'
+import PasswordStrength from '@/components/PasswordStrength.vue'
 
 const router = useRouter()
 const user = useUserStore()
@@ -136,6 +137,7 @@ const onPwdSave = async () => {
         <van-cell-group inset>
           <van-field v-model="pwd.oldPassword" name="oldPassword" type="password" label="旧密码" placeholder="请输入旧密码" :rules="pwdRules.oldPassword" />
           <van-field v-model="pwd.newPassword" name="newPassword" type="password" label="新密码" placeholder="6-20 位" maxlength="20" :rules="pwdRules.newPassword" />
+          <div class="pwd-strength-wrap"><PasswordStrength :value="pwd.newPassword" /></div>
           <van-field v-model="pwd.confirm" name="confirm" type="password" label="确认密码" placeholder="请再次输入新密码" maxlength="20" :rules="pwdRules.confirm" />
         </van-cell-group>
         <div class="actions">
@@ -192,4 +194,5 @@ const onPwdSave = async () => {
   font-weight: 600;
   padding: 16px 0 8px;
 }
+.pwd-strength-wrap { padding: 0 16px 4px; }
 </style>
