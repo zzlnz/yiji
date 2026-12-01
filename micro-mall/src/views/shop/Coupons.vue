@@ -50,7 +50,7 @@ const dateOnly = t => String(t || '').replace('T', ' ').slice(0, 10)
 
     <van-skeleton v-if="loading" title :row="3" class="skeleton" />
     <PageState v-else-if="error" type="error" action-text="重试" @action="load" />
-    <PageState v-else-if="!filtered.length" :description="`暂无${tabs[active].label}的优惠券`" />
+    <PageState v-else-if="!filtered.length" scene="coupons" :description="`暂无${tabs[active].label}的优惠券`" />
 
     <div v-else class="list stagger">
       <div v-for="(c, i) in filtered" :key="c.id" class="coupon" :class="c.status" :style="{ '--i': i }">

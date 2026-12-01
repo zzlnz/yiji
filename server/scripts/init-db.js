@@ -223,6 +223,42 @@ await ins('banner', ['id', 'image', 'title', 'link', 'sort', 'status'], [
   [3, '/images/banners/b3.jpg', '新人专享 领券立减', '/coupons', 10, 1]
 ])
 
+// ===== 内容批：商品短视频 + 图文富文本详情（离线视频 public/videos/demo.mp4）=====
+const richDetails = {
+  1: `<h3>商品参数</h3><table border="1" cellpadding="6" style="border-collapse:collapse;width:100%;font-size:13px"><tr><td>品名</td><td>羽绒服女冬季新款</td></tr><tr><td>含绒量</td><td>90% 白鸭绒</td></tr><tr><td>尺码</td><td>M / L / XL</td></tr></table><h3>细节展示</h3><p><img src="/images/products/p1_2.jpg" style="width:100%;border-radius:8px"/></p><p>高密度锁绒工艺，防风保暖，冬季必备。</p>`,
+  21: `<h3>商品参数</h3><table border="1" cellpadding="6" style="border-collapse:collapse;width:100%;font-size:13px"><tr><td>品名</td><td>丝绒哑光正红口红</td></tr><tr><td>质地</td><td>丝绒哑光</td></tr><tr><td>特点</td><td>持久不脱色，显白不拔干</td></tr></table><h3>试色展示</h3><p><img src="/images/products/p21.jpg" style="width:100%;border-radius:8px"/></p>`,
+  27: `<h3>商品参数</h3><table border="1" cellpadding="6" style="border-collapse:collapse;width:100%;font-size:13px"><tr><td>品名</td><td>5G全网通智能手机</td></tr><tr><td>内存</td><td>8+256G</td></tr><tr><td>电池</td><td>5000mAh</td></tr></table><h3>外观展示</h3><p><img src="/images/products/p27.jpg" style="width:100%;border-radius:8px"/></p>`,
+  29: `<h3>商品参数</h3><table border="1" cellpadding="6" style="border-collapse:collapse;width:100%;font-size:13px"><tr><td>品名</td><td>真无线蓝牙耳机</td></tr><tr><td>续航</td><td>单次 6 小时</td></tr><tr><td>特点</td><td>主动降噪</td></tr></table><h3>佩戴展示</h3><p><img src="/images/products/p29.jpg" style="width:100%;border-radius:8px"/></p>`
+}
+for (const [id, html] of Object.entries(richDetails)) {
+  await db.query('UPDATE product SET video_url = ?, rich_detail = ? WHERE id = ?', ['/videos/demo.mp4', html, Number(id)])
+}
+// 评价晒图 / 点赞 / 精华
+await db.query(`UPDATE review SET is_essence = 1, likes = 12, images = ? WHERE id = 1`,
+  [JSON.stringify(['/images/products/p1.jpg', '/images/products/p1_2.jpg'])])
+await db.query(`UPDATE review SET is_essence = 0, likes = 5, images = ? WHERE id = 2`,
+  [JSON.stringify(['/images/products/p21.jpg'])])
+
+// 资讯 / 攻略文章
+await ins('article', ['id', 'title', 'cover', 'summary', 'content', 'category', 'related_product_ids', 'author', 'sort', 'status'], [
+  [1, '冬季羽绒服选购指南：保暖不臃肿的秘密', '/images/banners/b2.jpg', '从含绒量、蓬松度到版型，一文教你挑到又暖又显瘦的羽绒服。',
+   '<p>选羽绒服核心看三点：含绒量（80%+）、蓬松度、充绒量。</p><p><img src="/images/products/p1.jpg" style="width:100%;border-radius:8px"/></p>', '选购指南', '1,2', '微商城编辑部', 50, 1],
+  [2, '口红怎么选不踩雷？黄皮友好色号盘点', '/images/products/p21.jpg', '不同肤色该挑什么色号？看完不踩雷。',
+   '<p>暖黄皮适合红棕、枫叶、正红；冷白皮驾驭玫红更出彩。</p><p><img src="/images/products/p21.jpg" style="width:100%;border-radius:8px"/></p>', '选购指南', '21,23,24', '微商城编辑部', 40, 1],
+  [3, '真无线耳机使用技巧：让降噪效果翻倍', '/images/products/p29.jpg', '降噪耳机怎么戴怎么调？几个小技巧告诉你。',
+   '<p>选合适耳塞套保证密闭性；通勤开强降噪，办公室开通透模式。</p><p><img src="/images/products/p29.jpg" style="width:100%;border-radius:8px"/></p>', '使用技巧', '29', '微商城编辑部', 30, 1],
+  [4, '新品速递：5G 智能手机集中盘点', '/images/products/p27.jpg', '近期上新的 5G 手机都有哪些亮点？',
+   '<p>大屏、大电池、高清影像成为标配。</p><p><img src="/images/products/p27.jpg" style="width:100%;border-radius:8px"/></p>', '新品资讯', '27,28', '微商城编辑部', 20, 1],
+  [5, '护肤套装正确使用顺序，别再瞎涂了', '/images/products/p25.jpg', '洁面水乳顺序错了等于白涂。',
+   '<p>正确顺序：洁面 → 爽肤水 → 精华 → 乳液 → 面霜。</p><p><img src="/images/products/p25.jpg" style="width:100%;border-radius:8px"/></p>', '使用技巧', '25,22', '微商城编辑部', 10, 1]
+])
+// 专题 / 活动页
+await ins('topic', ['id', 'title', 'subtitle', 'cover', 'rule', 'product_ids', 'skin', 'sort', 'status'], [
+  [1, '新春好物节', '年味好物 一站购齐', '/images/banners/b1.jpg', '活动期间全场满 199 减 30，限时秒杀低至 5 折。', '1,2,8,9,10', 'spring', 50, 1],
+  [2, '开学季焕新', '新学年 新装备', '/images/banners/b3.jpg', '数码 / 文具满 99 减 15，组合购更划算。', '27,29,31,35', '', 40, 1],
+  [3, '美妆焕新季', '焕亮肌肤 从这一套开始', '/images/products/p25.jpg', '美妆护肤满 199 减 30，限时赠好礼。', '21,22,23,24,25,26', '', 30, 1]
+])
+
 const [[pc]] = await db.query('SELECT COUNT(*) AS c FROM product')
 const [[cc]] = await db.query('SELECT COUNT(*) AS c FROM category')
 const [[oc]] = await db.query('SELECT COUNT(*) AS c FROM orders')

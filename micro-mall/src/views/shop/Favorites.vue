@@ -47,7 +47,7 @@ const onRemove = async p => {
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
     <van-skeleton v-if="loading" title :row="3" class="skeleton" />
     <PageState v-else-if="error" type="error" action-text="重试" @action="load" />
-    <PageState v-else-if="!list.length" description="还没有收藏的商品" action-text="去逛逛" @action="router.push('/')" />
+    <PageState v-else-if="!list.length" scene="favorites" description="还没有收藏的商品" action-text="去逛逛" @action="router.push('/')" />
 
     <div v-else class="grid stagger">
       <div v-for="(p, i) in list" :key="p.id" class="card" :style="{ '--i': i }" @click="router.push(`/product/${p.id}`)">

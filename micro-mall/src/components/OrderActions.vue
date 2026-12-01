@@ -11,6 +11,7 @@ const showAfterSale = ref(false)
 const submitting = ref(false)
 const current = ref(null)
 const reviewForm = reactive({ rating: 5, content: '' })
+const reviewImages = ref([])
 const reason = ref('')
 const asType = ref('refund')
 const asAmount = ref(0)
@@ -21,6 +22,7 @@ const openReview = order => {
   current.value = order
   reviewForm.rating = 5
   reviewForm.content = ''
+  reviewImages.value = []
   showReview.value = true
 }
 
@@ -52,11 +54,13 @@ const afterRead = async item => {
   }
 }
 const previewImage = index => ImagePreview({ images: asImages.value.map(f => f.url).filter(Boolean), startPosition: index, zoom: true, closeable: true })
+const previewReviewImage = index => ImagePreview({ images: reviewImages.value.map(f => f.url).filter(Boolean), startPosition: index, zoom: true, closeable: true })
 
 const submitReview = async () => {
   submitting.value = true
   try {
-    await reviewOrder(current.value.id, { rating: reviewForm.rating, content: reviewForm.content })
+    const images = reviewImages.value.map(f => f.url).filter(Boolean)
+    await reviewOrder(current.value.id, { rating: reviewForm.rating, content: reviewForm.content, images })
     showToast('评价成功')
     showReview.value = false
     emit('done')
@@ -110,6 +114,16 @@ defineExpose({ openReview, openAfterSale })
       show-word-limit
       placeholder="说说商品的使用体验吧（选填）"
     />
+    <div class="proof-box">
+      <div class="proof-label">晒图（选填，最多 6 张）</div>
+      <van-uploader
+        v-model="reviewImages"
+        :max-count="6"
+        :after-read="afterRead"
+        :deletable="true"
+        @click-preview="previewReviewImage"
+      />
+    </div>
     <div class="popup-actions">
       <van-button block round type="danger" :loading="submitting" @click="submitReview">提交评价</van-button>
     </div>

@@ -88,3 +88,14 @@ export const uploadProof = file => {
   fd.append('file', file)
   return request.post('/upload/proof', fd)
 }
+
+// 资讯 / 攻略文章
+export const getArticles = params => request.get('/articles', { params })
+export const getArticle = id => request.get(`/articles/${id}`)
+
+// 专题 / 活动页
+export const getTopics = () => request.get('/topics')
+export const getTopic = id => request.get(`/topics/${id}`)
+
+// 评价点赞
+export const likeReview = id => request.post(`/reviews/${id}/like`)

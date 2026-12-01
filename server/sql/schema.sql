@@ -51,6 +51,8 @@ CREATE TABLE product (
   brand VARCHAR(50) NOT NULL DEFAULT '',
   specs VARCHAR(255) NOT NULL DEFAULT '',
   description TEXT,
+  video_url VARCHAR(255) NOT NULL DEFAULT '' COMMENT '商品短视频地址（本地资源）',
+  rich_detail MEDIUMTEXT NULL COMMENT '图文富文本详情（HTML）',
   image VARCHAR(255) NOT NULL DEFAULT '',
   is_new TINYINT NOT NULL DEFAULT 0,
   is_hot TINYINT NOT NULL DEFAULT 0,
@@ -138,6 +140,9 @@ CREATE TABLE review (
   user_id INT NOT NULL,
   rating TINYINT NOT NULL DEFAULT 5,
   content VARCHAR(500) NOT NULL DEFAULT '',
+  images VARCHAR(1000) NOT NULL DEFAULT '' COMMENT '晒图 JSON 数组',
+  likes INT NOT NULL DEFAULT 0 COMMENT '点赞数',
+  is_essence TINYINT NOT NULL DEFAULT 0 COMMENT '1精华置顶',
   status TINYINT NOT NULL DEFAULT 1 COMMENT '1显示 0隐藏待审核',
   reply VARCHAR(500) NOT NULL DEFAULT '' COMMENT '商家回复',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -323,4 +328,36 @@ CREATE TABLE seckill (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   KEY idx_product (product_id),
   KEY idx_status_time (status, start_time, end_time)
+) ENGINE=InnoDB;
+
+-- 资讯 / 攻略文章（内容运营）
+CREATE TABLE IF NOT EXISTS article (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  title VARCHAR(150) NOT NULL,
+  cover VARCHAR(255) NOT NULL DEFAULT '' COMMENT '封面图',
+  summary VARCHAR(255) NOT NULL DEFAULT '' COMMENT '摘要',
+  content MEDIUMTEXT NULL COMMENT '正文 HTML',
+  category VARCHAR(30) NOT NULL DEFAULT '' COMMENT '分类：选购指南/使用技巧/新品资讯',
+  related_product_ids VARCHAR(255) NOT NULL DEFAULT '' COMMENT '关联商品 id，逗号分隔',
+  author VARCHAR(50) NOT NULL DEFAULT '微商城编辑部',
+  views INT NOT NULL DEFAULT 0,
+  sort INT NOT NULL DEFAULT 0,
+  status TINYINT NOT NULL DEFAULT 1 COMMENT '1发布 0草稿',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_status_sort (status, sort)
+) ENGINE=InnoDB;
+
+-- 专题 / 活动页（聚合商品 + 氛围头图 + 活动规则）
+CREATE TABLE IF NOT EXISTS topic (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  title VARCHAR(100) NOT NULL,
+  subtitle VARCHAR(255) NOT NULL DEFAULT '',
+  cover VARCHAR(255) NOT NULL DEFAULT '' COMMENT '氛围头图',
+  rule VARCHAR(500) NOT NULL DEFAULT '' COMMENT '活动规则',
+  product_ids VARCHAR(500) NOT NULL DEFAULT '' COMMENT '聚合商品 id，逗号分隔',
+  skin VARCHAR(30) NOT NULL DEFAULT '' COMMENT '联动皮肤标识',
+  sort INT NOT NULL DEFAULT 0,
+  status TINYINT NOT NULL DEFAULT 1 COMMENT '1上线 0下线',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_status_sort (status, sort)
 ) ENGINE=InnoDB;

@@ -68,7 +68,7 @@ const onTab = () => {
         <van-skeleton v-for="n in 3" :key="n" title :row="2" />
       </div>
       <div v-else-if="!list.length" class="empty-wrap">
-        <PageState type="empty" text="暂无售后记录" />
+        <PageState type="empty" scene="aftersales" text="暂无售后记录" />
       </div>
 
       <div v-for="a in list" :key="a.id" class="card" @click="router.push(`/after-sale/${a.id}`)">

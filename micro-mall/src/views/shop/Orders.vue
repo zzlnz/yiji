@@ -158,6 +158,7 @@ const onReceive = async order => {
       </div>
       <PageState
         v-if="finished && !orders.length && !listError"
+        scene="orders"
         description="暂无相关订单"
         action-text="去逛逛"
         @action="router.push('/')"

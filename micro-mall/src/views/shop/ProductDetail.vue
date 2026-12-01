@@ -2,8 +2,9 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showImagePreview } from 'vant'
-import { getProduct, getProductReviews, getSeckillByProduct } from '@/api/shop'
+import { getProduct, getProductReviews, getSeckillByProduct, likeReview } from '@/api/shop'
 import { formatPrice, formatTime, formatSku } from '@/utils/format'
+import { sanitizeHtml } from '@/utils/sanitize'
 import { useCartStore } from '@/stores/cart'
 import { useUserStore } from '@/stores/user'
 import { useFavoritesStore } from '@/stores/favorites'
@@ -122,6 +123,27 @@ const images = computed(() => {
   return product.value.album?.length ? product.value.album : [product.value.image]
 })
 
+// 视频 + 富文本详情
+const hasVideo = computed(() => !!product.value?.video_url)
+const hasRichDetail = computed(() => !!(product.value?.rich_detail && product.value.rich_detail.trim()))
+const safeRich = computed(() => sanitizeHtml(product.value?.rich_detail || ''))
+
+// 评价晒图解析
+const parseImages = s => { try { const a = JSON.parse(s || '[]'); return Array.isArray(a) ? a : [] } catch { return [] } }
+
+// 评价点赞：按设备 localStorage 去重，乐观 +1
+const likedSet = ref(new Set(JSON.parse(localStorage.getItem('likedReviews') || '[]')))
+const persistLiked = () => localStorage.setItem('likedReviews', JSON.stringify([...likedSet.value]))
+const isLiked = id => likedSet.value.has(Number(id))
+const onLike = async r => {
+  if (isLiked(r.id)) return
+  likedSet.value = new Set(likedSet.value).add(Number(r.id))
+  persistLiked()
+  r.likes = (r.likes || 0) + 1
+  try { await likeReview(r.id) } catch { /* 乐观更新已生效，失败静默 */ }
+}
+const previewReviewImages = (list, i) => showImagePreview({ images: list, startPosition: i, zoom: true, closeable: true })
+
 const openSku = mode => {
   skuMode.value = mode
   initSelection()
@@ -196,6 +218,9 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
     </div>
     <PageState v-else-if="error" type="error" action-text="重试" @action="load" />
     <template v-else-if="product">
+      <div v-if="hasVideo" class="video-wrap">
+        <video :src="product.video_url" controls playsinline preload="metadata" :poster="currentImage" class="product-video"></video>
+      </div>
       <van-swipe class="album" :autoplay="0" indicator-color="var(--brand)">
         <van-swipe-item v-for="(img, idx) in images" :key="img">
           <img
@@ -245,8 +270,11 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
           </van-cell-group>
         </van-tab>
         <van-tab title="宝贝详情">
-          <div class="desc">{{ product.description }}</div>
-          <img v-for="img in images" :key="img" :src="img" class="desc-img" :alt="product.name" loading="lazy" />
+          <div v-if="hasRichDetail" class="rich-detail" v-html="safeRich"></div>
+          <template v-else>
+            <div class="desc">{{ product.description }}</div>
+            <img v-for="img in images" :key="img" :src="img" class="desc-img" :alt="product.name" loading="lazy" />
+          </template>
         </van-tab>
         <van-tab :title="reviewTabTitle">
           <div class="review-box">
@@ -260,11 +288,23 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
                 <img v-if="r.avatar" :src="r.avatar" class="r-avatar" loading="lazy" />
                 <van-icon v-else name="manager" class="r-avatar r-avatar-ph" />
                 <span class="r-name">{{ r.nickname || '匿名用户' }}</span>
+                <van-tag v-if="Number(r.is_essence) === 1" type="danger" size="medium">精华</van-tag>
                 <van-rate :model-value="r.rating" readonly :size="12" color="var(--brand)" void-color="var(--border-1)" />
               </div>
               <div class="r-content">{{ r.content || '用户未填写评价内容' }}</div>
+              <div v-if="parseImages(r.images).length" class="r-images">
+                <img
+                  v-for="(u, i) in parseImages(r.images)" :key="i" :src="u" class="r-img" loading="lazy"
+                  @click="previewReviewImages(parseImages(r.images), i)"
+                />
+              </div>
               <div v-if="r.reply" class="r-reply">商家回复：{{ r.reply }}</div>
-              <div class="r-time">{{ formatTime(r.created_at) }}</div>
+              <div class="r-foot">
+                <span class="r-time">{{ formatTime(r.created_at) }}</span>
+                <span class="r-like" :class="{ on: isLiked(r.id) }" @click="onLike(r)">
+                  <van-icon :name="isLiked(r.id) ? 'good-job' : 'good-job-o'" /> {{ r.likes || 0 }}
+                </span>
+              </div>
             </div>
             <div v-if="!reviews.list.length" class="no-review">暂无评价，购买后快来抢首评</div>
           </div>
@@ -337,6 +377,25 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
   display: block;
   background: var(--fill-2);
 }
+.video-wrap {
+  background: #000;
+  width: 100%;
+  aspect-ratio: 1;
+}
+.product-video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.rich-detail {
+  padding: 12px;
+  font-size: 14px;
+  line-height: 1.75;
+  color: #333;
+}
+.rich-detail :deep(img) { max-width: 100%; border-radius: 8px; margin: 10px 0; }
+.rich-detail :deep(table) { width: 100%; font-size: 13px; }
 .price-block {
   background: var(--surface);
   padding: 12px;
@@ -594,11 +653,40 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
   margin-top: 6px;
   line-height: 1.5;
 }
+.r-images {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.r-img {
+  width: 76px;
+  height: 76px;
+  object-fit: cover;
+  border-radius: 6px;
+  background: var(--fill-2);
+}
+.r-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+}
 .r-time {
   font-size: 11px;
   color: var(--text-5);
-  margin-top: 6px;
 }
+.r-like {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-4);
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--fill-2);
+}
+.r-like.on { color: var(--brand); }
 .no-review {
   text-align: center;
   color: var(--text-4);

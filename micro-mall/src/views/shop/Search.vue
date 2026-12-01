@@ -238,7 +238,7 @@ onMounted(async () => {
           <ProductCard v-for="(p, i) in results" :key="p.id" :product="p" :style="{ '--i': i }" />
         </div>
         <template v-else-if="loadedOnce && !listLoading">
-          <PageState description="没有找到相关商品" />
+          <PageState scene="search" description="没有找到相关商品" />
           <section v-if="hotProducts.length" class="recommend">
             <div class="rec-title">猜你喜欢</div>
             <div class="result-grid stagger">

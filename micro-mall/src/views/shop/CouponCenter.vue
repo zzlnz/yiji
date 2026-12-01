@@ -57,7 +57,7 @@ const btnDisabled = c => !c.canReceive
 
     <van-skeleton v-if="loading" title :row="3" class="skeleton" />
     <PageState v-else-if="error" type="error" action-text="重试" @action="load" />
-    <PageState v-else-if="!list.length" description="暂无可领取的优惠券" />
+    <PageState v-else-if="!list.length" scene="coupons" description="暂无可领取的优惠券" />
 
     <div v-else class="list stagger">
       <div v-for="(c, i) in list" :key="c.id" class="coupon" :style="{ '--i': i }">

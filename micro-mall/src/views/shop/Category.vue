@@ -163,7 +163,7 @@ onMounted(async () => {
             <ProductCard v-for="(p, pi) in fResults" :key="p.id" :product="p" :style="{ '--i': pi }" />
           </div>
         </van-list>
-        <PageState v-if="!fResults.length && !fLoading" description="没有符合条件的商品" />
+        <PageState v-if="!fResults.length && !fLoading" scene="product" description="没有符合条件的商品" />
       </template>
       <template v-else>
         <div v-for="(top, i) in blocks" :key="top.id" class="cat-block">

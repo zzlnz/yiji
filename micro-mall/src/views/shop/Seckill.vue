@@ -76,7 +76,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
           </div>
         </div>
       </div>
-      <PageState v-else description="该分类暂无活动" />
+      <PageState v-else scene="product" description="该分类暂无活动" />
     </template>
   </div>
 </template>

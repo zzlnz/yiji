@@ -143,9 +143,9 @@ app.get('/api/products/:id', async (req, res, next) => {
 app.get('/api/products/:id/reviews', async (req, res, next) => {
   try {
     const [rows] = await pool.query(
-      `SELECT r.id, r.rating, r.content, r.reply, r.created_at, u.nickname, u.avatar
+      `SELECT r.id, r.rating, r.content, r.images, r.likes, r.is_essence, r.reply, r.created_at, u.nickname, u.avatar
        FROM review r LEFT JOIN user u ON u.id = r.user_id
-       WHERE r.product_id = ? AND r.status = 1 ORDER BY r.id DESC LIMIT 20`,
+       WHERE r.product_id = ? AND r.status = 1 ORDER BY r.is_essence DESC, r.id DESC LIMIT 20`,
       [req.params.id]
     )
     const [stats] = await pool.query(
@@ -156,6 +156,16 @@ app.get('/api/products/:id/reviews', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
+// 评价点赞（公开）：likes +1，前端按设备去重
+app.post('/api/reviews/:id/like', async (req, res, next) => {
+  try {
+    const [r] = await pool.query('UPDATE review SET likes = likes + 1 WHERE id = ? AND status = 1', [Number(req.params.id)])
+    if (!r.affectedRows) return fail(res, '评价不存在', 404)
+    const [[row]] = await pool.query('SELECT likes FROM review WHERE id = ?', [Number(req.params.id)])
+    ok(res, { id: Number(req.params.id), likes: row.likes })
+  } catch (e) { next(e) }
+})
+
 // 首页轮播图（公开）：仅返回已上线，按 sort 倒序
 app.get('/api/banners', async (req, res, next) => {
   try {
@@ -163,6 +173,77 @@ app.get('/api/banners', async (req, res, next) => {
       'SELECT id, image, title, link, sort FROM banner WHERE status = 1 ORDER BY sort DESC, id DESC'
     )
     ok(res, rows)
+  } catch (e) { next(e) }
+})
+
+// 资讯 / 攻略文章列表（公开）：仅已发布，支持分类筛选与分页
+app.get('/api/articles', async (req, res, next) => {
+  try {
+    const { category, keyword, page, pageSize = 10 } = req.query
+    const where = ['status = 1'], params = []
+    if (category) { where.push('category = ?'); params.push(category) }
+    if (keyword) { where.push('(title LIKE ? OR summary LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    const ws = 'WHERE ' + where.join(' AND ')
+    if (page) {
+      const ps = Math.min(Math.max(Number(pageSize) || 10, 1), 50)
+      const pg = Math.max(Number(page) || 1, 1)
+      const [[{ c: total }]] = await pool.query(`SELECT COUNT(*) c FROM article ${ws}`, params)
+      const [list] = await pool.query(
+        `SELECT id, title, cover, summary, category, author, views, created_at FROM article ${ws} ORDER BY sort DESC, id DESC LIMIT ? OFFSET ?`,
+        [...params, ps, (pg - 1) * ps]
+      )
+      return ok(res, { list, total, page: pg, pageSize: ps, hasMore: (pg - 1) * ps + list.length < total })
+    }
+    const [rows] = await pool.query(
+      `SELECT id, title, cover, summary, category, author, views, created_at FROM article ${ws} ORDER BY sort DESC, id DESC LIMIT 50`, params
+    )
+    ok(res, rows)
+  } catch (e) { next(e) }
+})
+
+// 文章详情（公开）：浏览量 +1，返回关联商品
+app.get('/api/articles/:id', async (req, res, next) => {
+  try {
+    const [rows] = await pool.query('SELECT * FROM article WHERE id = ? AND status = 1', [req.params.id])
+    if (!rows.length) return res.status(404).json({ code: 404, message: '文章不存在或已下线' })
+    const art = rows[0]
+    await pool.query('UPDATE article SET views = views + 1 WHERE id = ?', [art.id])
+    art.views = (art.views || 0) + 1
+    const ids = String(art.related_product_ids || '').split(',').map(Number).filter(n => n > 0)
+    let relatedProducts = []
+    if (ids.length) {
+      const [ps] = await pool.query('SELECT * FROM product WHERE id IN (?) AND is_on_sale = 1', [ids])
+      const map = new Map(ps.map(p => [p.id, p]))
+      relatedProducts = ids.map(id => map.get(id)).filter(Boolean)
+    }
+    ok(res, { ...art, relatedProducts })
+  } catch (e) { next(e) }
+})
+
+// 专题 / 活动列表（公开）
+app.get('/api/topics', async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      'SELECT id, title, subtitle, cover, rule, skin, sort FROM topic WHERE status = 1 ORDER BY sort DESC, id DESC'
+    )
+    ok(res, rows)
+  } catch (e) { next(e) }
+})
+
+// 专题详情（公开）：返回聚合商品
+app.get('/api/topics/:id', async (req, res, next) => {
+  try {
+    const [rows] = await pool.query('SELECT * FROM topic WHERE id = ? AND status = 1', [req.params.id])
+    if (!rows.length) return res.status(404).json({ code: 404, message: '专题不存在或已下线' })
+    const t = rows[0]
+    const ids = String(t.product_ids || '').split(',').map(Number).filter(n => n > 0)
+    let products = []
+    if (ids.length) {
+      const [ps] = await pool.query('SELECT * FROM product WHERE id IN (?) AND is_on_sale = 1', [ids])
+      const map = new Map(ps.map(p => [p.id, p]))
+      products = ids.map(id => map.get(id)).filter(Boolean)
+    }
+    ok(res, { ...t, products })
   } catch (e) { next(e) }
 })
 

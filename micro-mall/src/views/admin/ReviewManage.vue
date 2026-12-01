@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getAdminReviews, updateReviewStatus, replyReview, deleteReview } from '@/api/admin'
+import { getAdminReviews, updateReviewStatus, replyReview, deleteReview, setReviewEssence } from '@/api/admin'
 
 const list = ref([])
 const total = ref(0)
@@ -21,6 +21,17 @@ const load = async () => {
 onMounted(load)
 
 const stars = n => '★★★★★☆☆☆☆☆'.slice(5 - n, 10 - n)
+const parseImages = s => { try { const a = JSON.parse(s || '[]'); return Array.isArray(a) ? a : [] } catch { return [] } }
+
+// 精华 / 取消精华
+const onEssence = async (row, val) => {
+  const next = val ? 1 : 0
+  try {
+    await setReviewEssence(row.id, next)
+    row.is_essence = next
+    ElMessage.success(next ? '已设为精华' : '已取消精华')
+  } catch { row.is_essence = next ? 0 : 1 }
+}
 
 // 显示 / 隐藏
 const onStatusChange = async (row, val) => {
@@ -96,8 +107,15 @@ const onDelete = async row => {
       <el-table-column label="评分" width="100">
         <template #default="{ row }"><span class="stars">{{ stars(row.rating) }}</span></template>
       </el-table-column>
-      <el-table-column label="评价内容" min-width="240" show-overflow-tooltip>
-        <template #default="{ row }">{{ row.content || '（无文字评价）' }}</template>
+      <el-table-column label="评价内容" min-width="260">
+        <template #default="{ row }">
+          <div>{{ row.content || '（无文字评价）' }}</div>
+          <div v-if="parseImages(row.images).length" class="rev-imgs">
+            <el-image v-for="(u, i) in parseImages(row.images)" :key="i" :src="u" fit="cover" class="rev-thumb"
+              :preview-src-list="parseImages(row.images)" :initial-index="i" preview-teleported />
+          </div>
+          <div class="muted likes-row">赞 {{ row.likes || 0 }}</div>
+        </template>
       </el-table-column>
       <el-table-column label="商家回复" min-width="200" show-overflow-tooltip>
         <template #default="{ row }">
@@ -118,6 +136,11 @@ const onDelete = async row => {
       <el-table-column label="显示" width="70">
         <template #default="{ row }">
           <el-switch :model-value="Number(row.status) === 1" @change="val => onStatusChange(row, val)" />
+        </template>
+      </el-table-column>
+      <el-table-column label="精华" width="80">
+        <template #default="{ row }">
+          <el-switch :model-value="Number(row.is_essence) === 1" active-text="精" @change="val => onEssence(row, val)" />
         </template>
       </el-table-column>
       <el-table-column label="操作" width="150" fixed="right">
@@ -156,5 +179,8 @@ const onDelete = async row => {
 .muted { color: #999; font-size: 12px; }
 .stars { color: #faad14; letter-spacing: 1px; }
 .reply-text { color: #1890ff; font-size: 12px; }
+.rev-imgs { display: flex; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
+.rev-thumb { width: 48px; height: 48px; border-radius: 4px; background: #f5f5f5; }
+.likes-row { margin-top: 2px; }
 .pager { margin-top: 16px; justify-content: flex-end; display: flex; }
 </style>

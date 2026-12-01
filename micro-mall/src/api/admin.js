@@ -84,3 +84,22 @@ export const uploadImage = file => {
   fd.append('file', file)
   return request.post('/upload/image', fd)
 }
+
+// 资讯 / 攻略管理
+export const getAdminArticles = params => request.get('/admin/articles', { params })
+export const getAdminArticle = id => request.get(`/admin/articles/${id}`)
+export const addArticle = data => request.post('/admin/articles', data)
+export const updateArticle = (id, data) => request.put(`/admin/articles/${id}`, data)
+export const updateArticleStatus = (id, status) => request.put(`/admin/articles/${id}/status`, { status })
+export const deleteArticle = id => request.delete(`/admin/articles/${id}`)
+
+// 专题 / 活动页管理
+export const getAdminTopics = params => request.get('/admin/topics', { params })
+export const getAdminTopic = id => request.get(`/admin/topics/${id}`)
+export const addTopic = data => request.post('/admin/topics', data)
+export const updateTopic = (id, data) => request.put(`/admin/topics/${id}`, data)
+export const updateTopicStatus = (id, status) => request.put(`/admin/topics/${id}/status`, { status })
+export const deleteTopic = id => request.delete(`/admin/topics/${id}`)
+
+// 评价精华
+export const setReviewEssence = (id, isEssence) => request.put(`/admin/reviews/${id}/essence`, { isEssence })

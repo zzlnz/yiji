@@ -55,7 +55,7 @@ const onClear = async () => {
 
     <van-skeleton v-if="loading" title :row="3" class="skeleton" />
     <PageState v-else-if="error" type="error" action-text="重试" @action="load" />
-    <PageState v-else-if="!list.length" description="暂无浏览记录" action-text="去逛逛" @action="router.push('/')" />
+    <PageState v-else-if="!list.length" scene="history" description="暂无浏览记录" action-text="去逛逛" @action="router.push('/')" />
 
     <div v-else class="list stagger">
       <div v-for="(p, i) in list" :key="p.id" class="item" :style="{ '--i': i }" @click="router.push(`/product/${p.id}`)">

@@ -161,10 +161,11 @@ router.post('/products', async (req, res, next) => {
     const [cats] = await pool.query('SELECT id FROM category WHERE id = ?', [b.categoryId])
     if (!cats.length) return fail(res, '分类不存在')
     const [result] = await pool.query(
-      `INSERT INTO product (name, price, original_price, category_id, stock, freight, brand, specs, description, image, is_new, is_hot)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO product (name, price, original_price, category_id, stock, freight, brand, specs, description, video_url, rich_detail, image, is_new, is_hot)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [b.name, b.price, b.originalPrice || null, b.categoryId, b.stock || 0, b.freight || 0,
-        b.brand || '', b.specs || '', b.description || '', b.image || '', b.isNew ? 1 : 0, b.isHot ? 1 : 0]
+        b.brand || '', b.specs || '', b.description || '', b.videoUrl || '', b.richDetail || '',
+        b.image || '', b.isNew ? 1 : 0, b.isHot ? 1 : 0]
     )
     const album = Array.isArray(b.album) ? b.album : []
     for (let i = 0; i < album.length; i++) {
@@ -200,9 +201,10 @@ router.put('/products/:id', async (req, res, next) => {
     if (!rows.length) return fail(res, '商品不存在', 404)
     if (!b.name || !b.categoryId || b.price === undefined) return fail(res, '名称/分类/价格不能为空')
     await pool.query(
-      `UPDATE product SET name=?, price=?, original_price=?, category_id=?, stock=?, freight=?, brand=?, specs=?, description=?, image=?, is_new=?, is_hot=?, is_on_sale=? WHERE id=?`,
+      `UPDATE product SET name=?, price=?, original_price=?, category_id=?, stock=?, freight=?, brand=?, specs=?, description=?, video_url=?, rich_detail=?, image=?, is_new=?, is_hot=?, is_on_sale=? WHERE id=?`,
       [b.name, b.price, b.originalPrice || null, b.categoryId, b.stock ?? rows[0].stock, b.freight ?? rows[0].freight,
         b.brand ?? rows[0].brand, b.specs ?? rows[0].specs, b.description ?? rows[0].description,
+        b.videoUrl ?? rows[0].video_url, b.richDetail ?? rows[0].rich_detail,
         b.image ?? rows[0].image, b.isNew ? 1 : 0, b.isHot ? 1 : 0,
         b.isOnSale === undefined ? rows[0].is_on_sale : (b.isOnSale ? 1 : 0), req.params.id]
     )
@@ -916,6 +918,162 @@ router.delete('/banners/:id', async (req, res, next) => {
     const [r] = await pool.query('DELETE FROM banner WHERE id = ?', [Number(req.params.id)])
     if (!r.affectedRows) return fail(res, '不存在', 404)
     ok(res, { id: Number(req.params.id) })
+  } catch (e) { next(e) }
+})
+
+/* ============ 资讯 / 攻略管理 ============ */
+const articleFields = (b) => ({
+  title: String(b?.title || '').trim().slice(0, 150),
+  cover: String(b?.cover || '').trim().slice(0, 255),
+  summary: String(b?.summary || '').trim().slice(0, 255),
+  content: String(b?.content || ''),
+  category: String(b?.category || '').trim().slice(0, 30),
+  related_product_ids: String(b?.relatedProductIds || '').replace(/[^\d,]/g, '').slice(0, 255),
+  author: String(b?.author || '微商城编辑部').slice(0, 50),
+  sort: Number(b?.sort) || 0,
+  status: b?.status === 0 || b?.status === '0' ? 0 : 1
+})
+router.get('/articles', async (req, res, next) => {
+  try {
+    const { keyword, status, category } = req.query
+    const where = [], params = []
+    if (keyword) { where.push('title LIKE ?'); params.push(`%${keyword}%`) }
+    if (status === '0' || status === '1') { where.push('status = ?'); params.push(Number(status)) }
+    if (category) { where.push('category = ?'); params.push(category) }
+    const ws = where.length ? 'WHERE ' + where.join(' AND ') : ''
+    const [rows] = await pool.query(
+      `SELECT id, title, cover, summary, category, author, views, sort, status, created_at FROM article ${ws} ORDER BY sort DESC, id DESC`, params
+    )
+    ok(res, rows)
+  } catch (e) { next(e) }
+})
+router.get('/articles/:id', async (req, res, next) => {
+  try {
+    const [rows] = await pool.query('SELECT * FROM article WHERE id = ?', [Number(req.params.id)])
+    if (!rows.length) return fail(res, '文章不存在', 404)
+    ok(res, rows[0])
+  } catch (e) { next(e) }
+})
+router.post('/articles', async (req, res, next) => {
+  try {
+    const f = articleFields(req.body)
+    if (!f.title) return fail(res, '标题不能为空')
+    const [r] = await pool.query(
+      `INSERT INTO article (title, cover, summary, content, category, related_product_ids, author, sort, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [f.title, f.cover, f.summary, f.content, f.category, f.related_product_ids, f.author, f.sort, f.status]
+    )
+    ok(res, { id: r.insertId })
+  } catch (e) { next(e) }
+})
+router.put('/articles/:id', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    const f = articleFields(req.body)
+    if (!f.title) return fail(res, '标题不能为空')
+    const [r] = await pool.query(
+      `UPDATE article SET title=?, cover=?, summary=?, content=?, category=?, related_product_ids=?, author=?, sort=?, status=? WHERE id=?`,
+      [f.title, f.cover, f.summary, f.content, f.category, f.related_product_ids, f.author, f.sort, f.status, id]
+    )
+    if (!r.affectedRows) return fail(res, '不存在', 404)
+    ok(res, { id })
+  } catch (e) { next(e) }
+})
+router.put('/articles/:id/status', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    const status = Number(req.body?.status) === 1 ? 1 : 0
+    const [r] = await pool.query('UPDATE article SET status = ? WHERE id = ?', [status, id])
+    if (!r.affectedRows) return fail(res, '不存在', 404)
+    ok(res, { id, status })
+  } catch (e) { next(e) }
+})
+router.delete('/articles/:id', async (req, res, next) => {
+  try {
+    const [r] = await pool.query('DELETE FROM article WHERE id = ?', [Number(req.params.id)])
+    if (!r.affectedRows) return fail(res, '不存在', 404)
+    ok(res, { id: Number(req.params.id) })
+  } catch (e) { next(e) }
+})
+
+/* ============ 专题 / 活动页管理 ============ */
+const topicFields = (b) => ({
+  title: String(b?.title || '').trim().slice(0, 100),
+  subtitle: String(b?.subtitle || '').trim().slice(0, 255),
+  cover: String(b?.cover || '').trim().slice(0, 255),
+  rule: String(b?.rule || '').trim().slice(0, 500),
+  product_ids: String(b?.productIds || '').replace(/[^\d,]/g, '').slice(0, 500),
+  skin: String(b?.skin || '').trim().slice(0, 30),
+  sort: Number(b?.sort) || 0,
+  status: b?.status === 0 || b?.status === '0' ? 0 : 1
+})
+router.get('/topics', async (req, res, next) => {
+  try {
+    const { keyword, status } = req.query
+    const where = [], params = []
+    if (keyword) { where.push('title LIKE ?'); params.push(`%${keyword}%`) }
+    if (status === '0' || status === '1') { where.push('status = ?'); params.push(Number(status)) }
+    const ws = where.length ? 'WHERE ' + where.join(' AND ') : ''
+    const [rows] = await pool.query(`SELECT * FROM topic ${ws} ORDER BY sort DESC, id DESC`, params)
+    ok(res, rows)
+  } catch (e) { next(e) }
+})
+router.get('/topics/:id', async (req, res, next) => {
+  try {
+    const [rows] = await pool.query('SELECT * FROM topic WHERE id = ?', [Number(req.params.id)])
+    if (!rows.length) return fail(res, '专题不存在', 404)
+    ok(res, rows[0])
+  } catch (e) { next(e) }
+})
+router.post('/topics', async (req, res, next) => {
+  try {
+    const f = topicFields(req.body)
+    if (!f.title) return fail(res, '标题不能为空')
+    const [r] = await pool.query(
+      `INSERT INTO topic (title, subtitle, cover, rule, product_ids, skin, sort, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [f.title, f.subtitle, f.cover, f.rule, f.product_ids, f.skin, f.sort, f.status]
+    )
+    ok(res, { id: r.insertId })
+  } catch (e) { next(e) }
+})
+router.put('/topics/:id', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    const f = topicFields(req.body)
+    if (!f.title) return fail(res, '标题不能为空')
+    const [r] = await pool.query(
+      `UPDATE topic SET title=?, subtitle=?, cover=?, rule=?, product_ids=?, skin=?, sort=?, status=? WHERE id=?`,
+      [f.title, f.subtitle, f.cover, f.rule, f.product_ids, f.skin, f.sort, f.status, id]
+    )
+    if (!r.affectedRows) return fail(res, '不存在', 404)
+    ok(res, { id })
+  } catch (e) { next(e) }
+})
+router.put('/topics/:id/status', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    const status = Number(req.body?.status) === 1 ? 1 : 0
+    const [r] = await pool.query('UPDATE topic SET status = ? WHERE id = ?', [status, id])
+    if (!r.affectedRows) return fail(res, '不存在', 404)
+    ok(res, { id, status })
+  } catch (e) { next(e) }
+})
+router.delete('/topics/:id', async (req, res, next) => {
+  try {
+    const [r] = await pool.query('DELETE FROM topic WHERE id = ?', [Number(req.params.id)])
+    if (!r.affectedRows) return fail(res, '不存在', 404)
+    ok(res, { id: Number(req.params.id) })
+  } catch (e) { next(e) }
+})
+
+// 评价精华 / 取消精华
+router.put('/reviews/:id/essence', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    const isEssence = Number(req.body?.isEssence) === 1 ? 1 : 0
+    const [r] = await pool.query('UPDATE review SET is_essence = ? WHERE id = ?', [isEssence, id])
+    if (!r.affectedRows) return fail(res, '评价不存在', 404)
+    ok(res, { id, isEssence })
   } catch (e) { next(e) }
 })
 

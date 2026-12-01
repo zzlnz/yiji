@@ -76,7 +76,7 @@ const onCheckout = () => {
       <van-skeleton v-for="n in 3" :key="n" title :row="1" avatar />
     </div>
     <PageState v-else-if="error" type="error" action-text="重试" @action="load" />
-    <PageState v-else-if="!cart.list.length" description="购物车还是空的" action-text="去逛逛" @action="router.push('/')" />
+    <PageState v-else-if="!cart.list.length" scene="cart" description="购物车还是空的" action-text="去逛逛" @action="router.push('/')" />
 
     <div v-else class="cart-list stagger">
       <van-swipe-cell v-for="(item, i) in cart.validList" :key="item.id" :style="{ '--i': i }">

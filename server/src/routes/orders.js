@@ -394,7 +394,7 @@ router.post('/:id/cancel', async (req, res, next) => {
 router.post('/:id/review', async (req, res, next) => {
   const conn = await pool.getConnection()
   try {
-    const { rating = 5, content = '' } = req.body || {}
+    const { rating = 5, content = '', images = '' } = req.body || {}
     const score = Number(rating)
     if (!Number.isInteger(score) || score < 1 || score > 5) return fail(res, '评分需为 1-5 星')
     const [orders] = await conn.query('SELECT * FROM orders WHERE id = ? AND user_id = ? FOR UPDATE', [req.params.id, req.user.id])
@@ -404,10 +404,13 @@ router.post('/:id/review', async (req, res, next) => {
     await conn.beginTransaction()
     const reviewStatus = containsSensitive(content) ? 0 : 1
     const cleanContent = String(content).slice(0, 500)
+    const cleanImages = Array.isArray(images)
+      ? JSON.stringify(images.filter(Boolean).slice(0, 9)).slice(0, 1000)
+      : String(images || '').slice(0, 1000)
     for (const it of items) {
       await conn.query(
-        'INSERT INTO review (order_id, product_id, user_id, rating, content, status, reply) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [req.params.id, it.product_id, req.user.id, score, cleanContent, reviewStatus, '']
+        'INSERT INTO review (order_id, product_id, user_id, rating, content, images, status, reply) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [req.params.id, it.product_id, req.user.id, score, cleanContent, cleanImages, reviewStatus, '']
       )
     }
     await changePoints(conn, req.user.id, POINTS.REVIEW, 'review', `评价奖励 +${POINTS.REVIEW} 积分`, Number(req.params.id))

@@ -88,6 +88,7 @@ const saving = ref(false)
 const emptyForm = () => ({
   id: null, name: '', categoryId: null, price: null, originalPrice: null,
   stock: 0, freight: 0, brand: '', specs: '', description: '',
+  videoUrl: '', richDetail: '',
   image: '', album: [], isNew: false, isHot: false,
   multiSpec: false, specGroups: [], skus: []
 })
@@ -186,6 +187,8 @@ const openEdit = async row => {
       brand: row.brand,
       specs: row.specs,
       description: row.description || '',
+      videoUrl: detail.video_url || '',
+      richDetail: detail.rich_detail || '',
       image: row.image,
       album: detail.album || [],
       isNew: !!row.is_new,
@@ -265,6 +268,8 @@ const save = async () => {
       brand: form.brand,
       specs: form.multiSpec ? JSON.stringify(form.specGroups) : form.specs,
       description: form.description,
+      videoUrl: form.videoUrl,
+      richDetail: form.richDetail,
       image: form.image,
       album: form.album,
       isNew: form.isNew,
@@ -529,6 +534,12 @@ const batchAction = async action => {
         </el-form-item>
         <el-form-item label="商品简介">
           <el-input v-model="form.description" type="textarea" :rows="3" maxlength="500" placeholder="请输入商品简介" />
+        </el-form-item>
+        <el-form-item label="视频地址">
+          <el-input v-model="form.videoUrl" placeholder="如 /videos/demo.mp4 或站内/外链视频地址，留空则不展示" />
+        </el-form-item>
+        <el-form-item label="图文详情">
+          <el-input v-model="form.richDetail" type="textarea" :rows="6" placeholder="富文本 HTML，支持 <p>/<h3>/<img>/<table> 等；留空则仅展示简介" />
         </el-form-item>
         <el-form-item label="标记">
           <el-switch v-model="form.isNew" active-text="上新" style="margin-right: 24px" />
