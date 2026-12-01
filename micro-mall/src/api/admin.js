@@ -25,6 +25,12 @@ export const getAdminAfterSale = id => request.get(`/admin/after-sales/${id}`)
 export const approveAfterSale = (id, data) => request.post(`/admin/after-sales/${id}/approve`, data)
 export const rejectAfterSale = (id, data) => request.post(`/admin/after-sales/${id}/reject`, data)
 
+// 用户管理
+export const getAdminUsers = params => request.get('/admin/users', { params })
+export const getAdminUser = id => request.get(`/admin/users/${id}`)
+export const updateUserStatus = (id, status) => request.post(`/admin/users/${id}/status`, { status })
+export const resetUserPassword = id => request.post(`/admin/users/${id}/reset-password`)
+
 // 统计
 export const getOverview = () => request.get('/stats/overview')
 export const getMonthly = year => request.get('/stats/monthly', { params: { year } })

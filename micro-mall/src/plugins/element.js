@@ -2,6 +2,7 @@
 import {
   ElAside, ElAvatar, ElButton, ElCard, ElCol, ElContainer, ElDatePicker,
   ElDescriptions, ElDescriptionsItem, ElDialog, ElDrawer, ElDropdown, ElDropdownItem, ElDropdownMenu,
+  ElEmpty,
   ElForm, ElFormItem, ElHeader, ElImage, ElInput, ElInputNumber, ElMain, ElMenu, ElMenuItem,
   ElOption, ElOptionGroup, ElPagination, ElRadio, ElRadioGroup, ElRow, ElSelect, ElSwitch,
   ElTable, ElTableColumn, ElTag, ElUpload, ElLoading
@@ -19,6 +20,7 @@ import 'element-plus/es/components/descriptions/style/css'
 import 'element-plus/es/components/descriptions-item/style/css'
 import 'element-plus/es/components/dialog/style/css'
 import 'element-plus/es/components/drawer/style/css'
+import 'element-plus/es/components/empty/style/css'
 import 'element-plus/es/components/dropdown/style/css'
 import 'element-plus/es/components/dropdown-item/style/css'
 import 'element-plus/es/components/dropdown-menu/style/css'
@@ -52,6 +54,7 @@ import 'element-plus/es/components/overlay/style/css'
 const components = [
   ElAside, ElAvatar, ElButton, ElCard, ElCol, ElContainer, ElDatePicker,
   ElDescriptions, ElDescriptionsItem, ElDialog, ElDrawer, ElDropdown, ElDropdownItem, ElDropdownMenu,
+  ElEmpty,
   ElForm, ElFormItem, ElHeader, ElImage, ElInput, ElInputNumber, ElMain, ElMenu, ElMenuItem,
   ElOption, ElOptionGroup, ElPagination, ElRadio, ElRadioGroup, ElRow, ElSelect, ElSwitch,
   ElTable, ElTableColumn, ElTag, ElUpload, ElLoading

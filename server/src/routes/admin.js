@@ -437,4 +437,73 @@ router.put('/password', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
+// ===== 用户管理 =====
+// 用户列表：关键词搜索（用户名/昵称/手机号）+ 分页 + 订单数/消费额
+router.get('/users', async (req, res, next) => {
+  try {
+    const { keyword } = req.query
+    const page = Math.max(1, Number(req.query.page) || 1)
+    const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize) || 10))
+    const where = []
+    const params = []
+    if (keyword) {
+      where.push('(u.username LIKE ? OR u.nickname LIKE ? OR u.phone LIKE ?)')
+      params.push(`%${keyword}%`, `%${keyword}%`, `%${keyword}%`)
+    }
+    const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : ''
+    const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM user u ${whereSql}`, params)
+    const [list] = await pool.query(
+      `SELECT u.id, u.username, u.nickname, u.avatar, u.phone, u.status, u.created_at,
+         (SELECT COUNT(*) FROM orders o WHERE o.user_id = u.id) AS order_count,
+         (SELECT COALESCE(SUM(o.total_amount), 0) FROM orders o WHERE o.user_id = u.id AND o.status <> 'cancelled') AS total_spent
+       FROM user u ${whereSql}
+       ORDER BY u.id DESC LIMIT ? OFFSET ?`,
+      [...params, pageSize, (page - 1) * pageSize]
+    )
+    ok(res, { list, total, page, pageSize })
+  } catch (e) { next(e) }
+})
+
+// 用户详情：基础信息 + 汇总 + 最近订单
+router.get('/users/:id', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    const [[u]] = await pool.query('SELECT id, username, nickname, avatar, phone, status, created_at FROM user WHERE id = ?', [id])
+    if (!u) return fail(res, '用户不存在', 404)
+    const [[agg]] = await pool.query(
+      `SELECT COUNT(*) AS order_count,
+              COALESCE(SUM(CASE WHEN status <> 'cancelled' THEN total_amount ELSE 0 END), 0) AS total_spent
+       FROM orders WHERE user_id = ?`,
+      [id]
+    )
+    const [orders] = await pool.query(
+      'SELECT id, order_no, total_amount, status, created_at FROM orders WHERE user_id = ? ORDER BY id DESC LIMIT 10',
+      [id]
+    )
+    ok(res, { ...u, orderCount: agg.order_count, totalSpent: Number(agg.total_spent), orders })
+  } catch (e) { next(e) }
+})
+
+// 启用 / 禁用用户
+router.post('/users/:id/status', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    const status = Number(req.body?.status) === 0 ? 0 : 1
+    const [r] = await pool.query('UPDATE user SET status = ? WHERE id = ?', [status, id])
+    if (!r.affectedRows) return fail(res, '用户不存在', 404)
+    ok(res, { id, status })
+  } catch (e) { next(e) }
+})
+
+// 重置密码（模拟：重置为默认密码 123456）
+router.post('/users/:id/reset-password', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    const DEFAULT = '123456'
+    const [r] = await pool.query('UPDATE user SET password_hash = ? WHERE id = ?', [bcrypt.hashSync(DEFAULT, 10), id])
+    if (!r.affectedRows) return fail(res, '用户不存在', 404)
+    ok(res, { password: DEFAULT })
+  } catch (e) { next(e) }
+})
+
 export default router

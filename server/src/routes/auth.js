@@ -74,6 +74,9 @@ router.post('/user/login', async (req, res, next) => {
     if (!user || !bcrypt.compareSync(password, user.password_hash)) {
       return fail(res, '用户名或密码错误')
     }
+    if (user.status === 0) {
+      return fail(res, '账号已被禁用，请联系管理员')
+    }
     ok(res, {
       token: signToken({ id: user.id, username: user.username, role: 'user' }),
       userInfo: {

@@ -14,6 +14,7 @@ const navItems = [
   { path: '/admin/products', label: '商品管理' },
   { path: '/admin/orders', label: '订单管理' },
   { path: '/admin/after-sales', label: '售后管理' },
+  { path: '/admin/users', label: '用户管理' },
   { path: '/admin/profile', label: '个人中心' }
 ]
 
