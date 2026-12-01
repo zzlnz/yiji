@@ -8,6 +8,12 @@ export const getProductReviews = id => request.get(`/products/${id}/reviews`)
 // 首页轮播图
 export const getBanners = () => request.get('/banners')
 
+// 猜你喜欢
+export const getRecommend = params => request.get('/recommend', { params })
+
+// 筛选面板选项（分类 + 品牌）
+export const getProductFilters = () => request.get('/products/filters')
+
 // 购物车
 export const getCart = () => request.get('/cart')
 export const addCart = data => request.post('/cart', data)

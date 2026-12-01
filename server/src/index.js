@@ -1,5 +1,6 @@
 import express from 'express'
 import cors from 'cors'
+import jwt from 'jsonwebtoken'
 import { pool } from './db.js'
 import { config } from './config.js'
 import { parseSpecGroups } from './utils/sku.js'
@@ -49,26 +50,63 @@ app.get('/api/categories', async (req, res, next) => {
 // 商品列表：支持分类/关键词/上新/热销筛选与排序
 app.get('/api/products', async (req, res, next) => {
   try {
-    const { categoryId, keyword, isNew, isHot, limit = 50, sort } = req.query
+    const { categoryId, categoryIds, keyword, isNew, isHot, sort,
+      priceMin, priceMax, brand, brands, inStock, limit = 50, page, pageSize = 20 } = req.query
     const where = ['p.is_on_sale = 1']
     const params = []
     if (categoryId) {
       where.push('(p.category_id = ? OR p.category_id IN (SELECT id FROM category WHERE parent_id = ?))')
       params.push(categoryId, categoryId)
     }
+    if (categoryIds) {
+      const ids = String(categoryIds).split(',').map(Number).filter(n => n > 0)
+      if (ids.length) { where.push('p.category_id IN (?)'); params.push(ids) }
+    }
+    if (brands) {
+      const bs = String(brands).split(',').map(s => s.trim()).filter(Boolean)
+      if (bs.length) { where.push('p.brand IN (?)'); params.push(bs) }
+    }
     if (keyword) { where.push('p.name LIKE ?'); params.push(`%${keyword}%`) }
     if (isNew) where.push('p.is_new = 1')
     if (isHot) where.push('p.is_hot = 1')
+    if (priceMin) { where.push('p.price >= ?'); params.push(Number(priceMin)) }
+    if (priceMax) { where.push('p.price <= ?'); params.push(Number(priceMax)) }
+    if (brand) { where.push('p.brand = ?'); params.push(brand) }
+    if (inStock === '1') where.push('p.stock > 0')
     // 排序白名单，防注入；默认综合（销量优先）
     const orderMap = { sales: 'p.sales DESC', price_asc: 'p.price ASC', price_desc: 'p.price DESC', newest: 'p.id DESC' }
     const orderBy = orderMap[sort] || 'p.sales DESC'
-    const sql = `SELECT p.*, c.name AS category_name FROM product p
-      LEFT JOIN category c ON c.id = p.category_id
-      ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-      ORDER BY ${orderBy} LIMIT ?`
-    params.push(Number(limit))
-    const [rows] = await pool.query(sql, params)
+    const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : ''
+
+    // 分页模式：返回 { list, total, page, pageSize, hasMore }
+    if (page) {
+      const ps = Math.min(Math.max(Number(pageSize) || 20, 1), 100)
+      const pg = Math.max(Number(page) || 1, 1)
+      const [[{ c: total }]] = await pool.query(
+        `SELECT COUNT(*) AS c FROM product p LEFT JOIN category c ON c.id = p.category_id ${whereSql}`, params
+      )
+      const offset = (pg - 1) * ps
+      const [rows] = await pool.query(
+        `SELECT p.*, c.name AS category_name FROM product p LEFT JOIN category c ON c.id = p.category_id ${whereSql} ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
+        [...params, ps, offset]
+      )
+      return ok(res, { list: rows, total, page: pg, pageSize: ps, hasMore: offset + rows.length < total })
+    }
+
+    const [rows] = await pool.query(
+      `SELECT p.*, c.name AS category_name FROM product p LEFT JOIN category c ON c.id = p.category_id ${whereSql} ORDER BY ${orderBy} LIMIT ?`,
+      [...params, Number(limit)]
+    )
     ok(res, rows)
+  } catch (e) { next(e) }
+})
+
+// 筛选面板所需选项：分类树 + 品牌列表
+app.get('/api/products/filters', async (req, res, next) => {
+  try {
+    const [cats] = await pool.query('SELECT id, name, parent_id FROM category ORDER BY parent_id, id')
+    const [brands] = await pool.query("SELECT DISTINCT brand FROM product WHERE brand <> '' AND is_on_sale = 1 ORDER BY brand")
+    ok(res, { categories: cats, brands: brands.map(b => b.brand) })
   } catch (e) { next(e) }
 })
 
@@ -125,6 +163,71 @@ app.get('/api/banners', async (req, res, next) => {
       'SELECT id, image, title, link, sort FROM banner WHERE status = 1 ORDER BY sort DESC, id DESC'
     )
     ok(res, rows)
+  } catch (e) { next(e) }
+})
+
+// 猜你喜欢：基于浏览历史 + 购买记录做同类目推荐，不足用热销兜底（可选登录）
+app.get('/api/recommend', async (req, res, next) => {
+  try {
+    const viewedIds = String(req.query.viewedIds || '').split(',').map(Number).filter(n => n > 0)
+    const excludeIds = String(req.query.excludeIds || '').split(',').map(Number).filter(n => n > 0)
+    const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 30)
+
+    // 可选鉴权：登录用户合并其购买过的商品类目
+    let userId = null
+    const header = req.headers.authorization || ''
+    const token = header.startsWith('Bearer ') ? header.slice(7) : ''
+    if (token) { try { userId = jwt.verify(token, config.jwtSecret).id } catch { /* 忽略无效 token */ } }
+
+    const signalCats = new Set()
+    if (viewedIds.length) {
+      const [vrows] = await pool.query('SELECT DISTINCT category_id FROM product WHERE id IN (?)', [viewedIds])
+      vrows.forEach(r => r.category_id && signalCats.add(r.category_id))
+    }
+    if (userId) {
+      const [prows] = await pool.query(
+        `SELECT DISTINCT p.category_id AS cid FROM order_item oi
+         JOIN product p ON p.id = oi.product_id JOIN orders o ON o.id = oi.order_id WHERE o.user_id = ?`,
+        [userId]
+      )
+      prows.forEach(r => r.cid && signalCats.add(r.cid))
+    }
+
+    const exclude = new Set([...viewedIds, ...excludeIds])
+    if (userId) {
+      const [bought] = await pool.query(
+        `SELECT DISTINCT oi.product_id FROM order_item oi JOIN orders o ON o.id = oi.order_id WHERE o.user_id = ?`, [userId]
+      )
+      bought.forEach(r => exclude.add(r.product_id))
+    }
+    const excludeArr = [...exclude]
+
+    let list = []
+    if (signalCats.size) {
+      let sql = `SELECT p.*, c.name AS category_name FROM product p
+        LEFT JOIN category c ON c.id = p.category_id WHERE p.is_on_sale = 1 AND p.category_id IN (?)`
+      const p = [[...signalCats]]
+      if (excludeArr.length) { sql += ' AND p.id NOT IN (?)'; p.push(excludeArr) }
+      sql += ' ORDER BY p.sales DESC, p.id DESC LIMIT ?'
+      p.push(limit)
+      const [rows] = await pool.query(sql, p)
+      list = rows
+    }
+
+    // 不足则用热销补齐，保证始终有内容
+    if (list.length < limit) {
+      const have = new Set(list.map(p => p.id))
+      const [rows] = await pool.query(
+        `SELECT p.*, c.name AS category_name FROM product p
+         LEFT JOIN category c ON c.id = p.category_id WHERE p.is_on_sale = 1 ORDER BY p.sales DESC, p.id DESC LIMIT ?`,
+        [limit * 2]
+      )
+      for (const r of rows) {
+        if (list.length >= limit) break
+        if (!have.has(r.id)) { list.push(r); have.add(r.id) }
+      }
+    }
+    ok(res, list)
   } catch (e) { next(e) }
 })
 

@@ -2,7 +2,8 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
-import { getProducts, getSeckillList, getBanners } from '@/api/shop'
+import { getProducts, getSeckillList, getBanners, getRecommend } from '@/api/shop'
+import { useHistoryStore } from '@/stores/history'
 import { formatPrice } from '@/utils/format'
 import ProductCard from '@/components/ProductCard.vue'
 import PageState from '@/components/PageState.vue'
@@ -20,6 +21,8 @@ const onBanner = b => {
 }
 const newProducts = ref([])
 const hotProducts = ref([])
+const guessLike = ref([])
+const historyStore = useHistoryStore()
 const loading = ref(true)
 const error = ref(false)
 const refreshing = ref(false)
@@ -75,15 +78,18 @@ const load = async () => {
   loading.value = true
   error.value = false
   try {
-    const [news, hots, seckills, bs] = await Promise.all([
+    const viewedIds = historyStore.items.slice(0, 20).map(i => i.id).join(',')
+    const [news, hots, seckills, bs, recs] = await Promise.all([
       getProducts({ isNew: 1 }),
       getProducts({ isHot: 1, limit: 5 }),
       getSeckillList().catch(() => []),
-      getBanners().catch(() => [])
+      getBanners().catch(() => []),
+      getRecommend({ viewedIds, limit: 8 }).catch(() => [])
     ])
     newProducts.value = news
     hotProducts.value = hots
     seckillList.value = seckills || []
+    guessLike.value = Array.isArray(recs) ? recs : []
     if (Array.isArray(bs) && bs.length) banners.value = bs
     tick()
   } catch {
@@ -168,6 +174,13 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
           </div>
         </div>
       </section>
+
+      <section v-if="guessLike.length" class="section">
+        <div class="section-title">猜你喜欢</div>
+        <div class="guess-grid stagger">
+          <ProductCard v-for="(p, i) in guessLike" :key="p.id" :product="p" :style="{ '--i': i }" />
+        </div>
+      </section>
     </van-skeleton>
     </van-pull-refresh>
   </div>
@@ -215,6 +228,11 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   background: var(--surface);
   border-radius: var(--radius-md);
   overflow: hidden;
+}
+.guess-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }
 .hot-item {
   display: flex;

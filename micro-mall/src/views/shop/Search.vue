@@ -6,18 +6,30 @@ import { formatPrice } from '@/utils/format'
 import ProductCard from '@/components/ProductCard.vue'
 import SkeletonGrid from '@/components/SkeletonGrid.vue'
 import PageState from '@/components/PageState.vue'
+import ProductFilter from '@/components/ProductFilter.vue'
 
 const route = useRoute()
 const router = useRouter()
 const keyword = ref(route.query.keyword || '')
 // filter=new/hot：首页「新品首发 / 热销榜单」入口直达筛选列表
 const filter = ref(route.query.filter || '')
-const results = ref([])
-const loading = ref(false)
-const error = ref(false)
+const sort = ref('default')
 const searched = ref(false)
 const typing = ref(false)
-const sort = ref('default')
+const error = ref(false)
+
+// 高级筛选条件
+const filters = ref({ categoryIds: [], brands: [], priceMin: '', priceMax: '', inStock: false })
+const filterShow = ref(false)
+const activeFilterCount = computed(() =>
+  filters.value.categoryIds.length + filters.value.brands.length +
+  (filters.value.priceMin !== '' ? 1 : 0) + (filters.value.priceMax !== '' ? 1 : 0) + (filters.value.inStock ? 1 : 0)
+)
+const onFilterApply = f => { filters.value = { ...f }; reload() }
+const onFilterReset = () => {
+  filters.value = { categoryIds: [], brands: [], priceMin: '', priceMax: '', inStock: false }
+  reload()
+}
 
 const HISTORY_KEY = 'searchHistory'
 const history = ref(JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'))
@@ -36,36 +48,67 @@ const clearHistory = () => {
   localStorage.removeItem(HISTORY_KEY)
 }
 
-const doSearch = async () => {
+// 分页 + 无限滚动
+const PAGE_SIZE = 10
+const results = ref([])
+const page = ref(1)
+const hasMore = ref(true)
+const listLoading = ref(false)
+const listKey = ref(0)
+const loadedOnce = ref(false)
+
+const buildParams = () => {
+  const p = {}
   const kw = keyword.value.trim()
-  if (!kw && !filter.value) return
-  loading.value = true
+  if (kw) p.keyword = kw
+  if (filter.value === 'new') p.isNew = 1
+  if (filter.value === 'hot') p.isHot = 1
+  const s = sort.value !== 'default' ? sort.value : filter.value === 'hot' ? 'sales' : ''
+  if (s) p.sort = s
+  const f = filters.value
+  if (f.categoryIds.length) p.categoryIds = f.categoryIds.join(',')
+  if (f.brands.length) p.brands = f.brands.join(',')
+  if (f.priceMin !== '') p.priceMin = f.priceMin
+  if (f.priceMax !== '') p.priceMax = f.priceMax
+  if (f.inStock) p.inStock = 1
+  return p
+}
+
+// 重新加载：重置列表并通过 key 变化让 van-list 重新触发加载
+const reload = () => {
+  searched.value = true
+  typing.value = false
+  suggestions.value = []
   error.value = false
+  results.value = []
+  page.value = 1
+  hasMore.value = true
+  loadedOnce.value = false
+  listKey.value++
+}
+
+const onLoad = async () => {
   try {
-    const params = {}
-    if (kw) params.keyword = kw
-    if (filter.value === 'new') params.isNew = 1
-    if (filter.value === 'hot') params.isHot = 1
-    const s = sort.value !== 'default' ? sort.value : filter.value === 'hot' ? 'sales' : ''
-    if (s) params.sort = s
-    results.value = await getProducts(params)
+    const res = await getProducts({ ...buildParams(), page: page.value, pageSize: PAGE_SIZE })
+    const list = res?.list || []
+    results.value.push(...list)
+    hasMore.value = !!res?.hasMore
+    if (list.length) page.value += 1
   } catch {
     error.value = true
   } finally {
-    loading.value = false
+    loadedOnce.value = true
+    listLoading.value = false
   }
 }
 
 const onSearch = () => {
   const kw = keyword.value.trim()
-  if (!kw && !filter.value) return
-  typing.value = false
-  suggestions.value = []
-  searched.value = true
+  if (!kw && !filter.value && !activeFilterCount.value) return
   if (kw) saveHistory(kw)
   // query 变化由 watch 触发查询，避免重复请求
   if ((route.query.keyword || '') !== kw) router.replace({ query: { ...route.query, keyword: kw || undefined } })
-  else doSearch()
+  else reload()
 }
 
 const searchWord = w => {
@@ -94,11 +137,11 @@ const onInput = () => {
 const setSort = s => {
   if (sort.value === s) return
   sort.value = s
-  doSearch()
+  reload()
 }
 const togglePrice = () => {
   sort.value = sort.value === 'price_asc' ? 'price_desc' : 'price_asc'
-  doSearch()
+  reload()
 }
 
 const mode = computed(() => {
@@ -112,15 +155,12 @@ watch(() => route.query, q => {
   keyword.value = q.keyword || ''
   filter.value = q.filter || ''
   typing.value = false
-  searched.value = !!(keyword.value.trim() || filter.value)
-  if (searched.value) doSearch()
+  if (keyword.value.trim() || filter.value) reload()
+  else searched.value = false
 })
 
 onMounted(async () => {
-  if (keyword.value.trim() || filter.value) {
-    searched.value = true
-    doSearch()
-  }
+  if (keyword.value.trim() || filter.value) reload()
   try {
     hotProducts.value = await getProducts({ isHot: 1, limit: 6 })
   } catch {
@@ -178,22 +218,39 @@ onMounted(async () => {
         <span :class="{ on: sort.startsWith('price') }" @click="togglePrice">
           价格<van-icon :name="sort === 'price_asc' ? 'arrow-up' : 'arrow-down'" />
         </span>
+        <span class="filter-entry" :class="{ on: activeFilterCount }" @click="filterShow = true">
+          筛选<van-icon name="filter-o" />
+          <em v-if="activeFilterCount" class="filter-badge">{{ activeFilterCount }}</em>
+        </span>
       </div>
-      <SkeletonGrid v-if="loading" />
-      <PageState v-else-if="error" type="error" action-text="重试" @action="doSearch" />
-      <template v-else-if="!results.length">
-        <PageState description="没有找到相关商品" />
-        <section v-if="hotProducts.length" class="recommend">
-          <div class="rec-title">猜你喜欢</div>
-          <div class="result-grid stagger">
-            <ProductCard v-for="(p, i) in hotProducts" :key="p.id" :product="p" :style="{ '--i': i }" />
-          </div>
-        </section>
-      </template>
-      <div v-else class="result-grid stagger">
-        <ProductCard v-for="(p, i) in results" :key="p.id" :product="p" :style="{ '--i': i }" />
-      </div>
+
+      <van-list
+        v-if="!error"
+        :key="listKey"
+        v-model:loading="listLoading"
+        :finished="!hasMore"
+        finished-text="没有更多了"
+        :immediate-check="true"
+        @load="onLoad"
+      >
+        <template #loading><SkeletonGrid v-if="!loadedOnce" /></template>
+        <div v-if="results.length" class="result-grid stagger">
+          <ProductCard v-for="(p, i) in results" :key="p.id" :product="p" :style="{ '--i': i }" />
+        </div>
+        <template v-else-if="loadedOnce && !listLoading">
+          <PageState description="没有找到相关商品" />
+          <section v-if="hotProducts.length" class="recommend">
+            <div class="rec-title">猜你喜欢</div>
+            <div class="result-grid stagger">
+              <ProductCard v-for="(p, i) in hotProducts" :key="p.id" :product="p" :style="{ '--i': i }" />
+            </div>
+          </section>
+        </template>
+      </van-list>
+      <PageState v-else type="error" action-text="重试" @action="reload" />
     </template>
+
+    <ProductFilter v-model="filterShow" :filters="filters" @apply="onFilterApply" @reset="onFilterReset" />
   </div>
 </template>
 
@@ -306,6 +363,23 @@ onMounted(async () => {
 .sort-bar span.on {
   color: var(--brand);
   font-weight: 600;
+}
+.filter-entry {
+  position: relative;
+}
+.filter-badge {
+  position: absolute;
+  top: 2px;
+  right: calc(50% - 18px);
+  background: var(--brand);
+  color: #fff;
+  font-style: normal;
+  font-size: 10px;
+  min-width: 14px;
+  height: 14px;
+  line-height: 14px;
+  border-radius: 7px;
+  padding: 0 3px;
 }
 .result-grid {
   display: grid;
