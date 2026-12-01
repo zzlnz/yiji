@@ -9,7 +9,22 @@ const router = createRouter({
     ...adminRoutes,
     { path: '/:pathMatch(.*)*', redirect: '/' }
   ],
-  scrollBehavior: () => ({ top: 0 })
+  // 列表 → 详情 → 返回时恢复滚动位置；其余情况回到顶部。
+  // 返回 Promise：等目标页内容渲染到足够高度再滚动，避免异步数据加载期间被截断。
+  scrollBehavior(to, from, savedPosition) {
+    if (!savedPosition) return { top: 0 }
+    const top = savedPosition.top || 0
+    return new Promise(resolve => {
+      let tries = 0
+      const tick = () => {
+        const max = document.documentElement.scrollHeight - window.innerHeight
+        if (max >= top - 1 || tries > 50) return resolve({ top, left: 0 })
+        tries++
+        setTimeout(tick, 50)
+      }
+      tick()
+    })
+  }
 })
 
 // 路由守卫：meta.requiresAuth = 'admin' | 'user'，未登录或角色不符重定向到对应登录页

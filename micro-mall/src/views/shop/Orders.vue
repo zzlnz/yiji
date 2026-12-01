@@ -47,12 +47,20 @@ const onLoad = async () => {
   }
 }
 
+const refreshing = ref(false)
+
 const resetAndLoad = () => {
   page.value = 1
   orders.value = []
   finished.value = false
   listError.value = false
-  onLoad()
+  return onLoad()
+}
+
+const onRefresh = async () => {
+  await resetAndLoad()
+  refreshing.value = false
+  showToast('已刷新')
 }
 
 const onTabChange = () => {
@@ -97,6 +105,7 @@ const onReceive = async order => {
       @clear="resetAndLoad"
     />
 
+    <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
     <van-list
       v-model:loading="listLoading"
       v-model:error="listError"
@@ -154,6 +163,7 @@ const onReceive = async order => {
         @action="router.push('/')"
       />
     </van-list>
+    </van-pull-refresh>
 
     <OrderActions ref="actions" @done="resetAndLoad" />
   </div>

@@ -14,6 +14,13 @@ const newProducts = ref([])
 const hotProducts = ref([])
 const loading = ref(true)
 const error = ref(false)
+const refreshing = ref(false)
+
+const onRefresh = async () => {
+  await load()
+  refreshing.value = false
+  showToast('已刷新')
+}
 
 const grids = [
   { icon: 'calendar-o', text: '签到领券', to: '/checkin' },
@@ -59,6 +66,7 @@ onMounted(load)
 
 <template>
   <div class="home">
+    <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
     <van-search v-model="keyword" placeholder="搜索商品" clearable @search="onSearch" />
 
     <van-swipe class="banner" :autoplay="4000" indicator-color="var(--surface)">
@@ -107,6 +115,7 @@ onMounted(load)
         </div>
       </section>
     </van-skeleton>
+    </van-pull-refresh>
   </div>
 </template>
 

@@ -1,6 +1,9 @@
 <script setup>
 import { computed, nextTick, onMounted, ref } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
+import { showToast } from 'vant'
 import { getCategories, getProducts } from '@/api/shop'
+import { saveScrollPos, takeScrollPos } from '@/utils/scrollRestore'
 import ProductCard from '@/components/ProductCard.vue'
 import SkeletonGrid from '@/components/SkeletonGrid.vue'
 import PageState from '@/components/PageState.vue'
@@ -10,6 +13,7 @@ const products = ref([])
 const active = ref(0)
 const loading = ref(true)
 const error = ref(false)
+const refreshing = ref(false)
 const rightRef = ref(null)
 
 // 手动点击左侧时置标志，避免滚动监听反向触发造成循环
@@ -70,7 +74,22 @@ const load = async () => {
   }
 }
 
-onMounted(load)
+const onRefresh = async () => {
+  await load()
+  refreshing.value = false
+  showToast('已刷新')
+}
+
+onBeforeRouteLeave(() => {
+  saveScrollPos('/category', rightRef.value?.scrollTop || 0)
+})
+
+onMounted(async () => {
+  await load()
+  await nextTick()
+  const saved = takeScrollPos('/category')
+  if (saved && rightRef.value) rightRef.value.scrollTop = saved
+})
 </script>
 
 <template>
@@ -80,6 +99,7 @@ onMounted(load)
     </van-sidebar>
 
     <div ref="rightRef" class="right" @scroll="onRightScroll">
+      <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
       <SkeletonGrid v-if="loading" />
       <PageState v-else-if="error" type="error" action-text="重试" @action="load" />
       <template v-else>
@@ -94,6 +114,7 @@ onMounted(load)
           </div>
         </div>
       </template>
+      </van-pull-refresh>
     </div>
   </div>
 </template>
