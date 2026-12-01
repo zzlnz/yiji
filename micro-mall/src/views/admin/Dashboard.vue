@@ -1,12 +1,20 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue'
-import * as echarts from 'echarts'
+import { useRouter } from 'vue-router'
+// echarts 按需引入：仅折线/柱状/饼图 + 必要组件，避免全量打包
+import * as echarts from 'echarts/core'
+import { LineChart, BarChart, PieChart } from 'echarts/charts'
+import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
-import { getOverview, getMonthly } from '@/api/admin'
+import { getOverview, getMonthly, getCategoryDistribution } from '@/api/admin'
 import { formatTime } from '@/utils/format'
 
+echarts.use([LineChart, BarChart, PieChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
+
 const user = useUserStore()
+const router = useRouter()
 
 const overview = ref({ productCount: 0, categoryCount: 0, visitCount: 0, userCount: 0, orderCount: 0 })
 const statCards = [
@@ -14,14 +22,16 @@ const statCards = [
   { key: 'categoryCount', label: '分类个数', color: '#67c23a' },
   { key: 'visitCount', label: '用户访问次数', color: '#e6a23c' },
   { key: 'userCount', label: '注册用户数', color: '#f56c6c' },
-  { key: 'orderCount', label: '订单数量', color: '#909399' }
+  { key: 'orderCount', label: '订单数量', color: 'var(--admin-text-2)' }
 ]
 
 const year = ref(String(new Date().getFullYear()))
 const amountRef = ref(null)
 const countRef = ref(null)
+const pieRef = ref(null)
 let amountChart = null
 let countChart = null
+let pieChart = null
 
 const renderCharts = months => {
   const labels = months.map(m => `${m.month}月`)
@@ -34,6 +44,9 @@ const renderCharts = months => {
       name: '成交额',
       type: 'line',
       smooth: true,
+      symbolSize: 7,
+      triggerLineEvent: true,
+      cursor: 'pointer',
       data: months.map(m => m.amount),
       itemStyle: { color: '#409eff' },
       areaStyle: {
@@ -53,6 +66,7 @@ const renderCharts = months => {
       name: '订单数',
       type: 'bar',
       barMaxWidth: 28,
+      cursor: 'pointer',
       data: months.map(m => m.count),
       itemStyle: { color: '#67c23a', borderRadius: [4, 4, 0, 0] }
     }]
@@ -68,9 +82,39 @@ const loadMonthly = async () => {
   }
 }
 
+// 图表下钻：点击月份 → 订单管理（按月筛选）；点击分类 → 商品管理（按分类筛选）
+const drillMonth = params => {
+  const month = `${year.value}-${String(params.dataIndex + 1).padStart(2, '0')}`
+  router.push({ path: '/admin/orders', query: { month } })
+}
+
+const loadDistribution = async () => {
+  try {
+    const data = await getCategoryDistribution()
+    pieChart.setOption({
+      tooltip: { trigger: 'item', formatter: '{b}: {c} 件 ({d}%)' },
+      legend: { bottom: 0, type: 'scroll' },
+      series: [{
+        name: '商品分布',
+        type: 'pie',
+        radius: ['36%', '60%'],
+        center: ['50%', '44%'],
+        cursor: 'pointer',
+        itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
+        label: { show: false },
+        emphasis: { label: { show: true, formatter: '{b}\n{c} 件' } },
+        data: data.map(d => ({ name: d.name, value: d.count, categoryId: d.id }))
+      }]
+    })
+  } catch (e) {
+    ElMessage.error(e.message)
+  }
+}
+
 const onResize = () => {
   amountChart?.resize()
   countChart?.resize()
+  pieChart?.resize()
 }
 
 onMounted(async () => {
@@ -82,14 +126,21 @@ onMounted(async () => {
   }
   amountChart = echarts.init(amountRef.value)
   countChart = echarts.init(countRef.value)
+  pieChart = echarts.init(pieRef.value)
+  amountChart.on('click', drillMonth)
+  countChart.on('click', drillMonth)
+  pieChart.on('click', params => {
+    if (params.data?.categoryId) router.push({ path: '/admin/products', query: { categoryId: params.data.categoryId } })
+  })
   window.addEventListener('resize', onResize)
-  await loadMonthly()
+  await Promise.all([loadMonthly(), loadDistribution()])
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
   amountChart?.dispose()
   countChart?.dispose()
+  pieChart?.dispose()
 })
 </script>
 
@@ -136,14 +187,19 @@ onBeforeUnmount(() => {
       />
     </div>
     <el-row :gutter="16">
-      <el-col :xs="24" :md="12">
-        <el-card shadow="never" header="月度成交额（折线图）">
+      <el-col :xs="24" :md="8">
+        <el-card shadow="never" header="月度成交额 · 点击下钻">
           <div ref="amountRef" class="chart"></div>
         </el-card>
       </el-col>
-      <el-col :xs="24" :md="12">
-        <el-card shadow="never" header="月度订单数量（柱状图）">
+      <el-col :xs="24" :md="8">
+        <el-card shadow="never" header="月度订单数量 · 点击下钻">
           <div ref="countRef" class="chart"></div>
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :md="8">
+        <el-card shadow="never" header="分类商品分布 · 点击下钻">
+          <div ref="pieRef" class="chart"></div>
         </el-card>
       </el-col>
     </el-row>
@@ -181,7 +237,7 @@ onBeforeUnmount(() => {
 .stat-label {
   margin-top: 6px;
   font-size: 13px;
-  color: #909399;
+  color: var(--admin-text-2);
 }
 .chart-toolbar {
   display: flex;
@@ -192,7 +248,7 @@ onBeforeUnmount(() => {
 .chart-title {
   font-size: 15px;
   font-weight: 600;
-  color: #303133;
+  color: var(--admin-text-1);
 }
 .chart {
   width: 100%;

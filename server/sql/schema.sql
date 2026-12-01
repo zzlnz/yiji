@@ -2,7 +2,7 @@
 CREATE DATABASE IF NOT EXISTS micro_mall DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE micro_mall;
 
-DROP TABLE IF EXISTS visit_log, chat_record, message_group, after_sale, review, order_item, orders, cart_item, product_image, product, category, user, admin_user;
+DROP TABLE IF EXISTS visit_log, chat_record, message_group, after_sale, review, order_item, orders, cart_item, product_image, product, category, user_coupon, coupon, address, user, admin_user, lottery_log, check_in;
 
 CREATE TABLE admin_user (
   id INT PRIMARY KEY AUTO_INCREMENT,
@@ -53,6 +53,7 @@ CREATE TABLE product (
   image VARCHAR(255) NOT NULL DEFAULT '',
   is_new TINYINT NOT NULL DEFAULT 0,
   is_hot TINYINT NOT NULL DEFAULT 0,
+  is_on_sale TINYINT NOT NULL DEFAULT 1,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   KEY idx_category (category_id)
 ) ENGINE=InnoDB;
@@ -83,6 +84,9 @@ CREATE TABLE orders (
   status VARCHAR(20) NOT NULL DEFAULT 'pending_payment',
   receiver VARCHAR(50) NOT NULL DEFAULT '',
   address VARCHAR(255) NOT NULL DEFAULT '',
+  remark VARCHAR(255) NOT NULL DEFAULT '',
+  coupon_id INT NULL,
+  discount_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   paid_at DATETIME NULL,
   received_at DATETIME NULL,
@@ -145,4 +149,59 @@ CREATE TABLE visit_log (
   id INT PRIMARY KEY AUTO_INCREMENT,
   path VARCHAR(100) NOT NULL DEFAULT '/',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- 收货地址簿
+CREATE TABLE address (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  user_id INT NOT NULL,
+  receiver VARCHAR(50) NOT NULL,
+  phone VARCHAR(20) NOT NULL DEFAULT '',
+  detail VARCHAR(255) NOT NULL,
+  is_default TINYINT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_user (user_id)
+) ENGINE=InnoDB;
+
+-- 优惠券模板（满减）
+CREATE TABLE coupon (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  name VARCHAR(50) NOT NULL,
+  amount DECIMAL(10,2) NOT NULL,
+  min_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+  valid_days INT NOT NULL DEFAULT 7,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- 用户领券记录
+CREATE TABLE user_coupon (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  user_id INT NOT NULL,
+  coupon_id INT NOT NULL,
+  status VARCHAR(10) NOT NULL DEFAULT 'unused',
+  received_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expire_at DATETIME NOT NULL,
+  used_at DATETIME NULL,
+  order_id INT NULL,
+  KEY idx_user (user_id)
+) ENGINE=InnoDB;
+
+-- 每日签到（streak 为截至当日的连续签到天数）
+CREATE TABLE check_in (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  user_id INT NOT NULL,
+  check_date DATE NOT NULL,
+  streak INT NOT NULL DEFAULT 1,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_user_date (user_id, check_date)
+) ENGINE=InnoDB;
+
+-- 抽奖记录（每次签到获得 1 次机会，抽奖消耗 1 次）
+CREATE TABLE lottery_log (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  user_id INT NOT NULL,
+  prize VARCHAR(50) NOT NULL,
+  coupon_id INT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_user (user_id)
 ) ENGINE=InnoDB;

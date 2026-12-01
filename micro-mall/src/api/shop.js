@@ -3,6 +3,7 @@ import request from './request'
 export const getCategories = () => request.get('/categories')
 export const getProducts = params => request.get('/products', { params })
 export const getProduct = id => request.get(`/products/${id}`)
+export const getProductReviews = id => request.get(`/products/${id}/reviews`)
 
 // 购物车
 export const getCart = () => request.get('/cart')
@@ -28,6 +29,26 @@ export const getMyReviews = () => request.get('/reviews/mine')
 export const getMessageGroups = () => request.get('/messages/groups')
 export const getChat = groupId => request.get(`/messages/${groupId}`)
 export const sendMessage = (groupId, content) => request.post(`/messages/${groupId}`, { content })
+
+// 收货地址簿
+export const getAddresses = () => request.get('/addresses')
+export const addAddress = data => request.post('/addresses', data)
+export const updateAddress = (id, data) => request.put(`/addresses/${id}`, data)
+export const removeAddress = id => request.delete(`/addresses/${id}`)
+export const setDefaultAddress = id => request.put(`/addresses/${id}/default`)
+
+// 优惠券
+export const getMyCoupons = params => request.get('/coupons/mine', { params })
+export const getAvailableCoupons = amount => request.get('/coupons/available', { params: { amount } })
+export const receiveCoupon = couponId => request.post('/coupons/receive', { couponId })
+
+// 签到 / 抽奖
+export const getCheckinStatus = () => request.get('/checkin/status')
+export const doCheckin = () => request.post('/checkin')
+export const drawLottery = () => request.post('/checkin/lottery')
+
+// 批量商品（收藏/浏览历史）
+export const getProductsByIds = ids => request.get('/products/batch', { params: { ids: ids.join(',') } })
 
 // 头像上传
 export const uploadAvatar = file => {

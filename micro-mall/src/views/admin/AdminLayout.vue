@@ -1,4 +1,5 @@
 <script setup>
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import MusicToggle from '@/components/MusicToggle.vue'
@@ -6,6 +7,28 @@ import MusicToggle from '@/components/MusicToggle.vue'
 const route = useRoute()
 const router = useRouter()
 const user = useUserStore()
+
+const navItems = [
+  { path: '/admin/dashboard', label: '首页' },
+  { path: '/admin/categories', label: '分类管理' },
+  { path: '/admin/products', label: '商品管理' },
+  { path: '/admin/orders', label: '订单管理' },
+  { path: '/admin/profile', label: '个人中心' }
+]
+
+// 窄屏侧栏改为 off-canvas 抽屉
+const isMobile = ref(window.innerWidth < 768)
+const drawer = ref(false)
+const onResize = () => {
+  isMobile.value = window.innerWidth < 768
+  if (!isMobile.value) drawer.value = false
+}
+onMounted(() => window.addEventListener('resize', onResize))
+onBeforeUnmount(() => window.removeEventListener('resize', onResize))
+
+const onMenuSelect = () => {
+  if (isMobile.value) drawer.value = false
+}
 
 const onCommand = cmd => {
   if (cmd === 'profile') router.push('/admin/profile')
@@ -18,24 +41,23 @@ const onCommand = cmd => {
 
 <template>
   <el-container class="admin-layout">
-    <el-aside width="200px">
+    <div v-if="isMobile && drawer" class="aside-mask" @click="drawer = false"></div>
+    <el-aside width="200px" :class="{ 'aside-mobile': isMobile, 'aside-open': drawer }">
       <div class="logo">“微商城”后台管理系统</div>
       <el-menu
         :default-active="route.path"
         router
-        background-color="#2b303b"
-        text-color="#cfd3dc"
-        active-text-color="#ffffff"
+        background-color="var(--admin-sidebar)"
+        text-color="var(--admin-sidebar-text)"
+        active-text-color="var(--on-brand)"
+        @select="onMenuSelect"
       >
-        <el-menu-item index="/admin/dashboard">首页</el-menu-item>
-        <el-menu-item index="/admin/categories">分类管理</el-menu-item>
-        <el-menu-item index="/admin/products">商品管理</el-menu-item>
-        <el-menu-item index="/admin/orders">订单管理</el-menu-item>
-        <el-menu-item index="/admin/profile">个人中心</el-menu-item>
+        <el-menu-item v-for="n in navItems" :key="n.path" :index="n.path">{{ n.label }}</el-menu-item>
       </el-menu>
     </el-aside>
     <el-container>
       <el-header class="admin-header">
+        <span v-if="isMobile" class="hamburger" @click="drawer = true">☰</span>
         <el-dropdown @command="onCommand">
           <span class="admin-user">
             <el-avatar :size="28" :src="user.userInfo?.avatar || undefined">
@@ -67,12 +89,13 @@ const onCommand = cmd => {
 <style scoped>
 .admin-layout {
   height: 100%;
+  background: var(--admin-fill);
 }
 .el-aside {
-  background: #2b303b;
+  background: var(--admin-sidebar);
 }
 .logo {
-  color: #fff;
+  color: var(--on-brand);
   font-size: 14px;
   padding: 16px 12px;
 }
@@ -83,20 +106,51 @@ const onCommand = cmd => {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  background: #fff;
-  border-bottom: 1px solid #e5e6eb;
+  background: var(--admin-surface);
+  border-bottom: 1px solid var(--admin-border);
   font-size: 14px;
+}
+.hamburger {
+  margin-right: auto;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--admin-text-1);
+  padding: 4px 8px;
 }
 .admin-user {
   display: flex;
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  color: #303133;
+  color: var(--admin-text-1);
   outline: none;
 }
 .caret {
   font-size: 12px;
-  color: #909399;
+  color: var(--admin-text-2);
+}
+.aside-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  z-index: 199;
+}
+.aside-mobile {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: 200;
+  transform: translateX(-100%);
+  transition: transform var(--duration-base) var(--ease-out);
+}
+.aside-mobile.aside-open {
+  transform: translateX(0);
+}
+@media (max-width: 767px) {
+  .admin-layout :deep(.el-main) {
+    padding: 12px;
+  }
 }
 </style>

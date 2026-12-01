@@ -62,7 +62,7 @@ defineExpose({ openReview, openAfterSale })
     <div class="popup-title">评价订单</div>
     <div class="rate-row">
       <span>商品评分</span>
-      <van-rate v-model="reviewForm.rating" :size="24" color="#ee0a24" void-icon="star" void-color="#ebedf0" />
+      <van-rate v-model="reviewForm.rating" :size="24" color="var(--brand)" void-icon="star" void-color="var(--border-1)" />
     </div>
     <van-field
       v-model="reviewForm.content"
@@ -106,7 +106,7 @@ defineExpose({ openReview, openAfterSale })
 }
 .popup-tip {
   font-size: 12px;
-  color: #969799;
+  color: var(--text-4);
   padding: 0 16px 8px;
   line-height: 1.6;
 }

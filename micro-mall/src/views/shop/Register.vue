@@ -15,20 +15,21 @@ const loading = ref(false)
 const rules = {
   username: [
     { required: true, message: '请输入用户名' },
-    { pattern: /^.{3,20}$/, message: '用户名需为 3-20 个字符' }
+    { pattern: /^[\w\u4e00-\u9fa5]{3,20}$/, message: '用户名需为 3-20 位字母、数字、下划线或中文' }
   ],
   password: [
     { required: true, message: '请输入密码' },
-    { pattern: /^.{6,}$/, message: '密码至少 6 位' }
+    { pattern: /^.{6,20}$/, message: '密码需为 6-20 位' }
   ]
 }
 
 const confirmValidator = val => (val === form.password ? true : '两次输入的密码不一致')
 
 const onSubmit = async () => {
+  if (loading.value) return
   loading.value = true
   try {
-    await user.register({ username: form.username, password: form.password, nickname: form.nickname })
+    await user.register({ username: form.username.trim(), password: form.password, nickname: form.nickname.trim() })
     await cart.mergeIfNeeded()
     showToast('注册成功')
     router.replace(route.query.redirect || '/')
@@ -75,7 +76,7 @@ const onSubmit = async () => {
 <style scoped>
 .auth-page {
   min-height: 100%;
-  background: #f7f8fa;
+  background: var(--fill-1);
 }
 .auth-body {
   padding: 32px 16px;
@@ -92,10 +93,10 @@ const onSubmit = async () => {
   margin-top: 16px;
   text-align: center;
   font-size: 14px;
-  color: #646566;
+  color: var(--text-3);
 }
 .auth-link a {
-  color: #1989fa;
+  color: var(--info);
   text-decoration: none;
 }
 </style>

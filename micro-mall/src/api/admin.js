@@ -8,9 +8,11 @@ export const deleteCategory = id => request.delete(`/admin/categories/${id}`)
 
 // 商品管理
 export const getAdminProducts = params => request.get('/admin/products', { params })
+export const getAdminProduct = id => request.get(`/admin/products/${id}`)
 export const addProduct = data => request.post('/admin/products', data)
 export const updateProduct = (id, data) => request.put(`/admin/products/${id}`, data)
 export const deleteProduct = id => request.delete(`/admin/products/${id}`)
+export const batchProducts = data => request.post('/admin/products/batch', data)
 
 // 订单管理
 export const getAdminOrders = params => request.get('/admin/orders', { params })
@@ -20,6 +22,7 @@ export const refundOrder = id => request.post(`/admin/orders/${id}/refund`)
 // 统计
 export const getOverview = () => request.get('/stats/overview')
 export const getMonthly = year => request.get('/stats/monthly', { params: { year } })
+export const getCategoryDistribution = () => request.get('/stats/category-distribution')
 
 // 个人中心
 export const updateProfile = data => request.put('/admin/profile', data)

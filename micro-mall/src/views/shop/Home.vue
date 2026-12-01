@@ -5,6 +5,7 @@ import { showToast } from 'vant'
 import { getProducts } from '@/api/shop'
 import { formatPrice } from '@/utils/format'
 import ProductCard from '@/components/ProductCard.vue'
+import PageState from '@/components/PageState.vue'
 
 const router = useRouter()
 const keyword = ref('')
@@ -12,15 +13,16 @@ const banners = ['/images/banners/b1.jpg', '/images/banners/b2.jpg', '/images/ba
 const newProducts = ref([])
 const hotProducts = ref([])
 const loading = ref(true)
+const error = ref(false)
 
 const grids = [
-  { icon: 'calendar-o', text: '签到领券' },
+  { icon: 'calendar-o', text: '签到领券', to: '/checkin' },
   { icon: 'video-o', text: '直播' },
   { icon: 'gold-coin-o', text: '充值中心' },
-  { icon: 'edit', text: '购物心得' },
-  { icon: 'new-arrival-o', text: '新品首发' },
-  { icon: 'fire-o', text: '热销榜单' },
-  { icon: 'coupon-o', text: '优惠券' },
+  { icon: 'edit', text: '购物心得', to: '/reviews' },
+  { icon: 'new-arrival-o', text: '新品首发', to: '/search?filter=new' },
+  { icon: 'fire-o', text: '热销榜单', to: '/search?filter=hot' },
+  { icon: 'coupon-o', text: '优惠券', to: '/coupons' },
   { icon: 'orders-o', text: '我的订单', to: '/orders' }
 ]
 
@@ -35,7 +37,9 @@ const onGrid = g => {
   else showToast('演示功能，仅供展示')
 }
 
-onMounted(async () => {
+const load = async () => {
+  loading.value = true
+  error.value = false
   try {
     const [news, hots] = await Promise.all([
       getProducts({ isNew: 1 }),
@@ -43,17 +47,21 @@ onMounted(async () => {
     ])
     newProducts.value = news
     hotProducts.value = hots
+  } catch {
+    error.value = true
   } finally {
     loading.value = false
   }
-})
+}
+
+onMounted(load)
 </script>
 
 <template>
   <div class="home">
     <van-search v-model="keyword" placeholder="搜索商品" clearable @search="onSearch" />
 
-    <van-swipe class="banner" :autoplay="4000" indicator-color="#fff">
+    <van-swipe class="banner" :autoplay="4000" indicator-color="var(--surface)">
       <van-swipe-item v-for="b in banners" :key="b">
         <img :src="b" alt="促销轮播" />
       </van-swipe-item>
@@ -63,11 +71,12 @@ onMounted(async () => {
       <van-grid-item v-for="g in grids" :key="g.text" :icon="g.icon" :text="g.text" @click="onGrid(g)" />
     </van-grid>
 
-    <van-skeleton title :row="3" :loading="loading">
+    <PageState v-if="error" type="error" action-text="重试" @action="load" />
+    <van-skeleton v-else title :row="3" :loading="loading">
       <section class="section">
         <div class="section-title">每周上新</div>
-        <div class="new-scroll">
-          <div v-for="p in newProducts" :key="p.id" class="new-item">
+        <div class="new-scroll stagger">
+          <div v-for="(p, i) in newProducts" :key="p.id" class="new-item" :style="{ '--i': i }">
             <ProductCard :product="p" />
           </div>
         </div>
@@ -75,11 +84,12 @@ onMounted(async () => {
 
       <section class="section">
         <div class="section-title">人气推荐 TOP5</div>
-        <div class="hot-list">
+        <div class="hot-list stagger">
           <div
             v-for="(p, i) in hotProducts"
             :key="p.id"
             class="hot-item"
+            :style="{ '--i': i }"
             @click="router.push(`/product/${p.id}`)"
           >
             <span class="rank" :class="{ top: i < 3 }">{{ i + 1 }}</span>
@@ -106,7 +116,7 @@ onMounted(async () => {
 }
 .banner {
   margin: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 .banner img {
@@ -117,7 +127,7 @@ onMounted(async () => {
 }
 .grid {
   margin: 0 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 .section {
@@ -138,8 +148,8 @@ onMounted(async () => {
   flex: 0 0 130px;
 }
 .hot-list {
-  background: #fff;
-  border-radius: 8px;
+  background: var(--surface);
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 .hot-item {
@@ -147,7 +157,7 @@ onMounted(async () => {
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border-bottom: 1px solid #f2f3f5;
+  border-bottom: 1px solid var(--fill-2);
   cursor: pointer;
 }
 .hot-item:last-child {
@@ -158,22 +168,22 @@ onMounted(async () => {
   height: 22px;
   line-height: 22px;
   text-align: center;
-  border-radius: 6px;
-  background: #f2f3f5;
-  color: #969799;
+  border-radius: var(--radius-sm);
+  background: var(--fill-2);
+  color: var(--text-4);
   font-size: 13px;
   font-weight: 600;
 }
 .rank.top {
-  background: #ee0a24;
-  color: #fff;
+  background: var(--brand);
+  color: var(--on-brand);
 }
 .hot-item img {
   width: 64px;
   height: 64px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   object-fit: cover;
-  background: #f2f3f5;
+  background: var(--fill-2);
 }
 .info {
   flex: 1;
@@ -188,7 +198,7 @@ onMounted(async () => {
 }
 .info .desc {
   font-size: 12px;
-  color: #969799;
+  color: var(--text-4);
   margin: 2px 0;
   white-space: nowrap;
   overflow: hidden;
@@ -200,17 +210,17 @@ onMounted(async () => {
   gap: 6px;
 }
 .price {
-  color: #ee0a24;
+  color: var(--brand);
   font-weight: 600;
 }
 .origin {
-  color: #c8c9cc;
+  color: var(--text-5);
   font-size: 12px;
   text-decoration: line-through;
 }
 .sales {
   margin-left: auto;
   font-size: 11px;
-  color: #c8c9cc;
+  color: var(--text-5);
 }
 </style>

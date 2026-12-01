@@ -1,12 +1,28 @@
 <script setup>
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, showConfirmDialog } from 'vant'
 import { useUserStore } from '@/stores/user'
 import { useCartStore } from '@/stores/cart'
+import { useFavoritesStore } from '@/stores/favorites'
+import { theme, applyTheme, THEME_LABELS } from '@/utils/theme'
 
 const router = useRouter()
 const user = useUserStore()
 const cart = useCartStore()
+const fav = useFavoritesStore()
+
+const showTheme = ref(false)
+const themeOptions = [
+  { key: 'light', name: '经典浅色', desc: '默认清爽配色' },
+  { key: 'dark', name: '深色模式', desc: '夜间护眼，沉浸购物' },
+  { key: 'festival', name: '新春限定', desc: '红金配色，节日氛围' }
+]
+const pickTheme = k => {
+  applyTheme(k)
+  showTheme.value = false
+  showToast(`已切换：${THEME_LABELS[k]}`)
+}
 
 const orderEntries = [
   { icon: 'pending-payment', text: '待付款', status: 'pending_payment' },
@@ -32,17 +48,17 @@ const onLogout = async () => {
   <div class="mine">
     <div class="user-card">
       <template v-if="user.isUser">
-        <el-avatar :size="56" :src="user.userInfo?.avatar || undefined" class="avatar">
+        <el-avatar :size="56" :src="user.userInfo?.avatar || undefined" class="avatar" @click="router.push('/profile')">
           {{ (user.userInfo?.nickname || '用')[0] }}
         </el-avatar>
-        <div class="user-info">
+        <div class="user-info" @click="router.push('/profile')">
           <div class="nickname">{{ user.userInfo?.nickname || user.userInfo?.username }}</div>
-          <div class="username">账号：{{ user.userInfo?.username }}</div>
+          <div class="username">账号：{{ user.userInfo?.username }} ›</div>
         </div>
         <van-button size="small" plain round @click="onLogout">退出</van-button>
       </template>
       <template v-else>
-        <van-icon name="user-circle-o" size="56" color="#c8c9cc" />
+        <van-icon name="user-circle-o" size="56" color="var(--text-5)" />
         <div class="user-info">
           <div class="nickname">未登录</div>
           <div class="username">登录后享受更多服务</div>
@@ -71,10 +87,35 @@ const onLogout = async () => {
     </div>
 
     <van-cell-group inset class="cells">
+      <van-cell title="签到领券" icon="calendar-o" is-link @click="router.push('/checkin')" />
+      <van-cell title="收货地址" icon="location-o" is-link @click="router.push('/addresses')" />
+      <van-cell title="我的优惠券" icon="coupon-o" is-link @click="router.push('/coupons')" />
+      <van-cell title="我的收藏" icon="star-o" is-link :value="fav.count ? `${fav.count} 件` : ''" @click="router.push('/favorites')" />
+      <van-cell title="浏览历史" icon="clock-o" is-link @click="router.push('/history')" />
       <van-cell title="我的评价" icon="comment-o" is-link @click="router.push('/reviews')" />
-      <van-cell title="优惠券" icon="coupon-o" is-link @click="showToast('演示功能，仅供展示')" />
-      <van-cell title="红包" icon="gold-coin-o" is-link @click="showToast('演示功能，仅供展示')" />
+      <van-cell title="账号设置" icon="setting-o" is-link @click="router.push('/profile')" />
+      <van-cell title="主题皮肤" icon="brush-o" is-link :value="THEME_LABELS[theme]" @click="showTheme = true" />
     </van-cell-group>
+
+    <van-popup v-model:show="showTheme" position="bottom" round>
+      <div class="theme-picker">
+        <div class="theme-title">主题皮肤</div>
+        <div
+          v-for="t in themeOptions"
+          :key="t.key"
+          class="theme-option"
+          :class="{ active: theme === t.key }"
+          @click="pickTheme(t.key)"
+        >
+          <span class="dot" :class="t.key" />
+          <div class="t-info">
+            <div class="t-name">{{ t.name }}</div>
+            <div class="t-desc">{{ t.desc }}</div>
+          </div>
+          <van-icon v-if="theme === t.key" name="success" color="var(--brand)" size="18" />
+        </div>
+      </div>
+    </van-popup>
   </div>
 </template>
 
@@ -86,19 +127,21 @@ const onLogout = async () => {
   display: flex;
   align-items: center;
   gap: 12px;
-  background: linear-gradient(135deg, #ff6034, #ee0a24);
-  border-radius: 12px;
+  background: var(--brand-gradient);
+  border-radius: var(--radius-lg);
   padding: 20px 16px;
-  color: #fff;
+  color: var(--on-brand);
 }
 .avatar {
   background: rgba(255, 255, 255, 0.3);
-  color: #fff;
+  color: var(--on-brand);
   flex-shrink: 0;
+  cursor: pointer;
 }
 .user-info {
   flex: 1;
   min-width: 0;
+  cursor: pointer;
 }
 .nickname {
   font-size: 18px;
@@ -114,8 +157,8 @@ const onLogout = async () => {
   gap: 8px;
 }
 .order-card {
-  background: #fff;
-  border-radius: 12px;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
   margin-top: 12px;
   padding-top: 12px;
 }
@@ -128,11 +171,62 @@ const onLogout = async () => {
 }
 .more {
   font-size: 12px;
-  color: #969799;
+  color: var(--text-4);
   font-weight: 400;
   cursor: pointer;
 }
 .cells {
   margin-top: 12px;
+}
+.theme-picker {
+  padding: 16px;
+}
+.theme-title {
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+  margin-bottom: 12px;
+}
+.theme-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-1);
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+.theme-option.active {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1px solid var(--border-2);
+}
+.dot.light {
+  background: #ffffff;
+}
+.dot.dark {
+  background: #1c1c1e;
+}
+.dot.festival {
+  background: linear-gradient(135deg, #e6b422, #c8102e);
+}
+.t-info {
+  flex: 1;
+}
+.t-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+.t-desc {
+  font-size: 11px;
+  color: var(--text-4);
+  margin-top: 2px;
 }
 </style>

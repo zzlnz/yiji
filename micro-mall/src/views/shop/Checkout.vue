@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
-import { getProduct, createOrder } from '@/api/shop'
+import { getProduct, createOrder, getAddresses, getAvailableCoupons } from '@/api/shop'
 import { useCartStore } from '@/stores/cart'
 import { formatPrice } from '@/utils/format'
 
@@ -12,28 +12,65 @@ const cart = useCartStore()
 
 const receiver = ref('')
 const address = ref('')
+const remark = ref('')
 const lines = ref([])
 const loading = ref(true)
 const submitting = ref(false)
 
+// 地址簿：有地址走选择模式，无地址保留手填兜底
+const addresses = ref([])
+const selected = ref(null)
+const showAddress = ref(false)
+
+// 优惠券：按商品金额拉取可用券
+const coupons = ref([])
+const coupon = ref(null)
+const showCoupon = ref(false)
+
 const isDirect = computed(() => !!route.query.productId)
 const goods = computed(() => lines.value.reduce((s, l) => s + Number(l.price) * l.quantity, 0))
 const freight = computed(() => lines.value.reduce((s, l) => Math.max(s, Number(l.freight || 0)), 0))
-const total = computed(() => goods.value + freight.value)
+const discount = computed(() => (coupon.value ? Number(coupon.value.amount) : 0))
+const total = computed(() => Math.max(goods.value + freight.value - discount.value, 0))
+const couponText = computed(() => {
+  if (coupon.value) return `-¥${Number(coupon.value.amount).toFixed(2)}`
+  return coupons.value.length ? `${coupons.value.length} 张可用` : '无可用优惠券'
+})
+
+const pickAddress = a => {
+  selected.value = a
+  showAddress.value = false
+}
+
+const pickCoupon = c => {
+  coupon.value = c
+  showCoupon.value = false
+}
 
 const onSubmit = async () => {
-  if (!receiver.value.trim() || !address.value.trim()) {
-    showToast('请填写收货人和收货地址')
-    return
+  if (submitting.value) return
+  let payload
+  if (addresses.value.length) {
+    const a = selected.value
+    payload = { receiver: a.receiver, address: a.phone ? `${a.phone} ${a.detail}` : a.detail }
+  } else {
+    if (!receiver.value.trim() || !address.value.trim()) {
+      showToast('请填写收货人和收货地址')
+      return
+    }
+    payload = { receiver: receiver.value.trim(), address: address.value.trim() }
   }
   submitting.value = true
   try {
-    const payload = { receiver: receiver.value.trim(), address: address.value.trim() }
+    payload.remark = remark.value.trim()
+    if (coupon.value) payload.couponId = coupon.value.id
     if (isDirect.value) {
       payload.items = [{ productId: Number(route.query.productId), quantity: Number(route.query.quantity || 1) }]
     }
     const order = await createOrder(payload)
-    localStorage.setItem('lastAddress', JSON.stringify({ receiver: receiver.value, address: address.value }))
+    if (!addresses.value.length) {
+      localStorage.setItem('lastAddress', JSON.stringify({ receiver: receiver.value, address: address.value }))
+    }
     if (!isDirect.value) await cart.init()
     router.replace(`/pay/${order.id}`)
   } catch (e) {
@@ -45,11 +82,6 @@ const onSubmit = async () => {
 
 onMounted(async () => {
   try {
-    const saved = JSON.parse(localStorage.getItem('lastAddress') || 'null')
-    if (saved) {
-      receiver.value = saved.receiver
-      address.value = saved.address
-    }
     if (isDirect.value) {
       const p = await getProduct(route.query.productId)
       lines.value = [{ ...p, quantity: Number(route.query.quantity || 1) }]
@@ -59,6 +91,21 @@ onMounted(async () => {
       if (!lines.value.length) {
         showToast('请先勾选要结算的商品')
         router.replace('/cart')
+        return
+      }
+    }
+    const [addrs, avail] = await Promise.all([
+      getAddresses(),
+      getAvailableCoupons(goods.value)
+    ])
+    addresses.value = addrs
+    selected.value = addrs.find(a => a.is_default) || addrs[0] || null
+    coupons.value = avail
+    if (!addrs.length) {
+      const saved = JSON.parse(localStorage.getItem('lastAddress') || 'null')
+      if (saved) {
+        receiver.value = saved.receiver
+        address.value = saved.address
       }
     }
   } catch (e) {
@@ -75,14 +122,27 @@ onMounted(async () => {
 
     <van-loading v-if="loading" class="loading" />
     <template v-else>
-      <van-cell-group inset class="address-card">
+      <div v-if="addresses.length" class="address-card" @click="showAddress = true">
+        <van-icon name="location-o" class="addr-icon" />
+        <div class="addr-info">
+          <div class="addr-line1">
+            <span class="addr-receiver">{{ selected.receiver }}</span>
+            <span class="addr-phone">{{ selected.phone }}</span>
+            <van-tag v-if="selected.is_default" type="danger">默认</van-tag>
+          </div>
+          <div class="addr-detail">{{ selected.detail }}</div>
+        </div>
+        <van-icon name="arrow" class="addr-arrow" />
+      </div>
+      <van-cell-group v-else inset class="address-manual">
         <van-field v-model="receiver" label="收货人" placeholder="请输入收货人姓名" />
         <van-field v-model="address" label="收货地址" type="textarea" rows="2" autosize placeholder="请输入收货地址" />
+        <van-cell title="维护地址簿" icon="add-o" is-link @click="router.push('/addresses?add=1')" />
       </van-cell-group>
 
       <div class="goods-card">
         <div v-for="l in lines" :key="l.id" class="goods-item">
-          <img :src="l.image" :alt="l.name" />
+          <img :src="l.image" :alt="l.name" loading="lazy" />
           <div class="info">
             <div class="name">{{ l.name }}</div>
             <div class="sub">{{ formatPrice(l.price) }} × {{ l.quantity }}</div>
@@ -90,6 +150,8 @@ onMounted(async () => {
         </div>
         <van-cell title="商品金额" :value="formatPrice(goods)" />
         <van-cell title="运费" :value="freight > 0 ? formatPrice(freight) : '包邮'" />
+        <van-cell title="优惠券" :value="couponText" is-link @click="showCoupon = true" />
+        <van-field v-model="remark" label="订单备注" placeholder="选填，给商家留言" maxlength="100" />
       </div>
 
       <van-submit-bar
@@ -97,8 +159,48 @@ onMounted(async () => {
         button-text="提交订单"
         :loading="submitting"
         @submit="onSubmit"
-      />
+      >
+        <template v-if="discount > 0" #tip>已优惠 ¥{{ discount.toFixed(2) }}</template>
+      </van-submit-bar>
     </template>
+
+    <van-popup v-model:show="showAddress" position="bottom" round class="pick-popup">
+      <div class="pick-title">选择收货地址</div>
+      <div class="pick-list">
+        <div v-for="a in addresses" :key="a.id" class="pick-item" @click="pickAddress(a)">
+          <div class="pick-main">
+            <div class="addr-line1">
+              <span class="addr-receiver">{{ a.receiver }}</span>
+              <span class="addr-phone">{{ a.phone }}</span>
+              <van-tag v-if="a.is_default" type="danger">默认</van-tag>
+            </div>
+            <div class="addr-detail">{{ a.detail }}</div>
+          </div>
+          <van-icon v-if="selected?.id === a.id" name="success" class="pick-check" />
+        </div>
+      </div>
+      <div class="pick-actions">
+        <van-button round block plain type="danger" @click="router.push('/addresses')">管理地址</van-button>
+      </div>
+    </van-popup>
+
+    <van-popup v-model:show="showCoupon" position="bottom" round class="pick-popup">
+      <div class="pick-title">选择优惠券</div>
+      <div class="pick-list">
+        <div class="pick-item" @click="pickCoupon(null)">
+          <div class="pick-main">不使用优惠券</div>
+          <van-icon v-if="!coupon" name="success" class="pick-check" />
+        </div>
+        <div v-for="c in coupons" :key="c.id" class="pick-item" @click="pickCoupon(c)">
+          <div class="pick-main">
+            <div class="coupon-name">{{ c.name }} <span class="coupon-amount">-¥{{ Number(c.amount) }}</span></div>
+            <div class="coupon-cond">满 {{ Number(c.min_amount) }} 可用 · {{ String(c.expire_at).replace('T', ' ').slice(0, 10) }} 到期</div>
+          </div>
+          <van-icon v-if="coupon?.id === c.id" name="success" class="pick-check" />
+        </div>
+        <div v-if="!coupons.length" class="coupon-empty">当前订单金额暂无可用优惠券</div>
+      </div>
+    </van-popup>
   </div>
 </template>
 
@@ -110,11 +212,51 @@ onMounted(async () => {
   margin: 60px auto;
 }
 .address-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  margin: 12px;
+  padding: 14px 12px;
+  cursor: pointer;
+}
+.addr-icon {
+  font-size: 20px;
+  color: var(--brand);
+}
+.addr-info {
+  flex: 1;
+  min-width: 0;
+}
+.addr-line1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.addr-receiver {
+  font-size: 15px;
+  font-weight: 600;
+}
+.addr-phone {
+  font-size: 13px;
+  color: var(--text-3);
+}
+.addr-detail {
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 1.5;
+  margin-top: 4px;
+}
+.addr-arrow {
+  color: var(--text-5);
+}
+.address-manual {
   margin-top: 12px;
 }
 .goods-card {
-  background: #fff;
-  border-radius: 8px;
+  background: var(--surface);
+  border-radius: var(--radius-md);
   margin: 12px;
   overflow: hidden;
 }
@@ -122,14 +264,14 @@ onMounted(async () => {
   display: flex;
   gap: 10px;
   padding: 10px 12px;
-  border-bottom: 1px solid #f2f3f5;
+  border-bottom: 1px solid var(--fill-2);
 }
 .goods-item img {
   width: 64px;
   height: 64px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   object-fit: cover;
-  background: #f2f3f5;
+  background: var(--fill-2);
 }
 .info {
   flex: 1;
@@ -141,7 +283,60 @@ onMounted(async () => {
 }
 .info .sub {
   font-size: 12px;
-  color: #969799;
+  color: var(--text-4);
   margin-top: 4px;
+}
+.pick-popup {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.pick-title {
+  text-align: center;
+  font-size: 16px;
+  font-weight: 600;
+  padding: 16px 0 8px;
+}
+.pick-list {
+  max-height: 50vh;
+  overflow-y: auto;
+  padding: 4px 16px;
+}
+.pick-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--fill-2);
+  cursor: pointer;
+}
+.pick-main {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+}
+.pick-check {
+  color: var(--brand);
+  font-size: 18px;
+}
+.pick-actions {
+  margin: 12px 16px 16px;
+}
+.coupon-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+.coupon-amount {
+  color: var(--brand);
+  margin-left: 6px;
+}
+.coupon-cond {
+  font-size: 12px;
+  color: var(--text-4);
+  margin-top: 4px;
+}
+.coupon-empty {
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-4);
+  padding: 20px 0;
 }
 </style>

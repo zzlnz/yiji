@@ -3,32 +3,43 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { getMyReviews } from '@/api/shop'
 import { formatTime } from '@/utils/format'
+import PageState from '@/components/PageState.vue'
 
 const router = useRouter()
 const reviews = ref([])
 const loading = ref(true)
+const error = ref(false)
 
-onMounted(async () => {
+const load = async () => {
+  loading.value = true
+  error.value = false
   try {
     reviews.value = await getMyReviews()
+  } catch {
+    error.value = true
   } finally {
     loading.value = false
   }
-})
+}
+
+onMounted(load)
 </script>
 
 <template>
   <div class="reviews-page">
     <van-nav-bar title="我的评价" left-arrow fixed placeholder @click-left="router.back()" />
-    <van-loading v-if="loading" class="loading" />
-    <van-empty v-else-if="!reviews.length" description="暂无评价，快去评价订单吧" />
-    <div v-else class="review-list">
-      <div v-for="r in reviews" :key="r.id" class="review-card">
+    <div v-if="loading" class="skeleton-list">
+      <van-skeleton v-for="n in 3" :key="n" title :row="2" class="review-skeleton" />
+    </div>
+    <PageState v-else-if="error" type="error" action-text="重试" @action="load" />
+    <PageState v-else-if="!reviews.length" description="暂无评价，快去评价订单吧" action-text="去评价" @action="router.push('/orders?status=pending_review')" />
+    <div v-else class="review-list stagger">
+      <div v-for="(r, i) in reviews" :key="r.id" class="review-card" :style="{ '--i': i }">
         <div class="head">
-          <img :src="r.productImage" :alt="r.productName" />
+          <img :src="r.productImage" :alt="r.productName" loading="lazy" />
           <div class="info">
             <div class="name">{{ r.productName }}</div>
-            <van-rate :model-value="r.rating" readonly :size="14" color="#ee0a24" void-color="#ebedf0" />
+            <van-rate :model-value="r.rating" readonly :size="14" color="var(--brand)" void-color="var(--border-1)" />
           </div>
           <span class="time">{{ formatTime(r.created_at) }}</span>
         </div>
@@ -43,12 +54,18 @@ onMounted(async () => {
 .review-list {
   padding: 12px;
 }
-.loading {
-  margin: 60px auto;
+.skeleton-list {
+  padding: 12px;
+}
+.review-skeleton {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: 12px;
+  margin-bottom: 10px;
 }
 .review-card {
-  background: #fff;
-  border-radius: 10px;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
   padding: 12px;
   margin-bottom: 10px;
 }
@@ -60,9 +77,9 @@ onMounted(async () => {
 .head img {
   width: 48px;
   height: 48px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   object-fit: cover;
-  background: #f2f3f5;
+  background: var(--fill-2);
 }
 .info {
   flex: 1;
@@ -77,17 +94,17 @@ onMounted(async () => {
 }
 .time {
   font-size: 11px;
-  color: #c8c9cc;
+  color: var(--text-5);
 }
 .content {
   font-size: 13px;
-  color: #323233;
+  color: var(--text-2);
   line-height: 1.6;
   margin-top: 10px;
 }
 .order-no {
   font-size: 11px;
-  color: #c8c9cc;
+  color: var(--text-5);
   margin-top: 8px;
 }
 </style>

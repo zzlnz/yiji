@@ -1,10 +1,11 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showConfirmDialog } from 'vant'
 import { getOrders, cancelOrder, receiveOrder } from '@/api/shop'
 import { formatPrice, orderStatusText, formatTime } from '@/utils/format'
 import OrderActions from '@/components/OrderActions.vue'
+import PageState from '@/components/PageState.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -18,21 +19,45 @@ const tabs = [
   { label: '售后', status: 'after_sale' }
 ]
 const active = ref(Math.max(0, tabs.findIndex(t => t.status === (route.query.status || ''))))
+const searchKw = ref('')
 const orders = ref([])
-const loading = ref(false)
+const page = ref(1)
+const finished = ref(false)
+const listLoading = ref(false)
+const listError = ref(false)
 
-const fetchOrders = async () => {
-  loading.value = true
+// van-list 触底加载；失败时 error-text 点击重试（页码未前进，重试即续载）
+const onLoad = async () => {
+  listLoading.value = true
   try {
-    orders.value = await getOrders(tabs[active.value].status ? { status: tabs[active.value].status } : {})
+    const params = { page: page.value, pageSize: 10 }
+    const st = tabs[active.value].status
+    if (st) params.status = st
+    const kw = searchKw.value.trim()
+    if (kw) params.keyword = kw
+    const res = await getOrders(params)
+    orders.value = page.value === 1 ? res.list : orders.value.concat(res.list)
+    finished.value = orders.value.length >= res.total
+    page.value += 1
+    listError.value = false
+  } catch {
+    listError.value = true
   } finally {
-    loading.value = false
+    listLoading.value = false
   }
+}
+
+const resetAndLoad = () => {
+  page.value = 1
+  orders.value = []
+  finished.value = false
+  listError.value = false
+  onLoad()
 }
 
 const onTabChange = () => {
   router.replace({ query: tabs[active.value].status ? { status: tabs[active.value].status } : {} })
-  fetchOrders()
+  resetAndLoad()
 }
 
 const onCancel = async order => {
@@ -42,7 +67,7 @@ const onCancel = async order => {
   try {
     await cancelOrder(order.id)
     showToast('订单已取消')
-    fetchOrders()
+    resetAndLoad()
   } catch (e) { showToast(e.message) }
 }
 
@@ -53,11 +78,9 @@ const onReceive = async order => {
   try {
     await receiveOrder(order.id)
     showToast('已确认收货')
-    fetchOrders()
+    resetAndLoad()
   } catch (e) { showToast(e.message) }
 }
-
-onMounted(fetchOrders)
 </script>
 
 <template>
@@ -66,61 +89,92 @@ onMounted(fetchOrders)
     <van-tabs v-model:active="active" sticky @change="onTabChange">
       <van-tab v-for="t in tabs" :key="t.label" :title="t.label" />
     </van-tabs>
+    <van-search
+      v-model="searchKw"
+      placeholder="搜索订单号 / 商品名"
+      clearable
+      @search="resetAndLoad"
+      @clear="resetAndLoad"
+    />
 
-    <van-loading v-if="loading" class="loading" />
-    <van-empty v-else-if="!orders.length" description="暂无相关订单" />
-
-    <div v-else class="order-list">
-      <div v-for="o in orders" :key="o.id" class="order-card" @click="router.push(`/order/${o.id}`)">
-        <div class="head">
-          <span class="no">{{ o.order_no }}</span>
-          <span class="status" :class="o.status">{{ orderStatusText[o.status] }}</span>
-        </div>
-        <div v-for="it in o.items" :key="it.id" class="item">
-          <img :src="it.image" :alt="it.product_name" />
-          <div class="name">{{ it.product_name }}</div>
-          <div class="qty">×{{ it.quantity }}</div>
-        </div>
-        <div class="foot">
-          <span class="time">{{ formatTime(o.created_at) }}</span>
-          <span class="total">合计 {{ formatPrice(o.total_amount) }}</span>
-        </div>
-        <div class="actions" @click.stop>
-          <template v-if="o.status === 'pending_payment'">
-            <van-button size="small" round plain @click="onCancel(o)">取消订单</van-button>
-            <van-button size="small" round type="danger" @click="router.push(`/pay/${o.id}`)">去支付</van-button>
-          </template>
-          <template v-else-if="o.status === 'pending_receipt'">
-            <van-button size="small" round plain @click="actions.openAfterSale(o)">申请售后</van-button>
-            <van-button size="small" round type="danger" @click="onReceive(o)">确认收货</van-button>
-          </template>
-          <template v-else-if="o.status === 'pending_review'">
-            <van-button size="small" round plain @click="actions.openAfterSale(o)">申请售后</van-button>
-            <van-button size="small" round type="danger" @click="actions.openReview(o)">评价</van-button>
-          </template>
-          <template v-else-if="o.status === 'completed'">
-            <van-button size="small" round plain @click="actions.openAfterSale(o)">申请售后</van-button>
-            <van-button size="small" round plain @click="router.push(`/order/${o.id}`)">查看详情</van-button>
-          </template>
-          <van-button v-else size="small" round plain @click="router.push(`/order/${o.id}`)">查看详情</van-button>
+    <van-list
+      v-model:loading="listLoading"
+      v-model:error="listError"
+      :finished="finished"
+      :finished-text="orders.length ? '没有更多订单了' : ''"
+      error-text="加载失败，点击重试"
+      @load="onLoad"
+    >
+      <div v-if="listLoading && !orders.length" class="skeleton-list">
+        <van-skeleton v-for="n in 3" :key="n" title :row="2" class="order-skeleton" />
+      </div>
+      <div class="order-list stagger">
+        <div v-for="(o, i) in orders" :key="o.id" class="order-card" :style="{ '--i': i }" @click="router.push(`/order/${o.id}`)">
+          <div class="head">
+            <span class="no">{{ o.order_no }}</span>
+            <span class="status" :class="o.status">{{ orderStatusText[o.status] }}</span>
+          </div>
+          <div v-for="it in o.items" :key="it.id" class="item">
+            <img :src="it.image" :alt="it.product_name" loading="lazy" />
+            <div class="name">{{ it.product_name }}</div>
+            <div class="qty">×{{ it.quantity }}</div>
+          </div>
+          <div class="foot">
+            <span class="time">{{ formatTime(o.created_at) }}</span>
+            <span class="total">合计 {{ formatPrice(o.total_amount) }}</span>
+          </div>
+          <div class="actions" @click.stop>
+            <template v-if="o.status === 'pending_payment'">
+              <van-button size="small" round plain @click="onCancel(o)">取消订单</van-button>
+              <van-button size="small" round type="danger" @click="router.push(`/pay/${o.id}`)">去支付</van-button>
+            </template>
+            <template v-else-if="o.status === 'pending_receipt'">
+              <van-button size="small" round plain @click="actions.openAfterSale(o)">申请售后</van-button>
+              <van-button size="small" round type="danger" @click="onReceive(o)">确认收货</van-button>
+            </template>
+            <template v-else-if="o.status === 'pending_review'">
+              <van-button size="small" round plain @click="actions.openAfterSale(o)">申请售后</van-button>
+              <van-button size="small" round type="danger" @click="actions.openReview(o)">评价</van-button>
+            </template>
+            <template v-else-if="o.status === 'completed'">
+              <van-button size="small" round plain @click="actions.openAfterSale(o)">申请售后</van-button>
+              <van-button size="small" round plain @click="router.push(`/order/${o.id}`)">查看详情</van-button>
+            </template>
+            <van-button v-else size="small" round plain @click="router.push(`/order/${o.id}`)">查看详情</van-button>
+          </div>
         </div>
       </div>
-    </div>
+      <PageState
+        v-if="finished && !orders.length && !listError"
+        description="暂无相关订单"
+        action-text="去逛逛"
+        @action="router.push('/')"
+      />
+    </van-list>
 
-    <OrderActions ref="actions" @done="fetchOrders" />
+    <OrderActions ref="actions" @done="resetAndLoad" />
   </div>
 </template>
 
 <style scoped>
-.order-list {
+.orders-page {
+  padding-bottom: 16px;
+}
+.skeleton-list {
   padding: 12px;
 }
-.loading {
-  margin: 40px auto;
+.order-skeleton {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: 12px;
+  margin-bottom: 10px;
+}
+.order-list {
+  padding: 0 12px;
 }
 .order-card {
-  background: #fff;
-  border-radius: 10px;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
   padding: 12px;
   margin-bottom: 10px;
   cursor: pointer;
@@ -129,18 +183,18 @@ onMounted(fetchOrders)
   display: flex;
   justify-content: space-between;
   font-size: 12px;
-  color: #969799;
+  color: var(--text-4);
   margin-bottom: 8px;
 }
 .status {
   font-weight: 600;
 }
-.status.pending_payment { color: #ee0a24; }
-.status.pending_receipt { color: #ff976a; }
-.status.pending_review { color: #1989fa; }
-.status.after_sale { color: #ed6a0c; }
-.status.completed { color: #07c160; }
-.status.cancelled { color: #c8c9cc; }
+.status.pending_payment { color: var(--brand); }
+.status.pending_receipt { color: var(--warning); }
+.status.pending_review { color: var(--info); }
+.status.after_sale { color: var(--warning-deep); }
+.status.completed { color: var(--success); }
+.status.cancelled { color: var(--text-5); }
 .item {
   display: flex;
   align-items: center;
@@ -150,9 +204,9 @@ onMounted(fetchOrders)
 .item img {
   width: 48px;
   height: 48px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   object-fit: cover;
-  background: #f2f3f5;
+  background: var(--fill-2);
 }
 .item .name {
   flex: 1;
@@ -163,7 +217,7 @@ onMounted(fetchOrders)
 }
 .item .qty {
   font-size: 12px;
-  color: #969799;
+  color: var(--text-4);
 }
 .foot {
   display: flex;
@@ -171,10 +225,10 @@ onMounted(fetchOrders)
   align-items: center;
   margin-top: 8px;
   font-size: 12px;
-  color: #969799;
+  color: var(--text-4);
 }
 .total {
-  color: #323233;
+  color: var(--text-2);
   font-size: 14px;
   font-weight: 600;
 }

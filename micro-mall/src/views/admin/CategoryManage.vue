@@ -118,6 +118,31 @@ const remove = async row => {
     ElMessage.error(e.message)
   }
 }
+
+/* ---------- 上移 / 下移（同级内重排 sort） ---------- */
+const siblingsOf = row =>
+  rows.value
+    .filter(r => r.level === row.level && (r.parent_id ?? null) === (row.parent_id ?? null))
+    .sort((a, b) => a.sort - b.sort || a.id - b.id)
+
+const move = async (row, dir) => {
+  const siblings = siblingsOf(row)
+  const i = siblings.findIndex(r => r.id === row.id)
+  const j = i + dir
+  if (j < 0 || j >= siblings.length) return
+  ;[siblings[i], siblings[j]] = [siblings[j], siblings[i]]
+  try {
+    // 重排后统一编号，仅提交 sort 有变化的分类
+    await Promise.all(
+      siblings
+        .map((r, idx) => (r.sort === idx + 1 ? null : updateCategory(r.id, { name: r.name, image: r.image, sort: idx + 1 })))
+        .filter(Boolean)
+    )
+    load()
+  } catch (e) {
+    ElMessage.error(e.message)
+  }
+}
 </script>
 
 <template>
@@ -151,8 +176,10 @@ const remove = async row => {
         </template>
       </el-table-column>
       <el-table-column prop="sort" label="排序" width="80" />
-      <el-table-column label="操作" width="140" fixed="right">
+      <el-table-column label="操作" width="230" fixed="right">
         <template #default="{ row }">
+          <el-button link type="primary" :disabled="siblingsOf(row)[0]?.id === row.id" @click="move(row, -1)">上移</el-button>
+          <el-button link type="primary" :disabled="siblingsOf(row).at(-1)?.id === row.id" @click="move(row, 1)">下移</el-button>
           <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
           <el-button link type="danger" @click="remove(row)">删除</el-button>
         </template>
@@ -212,15 +239,15 @@ const remove = async row => {
 .page-title {
   font-size: 15px;
   font-weight: 600;
-  color: #303133;
+  color: var(--admin-text-1);
 }
 .cell-img {
   width: 40px;
   height: 40px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 .no-image {
-  color: #c0c4cc;
+  color: var(--admin-text-3);
   font-size: 12px;
 }
 .upload-row {
@@ -231,11 +258,11 @@ const remove = async row => {
 .preview-img {
   width: 64px;
   height: 64px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 .upload-tip {
   font-size: 12px;
-  color: #909399;
+  color: var(--admin-text-2);
   line-height: 1.6;
 }
 </style>

@@ -147,6 +147,22 @@ await ins('cart_item', ['user_id', 'product_id', 'quantity', 'checked'], [
 ])
 await ins('visit_log', ['path'], Array.from({ length: 121 }, () => ['/']))
 
+// 地址簿 / 优惠券：供结算选地址、选券演示
+await ins('address', ['user_id', 'receiver', 'phone', 'detail', 'is_default'], [
+  [1, '王女士', '13800138000', '广东省东莞市大学路1号', 1]
+])
+await ins('coupon', ['id', 'name', 'amount', 'min_amount', 'valid_days'], [
+  [1, '新人满39减5', 5, 39, 7],
+  [2, '满99减10', 10, 99, 15],
+  [3, '满199减20', 20, 199, 30],
+  [4, '签到满29减3', 3, 29, 7]
+])
+await ins('user_coupon', ['user_id', 'coupon_id', 'status', 'expire_at'], [
+  [1, 1, 'unused', '2026-12-20 23:59:59'],
+  [1, 2, 'unused', '2026-12-25 23:59:59'],
+  [1, 3, 'unused', '2027-01-01 23:59:59']
+])
+
 const [[pc]] = await db.query('SELECT COUNT(*) AS c FROM product')
 const [[cc]] = await db.query('SELECT COUNT(*) AS c FROM category')
 const [[oc]] = await db.query('SELECT COUNT(*) AS c FROM orders')

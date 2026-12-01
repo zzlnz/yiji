@@ -15,8 +15,9 @@ const genOrderNo = () => `SO${Date.now()}${Math.floor(Math.random() * 900 + 100)
 router.post('/', async (req, res, next) => {
   const conn = await pool.getConnection()
   try {
-    const { receiver, address, items: directItems, fromCart = true } = req.body || {}
+    const { receiver, address, items: directItems, fromCart = true, couponId } = req.body || {}
     if (!receiver || !address) return fail(res, '请填写收货人和收货地址')
+    const remark = String(req.body?.remark || '').trim().slice(0, 100)
 
     let lines = []
     if (directItems?.length) {
@@ -32,7 +33,7 @@ router.post('/', async (req, res, next) => {
       const [rows] = await conn.query(
         `SELECT p.id, p.name, p.image, p.price, p.stock, p.freight, ci.quantity, ci.id AS cartId
          FROM cart_item ci JOIN product p ON p.id = ci.product_id
-         WHERE ci.user_id = ? AND ci.checked = 1 FOR UPDATE`,
+         WHERE ci.user_id = ? AND ci.checked = 1 AND p.is_on_sale = 1 FOR UPDATE`,
         [req.user.id]
       )
       if (!rows.length) return fail(res, '请先勾选要结算的商品')
@@ -46,15 +47,36 @@ router.post('/', async (req, res, next) => {
 
     const goods = lines.reduce((s, l) => s + Number(l.price) * l.quantity, 0)
     const freight = lines.reduce((s, l) => Math.max(s, Number(l.freight)), 0)
-    const total = (goods + freight).toFixed(2)
+
+    // 优惠券校验：归属/状态/有效期/门槛，优惠金额不超过应付总额
+    let discount = 0
+    let userCouponId = null
+    if (couponId) {
+      const [ucs] = await conn.query(
+        `SELECT uc.id, uc.status, uc.expire_at, c.amount, c.min_amount
+         FROM user_coupon uc JOIN coupon c ON c.id = uc.coupon_id
+         WHERE uc.id = ? AND uc.user_id = ? FOR UPDATE`,
+        [couponId, req.user.id]
+      )
+      const uc = ucs[0]
+      if (!uc || uc.status !== 'unused') return fail(res, '优惠券不可用')
+      if (new Date(uc.expire_at).getTime() < Date.now()) return fail(res, '优惠券已过期')
+      if (goods < Number(uc.min_amount)) return fail(res, '商品金额未达到优惠券使用门槛')
+      discount = Math.min(Number(uc.amount), goods + freight)
+      userCouponId = uc.id
+    }
+    const total = Math.max(goods + freight - discount, 0).toFixed(2)
     const orderNo = genOrderNo()
 
     await conn.beginTransaction()
     const [result] = await conn.query(
-      'INSERT INTO orders (order_no, user_id, total_amount, status, receiver, address) VALUES (?, ?, ?, ?, ?, ?)',
-      [orderNo, req.user.id, total, 'pending_payment', receiver, address]
+      'INSERT INTO orders (order_no, user_id, total_amount, status, receiver, address, remark, coupon_id, discount_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [orderNo, req.user.id, total, 'pending_payment', receiver, address, remark, userCouponId, discount]
     )
     const orderId = result.insertId
+    if (userCouponId) {
+      await conn.query('UPDATE user_coupon SET status = ?, used_at = NOW(), order_id = ? WHERE id = ?', ['used', orderId, userCouponId])
+    }
     for (const l of lines) {
       await conn.query(
         'INSERT INTO order_item (order_id, product_id, product_name, image, price, quantity) VALUES (?, ?, ?, ?, ?, ?)',
@@ -75,19 +97,30 @@ router.post('/', async (req, res, next) => {
   }
 })
 
-// 我的订单列表（可按状态筛选）
+// 我的订单列表：状态筛选 + 关键词（订单号/商品名）+ 分页
 router.get('/', async (req, res, next) => {
   try {
-    const { status } = req.query
+    const { status, keyword, page = 1, pageSize = 10 } = req.query
     const where = ['user_id = ?']
     const params = [req.user.id]
     if (status) { where.push('status = ?'); params.push(status) }
-    const [orders] = await pool.query(`SELECT * FROM orders WHERE ${where.join(' AND ')} ORDER BY id DESC`, params)
+    if (keyword) {
+      where.push('(order_no LIKE ? OR EXISTS (SELECT 1 FROM order_item oi WHERE oi.order_id = orders.id AND oi.product_name LIKE ?))')
+      params.push(`%${keyword}%`, `%${keyword}%`)
+    }
+    const p = Math.max(1, Number(page) || 1)
+    const size = Math.min(50, Math.max(1, Number(pageSize) || 10))
+    const cond = where.join(' AND ')
+    const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM orders WHERE ${cond}`, params)
+    const [orders] = await pool.query(
+      `SELECT * FROM orders WHERE ${cond} ORDER BY id DESC LIMIT ? OFFSET ?`,
+      [...params, size, (p - 1) * size]
+    )
     if (orders.length) {
       const [items] = await pool.query('SELECT * FROM order_item WHERE order_id IN (?)', [orders.map(o => o.id)])
       orders.forEach(o => { o.items = items.filter(i => i.order_id === o.id) })
     }
-    ok(res, orders)
+    ok(res, { list: orders, total, page: p, pageSize: size })
   } catch (e) { next(e) }
 })
 
@@ -118,9 +151,34 @@ const transition = async (req, res, next, from, to, extraCols = {}) => {
   } catch (e) { next(e) }
 }
 
-// 模拟支付
-router.post('/:id/pay', (req, res, next) =>
-  transition(req, res, next, ['pending_payment'], 'pending_receipt', { paid_at: new Date() }))
+// 模拟支付：超过 30 分钟未支付自动关单并回滚库存
+const PAY_TIMEOUT_MS = 30 * 60 * 1000
+router.post('/:id/pay', async (req, res, next) => {
+  const conn = await pool.getConnection()
+  try {
+    const [orders] = await conn.query('SELECT * FROM orders WHERE id = ? AND user_id = ? FOR UPDATE', [req.params.id, req.user.id])
+    if (!orders.length) return fail(res, '订单不存在', 404)
+    const o = orders[0]
+    if (o.status !== 'pending_payment') return fail(res, '当前订单状态不允许该操作')
+    if (Date.now() - new Date(o.created_at).getTime() > PAY_TIMEOUT_MS) {
+      const [items] = await conn.query('SELECT * FROM order_item WHERE order_id = ?', [req.params.id])
+      await conn.beginTransaction()
+      for (const it of items) {
+        await conn.query('UPDATE product SET stock = stock + ?, sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.quantity, it.product_id])
+      }
+      await conn.query('UPDATE orders SET status = ? WHERE id = ?', ['cancelled', req.params.id])
+      await conn.commit()
+      return fail(res, '订单已超时关闭，库存已退回，请重新下单')
+    }
+    await conn.query('UPDATE orders SET status = ?, paid_at = NOW() WHERE id = ?', ['pending_receipt', req.params.id])
+    ok(res, { id: Number(req.params.id), status: 'pending_receipt' })
+  } catch (e) {
+    await conn.rollback().catch(() => {})
+    next(e)
+  } finally {
+    conn.release()
+  }
+})
 
 // 确认收货
 router.post('/:id/receive', (req, res, next) =>

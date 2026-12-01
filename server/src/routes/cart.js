@@ -9,7 +9,7 @@ const ok = (res, data) => res.json({ code: 0, message: 'ok', data })
 const fail = (res, message, status = 400) => res.status(status).json({ code: status, message })
 
 const CART_SELECT = `SELECT ci.id, ci.product_id AS productId, ci.quantity, ci.checked,
-  p.name, p.image, p.price, p.stock, p.freight
+  p.name, p.image, p.price, p.stock, p.freight, p.is_on_sale AS onSale
   FROM cart_item ci JOIN product p ON p.id = ci.product_id
   WHERE ci.user_id = ? ORDER BY ci.id DESC`
 
@@ -27,8 +27,9 @@ router.post('/', async (req, res, next) => {
     const { productId, quantity = 1 } = req.body || {}
     const qty = Number(quantity)
     if (!productId || !Number.isInteger(qty) || qty < 1) return fail(res, '参数错误')
-    const [products] = await pool.query('SELECT id, stock FROM product WHERE id = ?', [productId])
+    const [products] = await pool.query('SELECT id, stock, is_on_sale FROM product WHERE id = ?', [productId])
     if (!products.length) return fail(res, '商品不存在')
+    if (!products[0].is_on_sale) return fail(res, '商品已下架')
     if (products[0].stock < qty) return fail(res, '库存不足')
     await pool.query(
       `INSERT INTO cart_item (user_id, product_id, quantity) VALUES (?, ?, ?)
@@ -46,8 +47,8 @@ router.post('/merge', async (req, res, next) => {
     for (const it of items) {
       const qty = Number(it.quantity)
       if (!it.productId || !Number.isInteger(qty) || qty < 1) continue
-      const [products] = await pool.query('SELECT stock FROM product WHERE id = ?', [it.productId])
-      if (!products.length) continue
+      const [products] = await pool.query('SELECT stock, is_on_sale FROM product WHERE id = ?', [it.productId])
+      if (!products.length || !products[0].is_on_sale) continue
       await pool.query(
         `INSERT INTO cart_item (user_id, product_id, quantity) VALUES (?, ?, ?)
          ON DUPLICATE KEY UPDATE quantity = LEAST(quantity + VALUES(quantity), ?)`,

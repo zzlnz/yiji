@@ -2,11 +2,14 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { getCategories, getProducts } from '@/api/shop'
 import ProductCard from '@/components/ProductCard.vue'
+import SkeletonGrid from '@/components/SkeletonGrid.vue'
+import PageState from '@/components/PageState.vue'
 
 const tree = ref([])
 const products = ref([])
 const active = ref(0)
 const loading = ref(true)
+const error = ref(false)
 const rightRef = ref(null)
 
 // 手动点击左侧时置标志，避免滚动监听反向触发造成循环
@@ -53,15 +56,21 @@ const onRightScroll = () => {
   }, 80)
 }
 
-onMounted(async () => {
+const load = async () => {
+  loading.value = true
+  error.value = false
   try {
     const [cats, prods] = await Promise.all([getCategories(), getProducts({ limit: 100 })])
     tree.value = cats
     products.value = prods
+  } catch {
+    error.value = true
   } finally {
     loading.value = false
   }
-})
+}
+
+onMounted(load)
 </script>
 
 <template>
@@ -71,14 +80,15 @@ onMounted(async () => {
     </van-sidebar>
 
     <div ref="rightRef" class="right" @scroll="onRightScroll">
-      <van-loading v-if="loading" class="loading" />
+      <SkeletonGrid v-if="loading" />
+      <PageState v-else-if="error" type="error" action-text="重试" @action="load" />
       <template v-else>
         <div v-for="(top, i) in blocks" :key="top.id" class="cat-block">
           <div class="top-name">{{ top.name }}</div>
           <div v-for="sub in top.children" :key="sub.id" class="sub-block">
             <div class="sub-name">{{ sub.name }}</div>
-            <div v-if="sub.products.length" class="grid">
-              <ProductCard v-for="p in sub.products" :key="p.id" :product="p" />
+            <div v-if="sub.products.length" class="grid stagger">
+              <ProductCard v-for="(p, pi) in sub.products" :key="p.id" :product="p" :style="{ '--i': pi }" />
             </div>
             <van-empty v-else :image-size="60" description="暂无商品" />
           </div>
@@ -91,7 +101,7 @@ onMounted(async () => {
 <style scoped>
 .category-page {
   display: flex;
-  height: calc(100vh - 50px);
+  height: calc(100vh - 50px - env(safe-area-inset-bottom));
 }
 .left {
   flex: 0 0 88px;
@@ -103,11 +113,8 @@ onMounted(async () => {
   height: 100%;
   overflow-y: auto;
   position: relative;
-  background: #fff;
+  background: var(--surface);
   padding: 0 10px 16px;
-}
-.loading {
-  margin: 40px auto;
 }
 .top-name {
   font-size: 15px;
@@ -116,7 +123,7 @@ onMounted(async () => {
 }
 .sub-name {
   font-size: 13px;
-  color: #646566;
+  color: var(--text-3);
   padding: 8px 0 6px;
 }
 .grid {

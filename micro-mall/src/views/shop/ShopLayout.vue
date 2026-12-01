@@ -5,6 +5,7 @@ import { useCartStore } from '@/stores/cart'
 import { useUserStore } from '@/stores/user'
 import { useMessageStore } from '@/stores/message'
 import MusicToggle from '@/components/MusicToggle.vue'
+import { vtActive } from '@/utils/motion'
 
 const route = useRoute()
 const router = useRouter()
@@ -23,25 +24,27 @@ const onTabChange = name => {
   if (TAB_PATHS[name] && route.path !== TAB_PATHS[name]) router.replace(TAB_PATHS[name])
 }
 
+// 初始化失败由购物车页展示重试态，这里静默避免未捕获 rejection
 onMounted(() => {
-  cart.init()
+  cart.init().catch(() => {})
   msg.refresh()
 })
 watch(() => user.isLogin, () => {
-  cart.init()
+  cart.init().catch(() => {})
   msg.refresh()
 })
 </script>
 
 <template>
-  <div class="shop-layout" :style="{ paddingBottom: showTab ? '50px' : '0' }">
+  <div class="shop-layout" :style="{ paddingBottom: showTab ? 'calc(50px + env(safe-area-inset-bottom))' : '0' }">
     <router-view v-slot="{ Component }">
-      <transition name="page" mode="out-in">
+      <!-- 共享元素转场期间关闭 CSS 过渡（:css=false 即时切换），避免与浏览器快照动画叠加 -->
+      <transition name="page" mode="out-in" :css="!vtActive">
         <component :is="Component" />
       </transition>
     </router-view>
     <MusicToggle />
-    <van-tabbar v-if="showTab" :model-value="activeTab" @change="onTabChange">
+    <van-tabbar v-if="showTab" safe-area-inset-bottom :model-value="activeTab" @change="onTabChange">
       <van-tabbar-item name="home" icon="home-o">首页</van-tabbar-item>
       <van-tabbar-item name="category" icon="apps-o">分类</van-tabbar-item>
       <van-tabbar-item name="message" icon="chat-o" :badge="msgBadge">消息</van-tabbar-item>
@@ -54,5 +57,14 @@ watch(() => user.isLogin, () => {
 <style scoped>
 .shop-layout {
   min-height: 100%;
+}
+@media (min-width: 768px) {
+  .shop-layout {
+    max-width: var(--shop-max-width);
+    margin: 0 auto;
+    min-height: 100vh;
+    background: var(--fill-1);
+    box-shadow: var(--shadow-lg);
+  }
 }
 </style>

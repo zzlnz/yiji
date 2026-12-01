@@ -11,8 +11,8 @@ body,
 body {
   margin: 0;
   font-family: 'PingFang SC', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  background: #f7f8fa;
-  color: #171717;
+  background: var(--fill-1);
+  color: var(--text-1);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -28,4 +28,106 @@ body {
 .page-leave-to {
   opacity: 0;
   transform: translateX(-12px);
+}
+
+/* ===== 响应式：PC 宽屏下商城居中为手机宽度列，固定栏同步收窄 ===== */
+@media (min-width: 768px) {
+  body:has(.shop-layout) {
+    background: var(--fill-2);
+  }
+  body .van-tabbar,
+  body .van-nav-bar--fixed,
+  body .van-submit-bar,
+  body .van-action-bar,
+  body .van-popup--bottom {
+    left: 50%;
+    right: auto;
+    width: var(--shop-max-width);
+    margin-left: calc(var(--shop-max-width) / -2);
+  }
+}
+
+/* ===== 窄屏后台：对话框宽度自适应，避免溢出 ===== */
+@media (max-width: 767px) {
+  .el-dialog {
+    width: calc(100vw - 24px) !important;
+    max-width: 680px;
+  }
+  .el-message-box {
+    width: calc(100vw - 24px) !important;
+    max-width: 420px;
+  }
+}
+
+/* ===== 动效基础：按压反馈 / 列表入场 / 骨架 shimmer ===== */
+.van-button {
+  transition: transform var(--duration-fast) var(--ease-out), opacity var(--duration-fast) ease;
+}
+.van-button:not(.van-button--disabled):active {
+  transform: scale(0.96);
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+/* 列表 stagger 入场：容器加 .stagger，子项设置 --i（序号，延迟封顶 8 项） */
+.stagger > * {
+  animation: fade-up var(--duration-slow) var(--ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 8) * 45ms);
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}
+.shimmer {
+  background: linear-gradient(90deg, var(--fill-2) 25%, var(--fill-3) 37%, var(--fill-2) 63%);
+  background-size: 400% 100%;
+  animation: shimmer 1.4s ease infinite;
+}
+
+/* ===== 加购飞入落点：购物车图标连带角标弹跳 ===== */
+.cart-pop .van-tabbar-item__icon,
+.cart-pop .van-action-bar-icon__icon {
+  animation: cart-pop 0.45s var(--ease-spring);
+}
+@keyframes cart-pop {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.35);
+  }
+  60% {
+    transform: scale(0.92);
+  }
+}
+
+/* 共享元素转场：商品主图形变时长略长于整页交叉淡化 */
+::view-transition-group(product-hero) {
+  animation-duration: 0.35s;
+  animation-timing-function: var(--ease-out);
+}
+
+/* 尊重系统「减弱动态效果」设置 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

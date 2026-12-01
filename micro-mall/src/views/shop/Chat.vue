@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref, nextTick } from 'vue'
+import { onBeforeUnmount, onMounted, ref, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { getChat, sendMessage } from '@/api/shop'
@@ -35,21 +35,56 @@ onMounted(async () => {
   }
 })
 
-const onSend = async () => {
-  const content = text.value.trim()
+// 快捷提问：点一下即发送
+const quickReplies = ['什么时候发货？', '支持退换货吗？', '有优惠券吗？', '可以开发票吗？']
+
+// 客服回复打字机效果：逐字显示，新消息到来时先补全上一条
+let typingTimer = null
+let typingMsg = null
+let typingFull = ''
+const finishTyping = () => {
+  if (typingTimer) clearInterval(typingTimer)
+  typingTimer = null
+  if (typingMsg) typingMsg.content = typingFull
+  typingMsg = null
+}
+const typeReply = reply => {
+  finishTyping()
+  typingFull = reply.content
+  records.value.push({ ...reply, content: '' })
+  // 取响应式代理再逐字更新，直接改原始对象不会触发渲染
+  typingMsg = records.value[records.value.length - 1]
+  let i = 0
+  typingTimer = setInterval(() => {
+    i += 1
+    typingMsg.content = typingFull.slice(0, i)
+    scrollBottom()
+    if (i >= typingFull.length) finishTyping()
+  }, 35)
+}
+onBeforeUnmount(finishTyping)
+
+const sendText = async content => {
   if (!content || sending.value) return
   sending.value = true
   try {
     const data = await sendMessage(route.params.id, content)
-    records.value.push(data.userMsg, data.replyMsg)
-    text.value = ''
+    records.value.push(data.userMsg)
     scrollBottom()
+    typeReply(data.replyMsg)
     msg.refresh()
   } catch (e) {
     showToast(e.message)
   } finally {
     sending.value = false
   }
+}
+
+const onSend = async () => {
+  const content = text.value.trim()
+  if (!content) return
+  await sendText(content)
+  text.value = ''
 }
 </script>
 
@@ -61,13 +96,17 @@ const onSend = async () => {
       <van-loading v-if="loading" class="loading" />
       <template v-else>
         <div v-for="r in records" :key="r.id" class="msg" :class="r.sender">
-          <img v-if="r.sender === 'service'" :src="group?.avatar" class="msg-avatar" />
+          <img v-if="r.sender === 'service'" :src="group?.avatar" class="msg-avatar" loading="lazy" />
           <div class="msg-body">
             <div class="bubble">{{ r.content }}</div>
             <div class="msg-time">{{ formatTime(r.created_at) }}</div>
           </div>
         </div>
       </template>
+    </div>
+
+    <div class="quick-replies">
+      <span v-for="q in quickReplies" :key="q" class="chip" @click="sendText(q)">{{ q }}</span>
     </div>
 
     <div class="chat-input">
@@ -88,7 +127,7 @@ const onSend = async () => {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  background: #ededed;
+  background: var(--fill-3);
 }
 .chat-list {
   flex: 1;
@@ -109,10 +148,10 @@ const onSend = async () => {
 .msg-avatar {
   width: 36px;
   height: 36px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   object-fit: cover;
   flex-shrink: 0;
-  background: #f2f3f5;
+  background: var(--fill-2);
 }
 .msg-body {
   max-width: 72%;
@@ -125,31 +164,58 @@ const onSend = async () => {
   word-break: break-word;
 }
 .msg.service .bubble {
-  background: #fff;
+  background: var(--surface);
 }
 .msg.user .bubble {
-  background: #95ec69;
+  background: var(--chat-user-bubble);
 }
 .msg-time {
   font-size: 11px;
-  color: #b2b2b2;
+  color: var(--text-5);
   margin-top: 4px;
 }
 .msg.user .msg-time {
   text-align: right;
 }
+.quick-replies {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px 0;
+  overflow-x: auto;
+  background: var(--fill-1);
+  scrollbar-width: none;
+}
+.quick-replies::-webkit-scrollbar {
+  display: none;
+}
+.chip {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-2);
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  border-radius: 999px;
+  padding: 5px 12px;
+  cursor: pointer;
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+.chip:active {
+  transform: scale(0.95);
+  color: var(--brand);
+  border-color: var(--brand);
+}
 .chat-input {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
-  background: #f7f7f7;
-  border-top: 1px solid #e5e5e5;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  background: var(--fill-1);
+  border-top: 1px solid var(--border-2);
 }
 .input {
   flex: 1;
-  background: #fff;
-  border-radius: 8px;
+  background: var(--surface);
+  border-radius: var(--radius-md);
   padding: 6px 10px;
 }
 </style>

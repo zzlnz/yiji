@@ -13,9 +13,10 @@ const form = reactive({ username: '', password: '' })
 const loading = ref(false)
 
 const onSubmit = async () => {
+  if (loading.value) return
   loading.value = true
   try {
-    await user.login(form, 'user')
+    await user.login({ username: form.username.trim(), password: form.password }, 'user')
     await cart.mergeIfNeeded()
     showToast('登录成功')
     router.replace(route.query.redirect || '/')
@@ -67,7 +68,7 @@ const onSubmit = async () => {
 <style scoped>
 .auth-page {
   min-height: 100%;
-  background: #f7f8fa;
+  background: var(--fill-1);
 }
 .auth-body {
   padding: 32px 16px;
@@ -84,16 +85,16 @@ const onSubmit = async () => {
   margin-top: 16px;
   text-align: center;
   font-size: 14px;
-  color: #646566;
+  color: var(--text-3);
 }
 .auth-link a {
-  color: #1989fa;
+  color: var(--info);
   text-decoration: none;
 }
 .auth-tip {
   margin-top: 32px;
   text-align: center;
   font-size: 12px;
-  color: #c8c9cc;
+  color: var(--text-5);
 }
 </style>

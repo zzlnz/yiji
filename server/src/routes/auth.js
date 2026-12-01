@@ -41,10 +41,12 @@ router.post('/admin/login', async (req, res, next) => {
 // 前台用户注册（注册成功即登录）
 router.post('/user/register', async (req, res, next) => {
   try {
-    const { username, password, nickname } = req.body || {}
+    const username = String(req.body?.username || '').trim()
+    const password = String(req.body?.password || '')
+    const nickname = String(req.body?.nickname || '').trim().slice(0, 20)
     if (!username || !password) return fail(res, '用户名和密码不能为空')
-    if (username.length < 3 || username.length > 20) return fail(res, '用户名需为 3-20 个字符')
-    if (password.length < 6) return fail(res, '密码至少 6 位')
+    if (!/^[\w\u4e00-\u9fa5]{3,20}$/.test(username)) return fail(res, '用户名需为 3-20 位字母、数字、下划线或中文')
+    if (password.length < 6 || password.length > 20) return fail(res, '密码需为 6-20 位')
     const [exists] = await pool.query('SELECT id FROM user WHERE username = ?', [username])
     if (exists.length) return fail(res, '用户名已存在')
     const hash = bcrypt.hashSync(password, 10)
@@ -62,7 +64,8 @@ router.post('/user/register', async (req, res, next) => {
 // 前台用户登录
 router.post('/user/login', async (req, res, next) => {
   try {
-    const { username, password } = req.body || {}
+    const username = String(req.body?.username || '').trim()
+    const password = String(req.body?.password || '')
     if (!username || !password) return fail(res, '用户名和密码不能为空')
     const [rows] = await pool.query('SELECT * FROM user WHERE username = ?', [username])
     const user = rows[0]
@@ -80,6 +83,33 @@ router.post('/user/login', async (req, res, next) => {
         phone: user.phone
       }
     })
+  } catch (e) { next(e) }
+})
+
+// 修改个人资料（前台用户）：昵称/手机号/头像
+router.put('/profile', authRequired('user'), async (req, res, next) => {
+  try {
+    const nickname = String(req.body?.nickname || '').trim()
+    const phone = String(req.body?.phone || '').trim()
+    const avatar = String(req.body?.avatar || '').trim()
+    if (!nickname || nickname.length > 20) return fail(res, '昵称需为 1-20 个字符')
+    if (phone && !/^1\d{10}$/.test(phone)) return fail(res, '手机号格式不正确')
+    if (avatar.length > 255) return fail(res, '头像地址过长')
+    await pool.query('UPDATE user SET nickname = ?, phone = ?, avatar = ? WHERE id = ?', [nickname, phone, avatar, req.user.id])
+    ok(res, { nickname, phone, avatar })
+  } catch (e) { next(e) }
+})
+
+// 修改密码（前台用户）：校验旧密码
+router.put('/password', authRequired('user'), async (req, res, next) => {
+  try {
+    const { oldPassword, newPassword } = req.body || {}
+    if (!oldPassword || !newPassword) return fail(res, '请填写旧密码和新密码')
+    if (newPassword.length < 6 || newPassword.length > 20) return fail(res, '新密码需为 6-20 位')
+    const [rows] = await pool.query('SELECT password_hash FROM user WHERE id = ?', [req.user.id])
+    if (!bcrypt.compareSync(oldPassword, rows[0].password_hash)) return fail(res, '旧密码不正确')
+    await pool.query('UPDATE user SET password_hash = ? WHERE id = ?', [bcrypt.hashSync(newPassword, 10), req.user.id])
+    ok(res, null)
   } catch (e) { next(e) }
 })
 

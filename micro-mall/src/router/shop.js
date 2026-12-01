@@ -9,6 +9,12 @@ export const shopRoutes = [
   { path: '/orders', name: 'orders', component: () => import('@/views/shop/Orders.vue'), meta: { title: '我的订单', requiresAuth: 'user' } },
   { path: '/order/:id', name: 'order-detail', component: () => import('@/views/shop/OrderDetail.vue'), meta: { title: '订单详情', requiresAuth: 'user' } },
   { path: '/reviews', name: 'reviews', component: () => import('@/views/shop/Reviews.vue'), meta: { title: '我的评价', requiresAuth: 'user' } },
+  { path: '/addresses', name: 'addresses', component: () => import('@/views/shop/Addresses.vue'), meta: { title: '收货地址', requiresAuth: 'user' } },
+  { path: '/coupons', name: 'coupons', component: () => import('@/views/shop/Coupons.vue'), meta: { title: '我的优惠券', requiresAuth: 'user' } },
+  { path: '/checkin', name: 'checkin', component: () => import('@/views/shop/CheckIn.vue'), meta: { title: '签到领券', requiresAuth: 'user' } },
+  { path: '/profile', name: 'user-profile', component: () => import('@/views/shop/UserProfile.vue'), meta: { title: '个人资料', requiresAuth: 'user' } },
+  { path: '/favorites', name: 'favorites', component: () => import('@/views/shop/Favorites.vue'), meta: { title: '我的收藏' } },
+  { path: '/history', name: 'history', component: () => import('@/views/shop/History.vue'), meta: { title: '浏览历史' } },
   {
     path: '/',
     component: ShopLayout,

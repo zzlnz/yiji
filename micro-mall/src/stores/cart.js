@@ -8,18 +8,26 @@ const LOCAL_KEY = 'localCart'
 export const useCartStore = defineStore('cart', {
   state: () => ({
     items: [],
-    local: JSON.parse(localStorage.getItem(LOCAL_KEY) || '[]')
+    local: JSON.parse(localStorage.getItem(LOCAL_KEY) || '[]'),
+    ready: false
   }),
   getters: {
     list: s => {
       const user = useUserStore()
       return user.isUser ? s.items : s.local
     },
+    // 失效商品（已下架）单独分区，不参与勾选/结算/角标
+    validList() {
+      return this.list.filter(i => i.onSale !== 0)
+    },
+    invalidList() {
+      return this.list.filter(i => i.onSale === 0)
+    },
     count() {
-      return this.list.reduce((n, i) => n + i.quantity, 0)
+      return this.validList.reduce((n, i) => n + i.quantity, 0)
     },
     checkedList() {
-      return this.list.filter(i => i.checked)
+      return this.validList.filter(i => i.checked)
     },
     totalAmount() {
       return this.checkedList.reduce((s, i) => s + Number(i.price) * i.quantity, 0)
@@ -33,6 +41,7 @@ export const useCartStore = defineStore('cart', {
       const user = useUserStore()
       if (user.isUser) this.items = await getCart()
       else this.items = []
+      this.ready = true
     },
     async add(product, quantity = 1) {
       const user = useUserStore()
@@ -84,6 +93,16 @@ export const useCartStore = defineStore('cart', {
         this.items = this.items.filter(i => i.id !== item.id)
       } else {
         this.local = this.local.filter(i => i.productId !== item.productId)
+        this.saveLocal()
+      }
+    },
+    async clearInvalid() {
+      const user = useUserStore()
+      if (user.isUser) {
+        for (const i of this.invalidList) await removeCartItem(i.id)
+        this.items = this.items.filter(i => i.onSale !== 0)
+      } else {
+        this.local = this.local.filter(i => i.onSale !== 0)
         this.saveLocal()
       }
     },

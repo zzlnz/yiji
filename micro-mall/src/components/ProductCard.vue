@@ -1,12 +1,18 @@
 <script setup>
+import { ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { formatPrice } from '@/utils/format'
+import { pushWithSharedElement } from '@/utils/motion'
 
-defineProps({ product: { type: Object, required: true } })
+const props = defineProps({ product: { type: Object, required: true } })
+const router = useRouter()
+const imgRef = ref(null)
+const go = () => pushWithSharedElement(router, `/product/${props.product.id}`, imgRef.value)
 </script>
 
 <template>
-  <div class="product-card" @click="$router.push(`/product/${product.id}`)">
-    <img :src="product.image" :alt="product.name" loading="lazy" />
+  <div class="product-card" @click="go">
+    <img ref="imgRef" :src="product.image" :alt="product.name" loading="lazy" />
     <div class="name">{{ product.name }}</div>
     <div class="price-row">
       <span class="price">{{ formatPrice(product.price) }}</span>
@@ -17,17 +23,21 @@ defineProps({ product: { type: Object, required: true } })
 
 <style scoped>
 .product-card {
-  background: #fff;
-  border-radius: 8px;
+  background: var(--surface);
+  border-radius: var(--radius-md);
   overflow: hidden;
   cursor: pointer;
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+.product-card:active {
+  transform: scale(0.97);
 }
 .product-card img {
   width: 100%;
   aspect-ratio: 1;
   object-fit: cover;
   display: block;
-  background: #f2f3f5;
+  background: var(--fill-2);
 }
 .name {
   padding: 6px 8px 0;
@@ -46,12 +56,12 @@ defineProps({ product: { type: Object, required: true } })
   gap: 6px;
 }
 .price {
-  color: #ee0a24;
+  color: var(--brand);
   font-size: 15px;
   font-weight: 600;
 }
 .origin {
-  color: #c8c9cc;
+  color: var(--text-5);
   font-size: 12px;
   text-decoration: line-through;
 }

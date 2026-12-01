@@ -1,16 +1,22 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  getAdminCategories, getAdminProducts, addProduct, updateProduct, deleteProduct, uploadImage
+  getAdminCategories, getAdminProducts, getAdminProduct, addProduct, updateProduct, deleteProduct, batchProducts, uploadImage
 } from '@/api/admin'
-import { getProduct } from '@/api/shop'
 import { formatPrice } from '@/utils/format'
 
+const route = useRoute()
 const loading = ref(false)
 const rows = ref([])
 const categories = ref([])
-const filter = reactive({ keyword: '', categoryId: null })
+const filter = reactive({ keyword: '', categoryId: null, onSale: '' })
+const page = ref(1)
+const pageSize = ref(10)
+const total = ref(0)
+const selection = ref([])
+const sortState = ref('')
 
 const categoryGroups = computed(() =>
   categories.value
@@ -21,10 +27,25 @@ const categoryGroups = computed(() =>
 const load = async () => {
   loading.value = true
   try {
-    rows.value = await getAdminProducts({
+    const params = {
       keyword: filter.keyword || undefined,
-      categoryId: filter.categoryId || undefined
-    })
+      categoryId: filter.categoryId || undefined,
+      onSale: filter.onSale === '' ? undefined : filter.onSale,
+      sort: sortState.value || undefined,
+      page: page.value,
+      pageSize: pageSize.value
+    }
+    const data = await getAdminProducts(params)
+    // 当前页被删空时回退到最后一个有效页
+    if (!data.list.length && data.total > 0 && page.value > 1) {
+      page.value = Math.max(1, Math.ceil(data.total / pageSize.value))
+      const retry = await getAdminProducts({ ...params, page: page.value })
+      rows.value = retry.list
+      total.value = retry.total
+    } else {
+      rows.value = data.list
+      total.value = data.total
+    }
   } catch (e) {
     ElMessage.error(e.message)
   } finally {
@@ -32,14 +53,31 @@ const load = async () => {
   }
 }
 
+const search = () => {
+  page.value = 1
+  load()
+}
+
 const resetFilter = () => {
   filter.keyword = ''
   filter.categoryId = null
+  filter.onSale = ''
+  search()
+}
+
+const onSizeChange = () => {
+  page.value = 1
   load()
+}
+
+const onSortChange = ({ prop, order }) => {
+  sortState.value = order ? `${prop}_${order === 'ascending' ? 'asc' : 'desc'}` : ''
+  search()
 }
 
 onMounted(() => {
   getAdminCategories().then(data => { categories.value = data }).catch(() => {})
+  if (route.query.categoryId) filter.categoryId = Number(route.query.categoryId)
   load()
 })
 
@@ -62,7 +100,7 @@ const openAdd = () => {
 
 const openEdit = async row => {
   try {
-    const detail = await getProduct(row.id)
+    const detail = await getAdminProduct(row.id)
     isEdit.value = true
     Object.assign(form, emptyForm(), {
       id: row.id,
@@ -171,6 +209,43 @@ const remove = async row => {
     ElMessage.error(e.message)
   }
 }
+
+/* ---------- 批量操作 / 上下架 ---------- */
+const onSelectionChange = val => { selection.value = val }
+
+const toggleSale = async (row, val) => {
+  try {
+    await batchProducts({ ids: [row.id], action: val ? 'onSale' : 'offSale' })
+    row.is_on_sale = val ? 1 : 0
+    ElMessage.success(val ? '已上架' : '已下架')
+  } catch (e) {
+    ElMessage.error(e.message)
+  }
+}
+
+const batchAction = async action => {
+  const ids = selection.value.map(r => r.id)
+  if (!ids.length) return
+  if (action === 'delete') {
+    try {
+      await ElMessageBox.confirm(`确定删除选中的 ${ids.length} 件商品吗？`, '批量删除', {
+        type: 'warning',
+        confirmButtonText: '删除',
+        cancelButtonText: '取消'
+      })
+    } catch {
+      return
+    }
+  }
+  try {
+    await batchProducts({ ids, action })
+    ElMessage.success(action === 'delete' ? '批量删除成功' : action === 'onSale' ? '批量上架成功' : '批量下架成功')
+    selection.value = []
+    load()
+  } catch (e) {
+    ElMessage.error(e.message)
+  }
+}
 </script>
 
 <template>
@@ -182,21 +257,34 @@ const remove = async row => {
           placeholder="商品名称关键词"
           clearable
           style="width: 200px"
-          @keyup.enter="load"
-          @clear="load"
+          @keyup.enter="search"
+          @clear="search"
         />
-        <el-select v-model="filter.categoryId" placeholder="全部分类" clearable style="width: 180px" @change="load">
+        <el-select v-model="filter.categoryId" placeholder="全部分类" clearable style="width: 180px" @change="search">
           <el-option-group v-for="g in categoryGroups" :key="g.id" :label="g.name">
+            <el-option :label="`${g.name} · 全部`" :value="g.id" />
             <el-option v-for="c in g.children" :key="c.id" :label="c.name" :value="c.id" />
           </el-option-group>
         </el-select>
-        <el-button type="primary" @click="load">查询</el-button>
+        <el-select v-model="filter.onSale" placeholder="全部状态" clearable style="width: 130px" @change="search">
+          <el-option label="销售中" value="1" />
+          <el-option label="已下架" value="0" />
+        </el-select>
+        <el-button type="primary" @click="search">查询</el-button>
         <el-button @click="resetFilter">重置</el-button>
       </div>
       <el-button type="primary" @click="openAdd">新增商品</el-button>
     </div>
 
-    <el-table v-loading="loading" :data="rows" border>
+    <div v-if="selection.length" class="batch-bar">
+      <span>已选 {{ selection.length }} 项</span>
+      <el-button size="small" type="success" plain @click="batchAction('onSale')">批量上架</el-button>
+      <el-button size="small" type="warning" plain @click="batchAction('offSale')">批量下架</el-button>
+      <el-button size="small" type="danger" plain @click="batchAction('delete')">批量删除</el-button>
+    </div>
+
+    <el-table v-loading="loading" :data="rows" border @selection-change="onSelectionChange" @sort-change="onSortChange">
+      <el-table-column type="selection" width="45" />
       <el-table-column prop="id" label="编号" width="70" />
       <el-table-column label="图片" width="80">
         <template #default="{ row }">
@@ -212,12 +300,21 @@ const remove = async row => {
         </template>
       </el-table-column>
       <el-table-column prop="name" label="名称" min-width="160" show-overflow-tooltip />
-      <el-table-column label="价格" width="100">
+      <el-table-column prop="price" label="价格" width="110" sortable="custom">
         <template #default="{ row }">{{ formatPrice(row.price) }}</template>
       </el-table-column>
       <el-table-column prop="category_name" label="分类" width="110" />
-      <el-table-column prop="stock" label="库存" width="80" />
-      <el-table-column prop="sales" label="销量" width="80" />
+      <el-table-column prop="stock" label="库存" width="100" sortable="custom" />
+      <el-table-column prop="sales" label="销量" width="100" sortable="custom" />
+      <el-table-column label="上架" width="80">
+        <template #default="{ row }">
+          <el-switch
+            :model-value="!!row.is_on_sale"
+            size="small"
+            @change="val => toggleSale(row, val)"
+          />
+        </template>
+      </el-table-column>
       <el-table-column prop="description" label="简介" min-width="180" show-overflow-tooltip />
       <el-table-column label="操作" width="140" fixed="right">
         <template #default="{ row }">
@@ -226,6 +323,17 @@ const remove = async row => {
         </template>
       </el-table-column>
     </el-table>
+
+    <el-pagination
+      v-model:current-page="page"
+      v-model:page-size="pageSize"
+      class="pagination"
+      :total="total"
+      :page-sizes="[10, 20, 50]"
+      layout="total, sizes, prev, pager, next, jumper"
+      @current-change="load"
+      @size-change="onSizeChange"
+    />
 
     <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑商品' : '新增商品'" width="680px" destroy-on-close>
       <el-form label-width="90px">
@@ -339,13 +447,29 @@ const remove = async row => {
   flex-wrap: wrap;
   gap: 10px;
 }
+.batch-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: var(--radius-xs);
+  background: var(--admin-fill);
+  font-size: 13px;
+  color: var(--admin-text-2);
+}
+.pagination {
+  margin-top: 14px;
+  justify-content: flex-end;
+}
 .cell-img {
   width: 44px;
   height: 44px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 .no-image {
-  color: #c0c4cc;
+  color: var(--admin-text-3);
   font-size: 12px;
 }
 .upload-row {
@@ -356,11 +480,11 @@ const remove = async row => {
 .preview-img {
   width: 64px;
   height: 64px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 .upload-tip {
   font-size: 12px;
-  color: #909399;
+  color: var(--admin-text-2);
   line-height: 1.6;
 }
 .album-list {
@@ -376,7 +500,7 @@ const remove = async row => {
 .album-img {
   width: 72px;
   height: 72px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 .album-remove {
   position: absolute;
@@ -385,8 +509,8 @@ const remove = async row => {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #f56c6c;
-  color: #fff;
+  background: var(--admin-danger);
+  color: var(--on-brand);
   font-size: 11px;
   line-height: 18px;
   text-align: center;
@@ -395,17 +519,17 @@ const remove = async row => {
 .album-add {
   width: 72px;
   height: 72px;
-  border: 1px dashed #c0c4cc;
-  border-radius: 4px;
+  border: 1px dashed var(--admin-text-3);
+  border-radius: var(--radius-xs);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 24px;
-  color: #909399;
+  color: var(--admin-text-2);
   cursor: pointer;
 }
 .album-add:hover {
-  border-color: #409eff;
-  color: #409eff;
+  border-color: var(--admin-primary);
+  color: var(--admin-primary);
 }
 </style>

@@ -70,20 +70,46 @@ router.delete('/categories/:id', async (req, res, next) => {
 
 /* ---------- 商品管理 ---------- */
 
+// 商品列表：分页 + 关键词/分类（含子分类）/上架状态筛选 + 排序
 router.get('/products', async (req, res, next) => {
   try {
-    const { keyword, categoryId } = req.query
+    const { keyword, categoryId, onSale, sort, page = 1, pageSize = 10 } = req.query
     const where = []
     const params = []
     if (keyword) { where.push('p.name LIKE ?'); params.push(`%${keyword}%`) }
-    if (categoryId) { where.push('p.category_id = ?'); params.push(categoryId) }
+    if (categoryId) {
+      where.push('(p.category_id = ? OR p.category_id IN (SELECT id FROM category WHERE parent_id = ?))')
+      params.push(categoryId, categoryId)
+    }
+    if (onSale === '0' || onSale === '1') { where.push('p.is_on_sale = ?'); params.push(Number(onSale)) }
+    // 排序白名单，防注入
+    const orderMap = {
+      price_asc: 'p.price ASC', price_desc: 'p.price DESC',
+      stock_asc: 'p.stock ASC', stock_desc: 'p.stock DESC',
+      sales_asc: 'p.sales ASC', sales_desc: 'p.sales DESC'
+    }
+    const orderBy = orderMap[sort] || 'p.id DESC'
+    const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : ''
+    const p = Math.max(1, Number(page) || 1)
+    const size = Math.min(100, Math.max(1, Number(pageSize) || 10))
+    const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM product p ${whereSql}`, params)
     const [rows] = await pool.query(
       `SELECT p.*, c.name AS category_name FROM product p
        LEFT JOIN category c ON c.id = p.category_id
-       ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY p.id DESC`,
-      params
+       ${whereSql} ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
+      [...params, size, (p - 1) * size]
     )
-    ok(res, rows)
+    ok(res, { list: rows, total, page: p, pageSize: size })
+  } catch (e) { next(e) }
+})
+
+// 商品详情（后台用，含相册；不受上架状态限制，供编辑回显）
+router.get('/products/:id', async (req, res, next) => {
+  try {
+    const [rows] = await pool.query('SELECT * FROM product WHERE id = ?', [req.params.id])
+    if (!rows.length) return fail(res, '商品不存在', 404)
+    const [images] = await pool.query('SELECT url FROM product_image WHERE product_id = ? ORDER BY sort', [req.params.id])
+    ok(res, { ...rows[0], album: images.map(i => i.url) })
   } catch (e) { next(e) }
 })
 
@@ -107,6 +133,23 @@ router.post('/products', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
+// 批量操作：onSale 上架 / offSale 下架 / delete 删除
+router.post('/products/batch', async (req, res, next) => {
+  try {
+    const { ids, action } = req.body || {}
+    if (!Array.isArray(ids) || !ids.length) return fail(res, '请先选择商品')
+    if (!['onSale', 'offSale', 'delete'].includes(action)) return fail(res, '不支持的批量操作')
+    if (action === 'delete') {
+      await pool.query('DELETE FROM product_image WHERE product_id IN (?)', [ids])
+      await pool.query('DELETE FROM cart_item WHERE product_id IN (?)', [ids])
+      await pool.query('DELETE FROM product WHERE id IN (?)', [ids])
+    } else {
+      await pool.query('UPDATE product SET is_on_sale = ? WHERE id IN (?)', [action === 'onSale' ? 1 : 0, ids])
+    }
+    ok(res, { count: ids.length })
+  } catch (e) { next(e) }
+})
+
 router.put('/products/:id', async (req, res, next) => {
   try {
     const b = req.body || {}
@@ -114,10 +157,11 @@ router.put('/products/:id', async (req, res, next) => {
     if (!rows.length) return fail(res, '商品不存在', 404)
     if (!b.name || !b.categoryId || b.price === undefined) return fail(res, '名称/分类/价格不能为空')
     await pool.query(
-      `UPDATE product SET name=?, price=?, original_price=?, category_id=?, stock=?, freight=?, brand=?, specs=?, description=?, image=?, is_new=?, is_hot=? WHERE id=?`,
+      `UPDATE product SET name=?, price=?, original_price=?, category_id=?, stock=?, freight=?, brand=?, specs=?, description=?, image=?, is_new=?, is_hot=?, is_on_sale=? WHERE id=?`,
       [b.name, b.price, b.originalPrice || null, b.categoryId, b.stock ?? rows[0].stock, b.freight ?? rows[0].freight,
         b.brand ?? rows[0].brand, b.specs ?? rows[0].specs, b.description ?? rows[0].description,
-        b.image ?? rows[0].image, b.isNew ? 1 : 0, b.isHot ? 1 : 0, req.params.id]
+        b.image ?? rows[0].image, b.isNew ? 1 : 0, b.isHot ? 1 : 0,
+        b.isOnSale === undefined ? rows[0].is_on_sale : (b.isOnSale ? 1 : 0), req.params.id]
     )
     if (Array.isArray(b.album)) {
       await pool.query('DELETE FROM product_image WHERE product_id = ?', [req.params.id])
@@ -142,22 +186,27 @@ router.delete('/products/:id', async (req, res, next) => {
 
 router.get('/orders', async (req, res, next) => {
   try {
-    const { status, keyword } = req.query
+    const { status, keyword, month, page = 1, pageSize = 10 } = req.query
     const where = []
     const params = []
     if (status) { where.push('o.status = ?'); params.push(status) }
     if (keyword) { where.push('(o.order_no LIKE ? OR o.receiver LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
+    if (month && /^\d{4}-\d{2}$/.test(month)) { where.push("DATE_FORMAT(o.created_at, '%Y-%m') = ?"); params.push(month) }
+    const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : ''
+    const p = Math.max(1, Number(page) || 1)
+    const size = Math.min(100, Math.max(1, Number(pageSize) || 10))
+    const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM orders o ${whereSql}`, params)
     const [orders] = await pool.query(
       `SELECT o.*, u.nickname AS userNickname FROM orders o
        LEFT JOIN user u ON u.id = o.user_id
-       ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY o.id DESC`,
-      params
+       ${whereSql} ORDER BY o.id DESC LIMIT ? OFFSET ?`,
+      [...params, size, (p - 1) * size]
     )
     if (orders.length) {
       const [items] = await pool.query('SELECT * FROM order_item WHERE order_id IN (?)', [orders.map(o => o.id)])
       orders.forEach(o => { o.items = items.filter(i => i.order_id === o.id) })
     }
-    ok(res, orders)
+    ok(res, { list: orders, total, page: p, pageSize: size })
   } catch (e) { next(e) }
 })
 

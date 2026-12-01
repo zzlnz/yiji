@@ -34,8 +34,22 @@ router.beforeEach(to => {
   return true
 })
 
+// 懒加载 chunk 失败（发版后旧页面引用失效资源等）：整页刷新目标路由一次，sessionStorage 防死循环
+router.onError((error, to) => {
+  const msg = String(error?.message || '')
+  if (/Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk|Unable to preload CSS/i.test(msg)) {
+    const target = to?.fullPath || window.location.pathname
+    const key = `chunk-reload:${target}`
+    if (!sessionStorage.getItem(key)) {
+      sessionStorage.setItem(key, '1')
+      window.location.assign(target)
+    }
+  }
+})
+
 router.afterEach(to => {
   document.title = to.meta.title ? `${to.meta.title} · 微商城` : '微商城'
+  sessionStorage.removeItem(`chunk-reload:${to.fullPath}`)
 })
 
 export default router

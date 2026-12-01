@@ -37,4 +37,19 @@ router.get('/monthly', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
+// 一级分类商品分布（后台饼图，点击下钻到商品管理）
+router.get('/category-distribution', async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT pc.id, pc.name, COUNT(p.id) AS count
+       FROM category pc
+       LEFT JOIN category cc ON cc.parent_id = pc.id
+       LEFT JOIN product p ON p.category_id = cc.id
+       WHERE pc.level = 1
+       GROUP BY pc.id, pc.name ORDER BY count DESC, pc.id`
+    )
+    ok(res, rows)
+  } catch (e) { next(e) }
+})
+
 export default router

@@ -163,7 +163,7 @@ const savePwd = async () => {
 }
 .upload-tip {
   font-size: 12px;
-  color: #909399;
+  color: var(--admin-text-2);
   line-height: 1.6;
 }
 .el-col {

@@ -17,6 +17,7 @@ const rules = {
 }
 
 const onLogin = () => {
+  if (loading.value) return
   formRef.value.validate(async valid => {
     if (!valid) return
     loading.value = true
@@ -68,25 +69,25 @@ const onReset = () => formRef.value.resetFields()
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #2b303b;
+  background: var(--admin-sidebar);
 }
 .login-card {
   width: 400px;
   max-width: calc(100vw - 32px);
   padding: 32px 28px 20px;
-  background: #fff;
-  border-radius: 8px;
+  background: var(--admin-surface);
+  border-radius: var(--radius-md);
 }
 .login-title {
   margin: 0 0 28px;
   font-size: 20px;
   text-align: center;
-  color: #303133;
+  color: var(--admin-text-1);
 }
 .login-tip {
   margin: 8px 0 0;
   text-align: center;
   font-size: 12px;
-  color: #c0c4cc;
+  color: var(--admin-text-3);
 }
 </style>

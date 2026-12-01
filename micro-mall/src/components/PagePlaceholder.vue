@@ -24,7 +24,7 @@ h2 {
 }
 p {
   font-size: 12px;
-  color: #8a8f99;
+  color: var(--text-4);
   margin: 0;
 }
 </style>

@@ -1,12 +1,17 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getAdminOrders, getAdminOrder, refundOrder } from '@/api/admin'
 import { formatPrice, formatTime, orderStatusText } from '@/utils/format'
 
+const route = useRoute()
 const loading = ref(false)
 const rows = ref([])
-const filter = reactive({ status: '', keyword: '' })
+const filter = reactive({ status: '', keyword: '', month: '' })
+const page = ref(1)
+const pageSize = ref(10)
+const total = ref(0)
 
 const statusOptions = Object.entries(orderStatusText).map(([value, label]) => ({ value, label }))
 const statusTagType = {
@@ -21,10 +26,15 @@ const statusTagType = {
 const load = async () => {
   loading.value = true
   try {
-    rows.value = await getAdminOrders({
+    const data = await getAdminOrders({
       status: filter.status || undefined,
-      keyword: filter.keyword || undefined
+      keyword: filter.keyword || undefined,
+      month: filter.month || undefined,
+      page: page.value,
+      pageSize: pageSize.value
     })
+    rows.value = data.list
+    total.value = data.total
   } catch (e) {
     ElMessage.error(e.message)
   } finally {
@@ -32,12 +42,28 @@ const load = async () => {
   }
 }
 
+const search = () => {
+  page.value = 1
+  load()
+}
+
 const resetFilter = () => {
   filter.status = ''
   filter.keyword = ''
+  filter.month = ''
+  search()
+}
+
+const onSizeChange = () => {
+  page.value = 1
   load()
 }
-onMounted(load)
+
+onMounted(() => {
+  if (route.query.month) filter.month = String(route.query.month)
+  if (route.query.status) filter.status = String(route.query.status)
+  load()
+})
 
 /* ---------- 详情抽屉 ---------- */
 const drawerVisible = ref(false)
@@ -86,18 +112,27 @@ const refund = async row => {
   <div class="page">
     <div class="toolbar">
       <div class="filters">
-        <el-select v-model="filter.status" placeholder="全部状态" clearable style="width: 150px" @change="load">
+        <el-select v-model="filter.status" placeholder="全部状态" clearable style="width: 150px" @change="search">
           <el-option v-for="s in statusOptions" :key="s.value" :label="s.label" :value="s.value" />
         </el-select>
+        <el-date-picker
+          v-model="filter.month"
+          type="month"
+          value-format="YYYY-MM"
+          placeholder="下单月份"
+          clearable
+          style="width: 140px"
+          @change="search"
+        />
         <el-input
           v-model="filter.keyword"
           placeholder="订单号 / 收货人"
           clearable
           style="width: 200px"
-          @keyup.enter="load"
-          @clear="load"
+          @keyup.enter="search"
+          @clear="search"
         />
-        <el-button type="primary" @click="load">查询</el-button>
+        <el-button type="primary" @click="search">查询</el-button>
         <el-button @click="resetFilter">重置</el-button>
       </div>
     </div>
@@ -125,6 +160,17 @@ const refund = async row => {
         </template>
       </el-table-column>
     </el-table>
+
+    <el-pagination
+      v-model:current-page="page"
+      v-model:page-size="pageSize"
+      class="pagination"
+      :total="total"
+      :page-sizes="[10, 20, 50]"
+      layout="total, sizes, prev, pager, next, jumper"
+      @current-change="load"
+      @size-change="onSizeChange"
+    />
 
     <el-drawer v-model="drawerVisible" title="订单详情" :size="drawerSize">
       <template v-if="detail">
@@ -207,10 +253,14 @@ const refund = async row => {
   flex-wrap: wrap;
   gap: 10px;
 }
+.pagination {
+  margin-top: 14px;
+  justify-content: flex-end;
+}
 .section-title {
   font-size: 14px;
   font-weight: 600;
-  color: #303133;
+  color: var(--admin-text-1);
   margin: 18px 0 10px;
 }
 .item-cell {
@@ -221,7 +271,7 @@ const refund = async row => {
 .item-img {
   width: 36px;
   height: 36px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   flex-shrink: 0;
 }
 .drawer-footer {
