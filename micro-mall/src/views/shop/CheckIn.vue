@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { getCheckinStatus, doCheckin, drawLottery } from '@/api/shop'
+import { hapticLight, hapticMedium, hapticHeavy } from '@/utils/haptics'
 import PageState from '@/components/PageState.vue'
 
 const router = useRouter()
@@ -71,6 +72,7 @@ const onCheckin = async () => {
       ],
       coupon: true
     }
+    hapticMedium()
     showResult.value = true
   } catch (e) {
     showToast(e.message)
@@ -118,6 +120,9 @@ const onSpinEnd = e => {
   if (e.propertyName !== 'transform' || !spinning.value) return
   spinning.value = false
   showResult.value = true
+  // 中奖强反馈，未中轻反馈
+  if (result.value?.coupon) hapticHeavy()
+  else hapticLight()
 }
 </script>
 

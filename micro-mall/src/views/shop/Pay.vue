@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { showToast, showSuccessToast, showConfirmDialog } from 'vant'
 import { getOrder, payOrder, getWallet } from '@/api/shop'
 import { formatPrice, orderStatusText } from '@/utils/format'
+import { hapticHeavy, hapticError } from '@/utils/haptics'
 
 const route = useRoute()
 const router = useRouter()
@@ -55,12 +56,14 @@ const doPay = async () => {
   try {
     await payOrder(order.value.id, selected.value)
     phase.value = 'success'
+    hapticHeavy()
     showSuccessToast('支付成功')
     setTimeout(() => router.replace(`/order/${order.value.id}`), 1100)
   } catch (e) {
     phase.value = 'idle'
     showCashier.value = false
     payError.value = e.message
+    hapticError()
     showToast(e.message)
     if (/超时/.test(e.message)) order.value = await getOrder(route.params.id).catch(() => order.value)
   } finally {

@@ -5,6 +5,7 @@ import { showToast } from 'vant'
 import { getProductsByIds } from '@/api/shop'
 import { useFavoritesStore } from '@/stores/favorites'
 import { formatPrice } from '@/utils/format'
+import { showUndoToast } from '@/utils/undo'
 import PageState from '@/components/PageState.vue'
 
 const router = useRouter()
@@ -33,10 +34,17 @@ const load = async () => {
 }
 onMounted(load)
 
-const onRemove = async p => {
+const onRemove = p => {
   fav.toggle(p.id)
+  const removed = p
   list.value = list.value.filter(i => i.id !== p.id)
-  showToast('已取消收藏')
+  showUndoToast({
+    message: '已取消收藏',
+    onUndo: () => {
+      fav.toggle(removed.id)
+      list.value = [removed, ...list.value]
+    }
+  })
 }
 </script>
 

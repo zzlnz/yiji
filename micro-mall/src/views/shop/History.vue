@@ -5,6 +5,7 @@ import { showToast, showConfirmDialog } from 'vant'
 import { getProductsByIds } from '@/api/shop'
 import { useHistoryStore } from '@/stores/history'
 import { formatPrice } from '@/utils/format'
+import { showUndoToast } from '@/utils/undo'
 import PageState from '@/components/PageState.vue'
 
 const router = useRouter()
@@ -36,7 +37,15 @@ onMounted(load)
 
 const onRemove = p => {
   history.remove(p.id)
+  const removed = p
   list.value = list.value.filter(i => i.id !== p.id)
+  showUndoToast({
+    message: '已删除浏览记录',
+    onUndo: () => {
+      history.add(removed.id)
+      list.value = [removed, ...list.value]
+    }
+  })
 }
 
 const onClear = async () => {

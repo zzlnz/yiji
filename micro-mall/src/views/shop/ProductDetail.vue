@@ -11,6 +11,7 @@ import { useFavoritesStore } from '@/stores/favorites'
 import { useHistoryStore } from '@/stores/history'
 import PageState from '@/components/PageState.vue'
 import { flyToCart, vtActive } from '@/utils/motion'
+import { hapticLight, hapticMedium } from '@/utils/haptics'
 
 const route = useRoute()
 const router = useRouter()
@@ -113,8 +114,19 @@ const initSelection = () => {
 
 const isFav = computed(() => !!product.value && fav.isFav(product.value.id))
 const reviewTabTitle = computed(() => (reviews.value.count ? `评价(${reviews.value.count})` : '评价'))
+const favBeat = ref(false)
 const toggleFav = () => {
-  showToast(fav.toggle(product.value.id) ? '已收藏' : '已取消收藏')
+  const nowFav = fav.toggle(product.value.id)
+  showToast(nowFav ? '已收藏' : '已取消收藏')
+  hapticLight()
+  if (nowFav) {
+    favBeat.value = false
+    // 下一帧重启动画，允许连续触发心跳
+    requestAnimationFrame(() => {
+      favBeat.value = true
+      setTimeout(() => (favBeat.value = false), 600)
+    })
+  }
 }
 const previewImage = idx => showImagePreview({ images: images.value, startPosition: idx, zoom: true, closeable: true })
 
@@ -174,6 +186,7 @@ const onSkuConfirm = async () => {
     try {
       await cart.add(product.value, quantity.value, skuArg)
       flyToCart(rect, image)
+      hapticMedium()
       showToast('已加入购物车')
     } catch (e) {
       showToast(e.message)
@@ -314,7 +327,7 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
       <van-action-bar>
         <van-action-bar-icon icon="chat-o" text="客服" @click="router.push('/message')" />
         <van-action-bar-icon icon="cart-o" text="购物车" :badge="cart.count > 0 ? cart.count : ''" @click="router.push('/cart')" />
-        <van-action-bar-icon :icon="isFav ? 'like' : 'like-o'" :text="isFav ? '已收藏' : '收藏'" :class="{ 'fav-on': isFav }" @click="toggleFav" />
+        <van-action-bar-icon :icon="isFav ? 'like' : 'like-o'" :text="isFav ? '已收藏' : '收藏'" :class="{ 'fav-on': isFav, 'heart-beat': favBeat }" @click="toggleFav" />
         <van-action-bar-button type="warning" text="加入购物车" :disabled="product.stock === 0" @click="openSku('cart')" />
         <van-action-bar-button type="danger" :text="buySeckill ? '马上抢' : '立即购买'" :disabled="product.stock === 0" @click="buyNow" />
       </van-action-bar>
