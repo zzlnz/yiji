@@ -43,7 +43,7 @@ const onRefresh = async () => {
 
 const grids = [
   { icon: 'calendar-o', text: '签到领券', to: '/checkin' },
-  { icon: 'video-o', text: '直播' },
+  { icon: 'video-o', text: '直播', to: '/live' },
   { icon: 'gold-coin-o', text: '充值中心', to: '/wallet' },
   { icon: 'edit', text: '购物心得', to: '/reviews' },
   { icon: 'new-arrival-o', text: '新品首发', to: '/search?filter=new' },

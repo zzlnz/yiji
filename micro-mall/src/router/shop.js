@@ -15,6 +15,7 @@ export const shopRoutes = [
   { path: '/coupons', name: 'coupons', component: () => import('@/views/shop/Coupons.vue'), meta: { title: '我的优惠券', requiresAuth: 'user' } },
   { path: '/coupon-center', name: 'coupon-center', component: () => import('@/views/shop/CouponCenter.vue'), meta: { title: '领券中心', requiresAuth: 'user' } },
   { path: '/seckill', name: 'seckill', component: () => import('@/views/shop/Seckill.vue'), meta: { title: '限时秒杀' } },
+  { path: '/live', name: 'live', component: () => import('@/views/shop/LiveRoom.vue'), meta: { title: '直播间' } },
   { path: '/checkin', name: 'checkin', component: () => import('@/views/shop/CheckIn.vue'), meta: { title: '签到领券', requiresAuth: 'user' } },
   { path: '/wallet', name: 'wallet', component: () => import('@/views/shop/WalletCenter.vue'), meta: { title: '充值中心', requiresAuth: 'user' } },
   { path: '/points-mall', name: 'points-mall', component: () => import('@/views/shop/PointsMall.vue'), meta: { title: '积分兑换', requiresAuth: 'user' } },
