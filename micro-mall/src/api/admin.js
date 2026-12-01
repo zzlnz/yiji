@@ -19,6 +19,12 @@ export const getAdminOrders = params => request.get('/admin/orders', { params })
 export const getAdminOrder = id => request.get(`/admin/orders/${id}`)
 export const refundOrder = id => request.post(`/admin/orders/${id}/refund`)
 
+// 售后管理
+export const getAdminAfterSales = params => request.get('/admin/after-sales', { params })
+export const getAdminAfterSale = id => request.get(`/admin/after-sales/${id}`)
+export const approveAfterSale = (id, data) => request.post(`/admin/after-sales/${id}/approve`, data)
+export const rejectAfterSale = (id, data) => request.post(`/admin/after-sales/${id}/reject`, data)
+
 // 统计
 export const getOverview = () => request.get('/stats/overview')
 export const getMonthly = year => request.get('/stats/monthly', { params: { year } })

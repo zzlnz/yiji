@@ -20,7 +20,10 @@ export const payOrder = id => request.post(`/orders/${id}/pay`)
 export const receiveOrder = id => request.post(`/orders/${id}/receive`)
 export const cancelOrder = id => request.post(`/orders/${id}/cancel`)
 export const reviewOrder = (id, data) => request.post(`/orders/${id}/review`, data)
-export const applyAfterSale = (id, reason) => request.post(`/orders/${id}/after-sale`, { reason })
+export const applyAfterSale = (id, data) =>
+  request.post(`/orders/${id}/after-sale`, typeof data === 'string' ? { reason: data } : data)
+export const getMyAfterSales = params => request.get('/orders/after-sales', { params })
+export const getAfterSale = id => request.get(`/orders/after-sales/${id}`)
 
 // 我的评价
 export const getMyReviews = () => request.get('/reviews/mine')
@@ -55,4 +58,11 @@ export const uploadAvatar = file => {
   const fd = new FormData()
   fd.append('file', file)
   return request.post('/upload/avatar', fd)
+}
+
+// 售后凭证上传
+export const uploadProof = file => {
+  const fd = new FormData()
+  fd.append('file', file)
+  return request.post('/upload/proof', fd)
 }

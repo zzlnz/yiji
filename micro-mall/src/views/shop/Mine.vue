@@ -28,7 +28,7 @@ const orderEntries = [
   { icon: 'pending-payment', text: '待付款', status: 'pending_payment' },
   { icon: 'logistics', text: '待收货', status: 'pending_receipt' },
   { icon: 'comment-o', text: '待评价', status: 'pending_review' },
-  { icon: 'after-sale', text: '退换售后', status: 'after_sale' },
+  { icon: 'after-sale', text: '退换售后', to: '/after-sales' },
   { icon: 'orders-o', text: '全部订单', status: '' }
 ]
 
@@ -81,7 +81,7 @@ const onLogout = async () => {
           :key="e.text"
           :icon="e.icon"
           :text="e.text"
-          @click="router.push({ path: '/orders', query: e.status ? { status: e.status } : {} })"
+          @click="e.to ? router.push(e.to) : router.push({ path: '/orders', query: e.status ? { status: e.status } : {} })"
         />
       </van-grid>
     </div>
@@ -93,6 +93,7 @@ const onLogout = async () => {
       <van-cell title="我的收藏" icon="star-o" is-link :value="fav.count ? `${fav.count} 件` : ''" @click="router.push('/favorites')" />
       <van-cell title="浏览历史" icon="clock-o" is-link @click="router.push('/history')" />
       <van-cell title="我的评价" icon="comment-o" is-link @click="router.push('/reviews')" />
+      <van-cell title="我的售后" icon="after-sale" is-link @click="router.push('/after-sales')" />
       <van-cell title="账号设置" icon="setting-o" is-link @click="router.push('/profile')" />
       <van-cell title="主题皮肤" icon="brush-o" is-link :value="THEME_LABELS[theme]" @click="showTheme = true" />
     </van-cell-group>

@@ -1,7 +1,8 @@
 <script setup>
 import { reactive, ref } from 'vue'
-import { showToast } from 'vant'
-import { reviewOrder, applyAfterSale } from '@/api/shop'
+import { showToast, ImagePreview } from 'vant'
+import { reviewOrder, applyAfterSale, uploadProof } from '@/api/shop'
+import { formatPrice } from '@/utils/format'
 
 const emit = defineEmits(['done'])
 
@@ -11,6 +12,9 @@ const submitting = ref(false)
 const current = ref(null)
 const reviewForm = reactive({ rating: 5, content: '' })
 const reason = ref('')
+const asType = ref('refund')
+const asAmount = ref(0)
+const asImages = ref([])
 
 const openReview = order => {
   current.value = order
@@ -22,8 +26,30 @@ const openReview = order => {
 const openAfterSale = order => {
   current.value = order
   reason.value = ''
+  asType.value = 'refund'
+  asAmount.value = Number(order.total_amount) || 0
+  asImages.value = []
   showAfterSale.value = true
 }
+
+const afterRead = async item => {
+  const files = Array.isArray(item) ? item : [item]
+  for (const f of files) {
+    f.status = 'uploading'
+    f.message = '上传中…'
+    try {
+      const url = await uploadProof(f.file)
+      f.url = url
+      f.status = 'done'
+      f.message = ''
+    } catch (e) {
+      f.status = 'failed'
+      f.message = '失败'
+      showToast(e.message || '上传失败')
+    }
+  }
+}
+const previewImage = index => ImagePreview({ images: asImages.value.map(f => f.url).filter(Boolean), startPosition: index })
 
 const submitReview = async () => {
   submitting.value = true
@@ -41,9 +67,18 @@ const submitReview = async () => {
 
 const submitAfterSale = async () => {
   if (!reason.value.trim()) return showToast('请填写售后原因')
+  const max = Number(current.value?.total_amount) || 0
+  let amt = Number(asAmount.value)
+  if (!Number.isFinite(amt) || amt <= 0) return showToast('请输入有效的退款金额')
+  if (amt > max) { asAmount.value = max; return showToast('退款金额不能超过订单总额') }
   submitting.value = true
   try {
-    await applyAfterSale(current.value.id, reason.value.trim())
+    await applyAfterSale(current.value.id, {
+      reason: reason.value.trim(),
+      type: asType.value,
+      images: asImages.value.map(f => f.url).filter(Boolean),
+      refundAmount: amt
+    })
     showToast('售后申请已提交')
     showAfterSale.value = false
     emit('done')
@@ -79,15 +114,44 @@ defineExpose({ openReview, openAfterSale })
 
   <van-popup v-model:show="showAfterSale" position="bottom" round class="action-popup">
     <div class="popup-title">申请售后</div>
-    <div class="popup-tip">支持 7 天无理由退换，提交后客服会尽快处理，退款金额以订单实付为准。</div>
+    <div class="popup-tip">支持 7 天无理由退换，提交后商家会尽快处理。</div>
+    <van-cell-group inset>
+      <van-cell title="售后类型">
+        <template #value>
+          <van-radio-group v-model="asType" direction="horizontal">
+            <van-radio name="refund">仅退款</van-radio>
+            <van-radio name="return_refund">退货退款</van-radio>
+          </van-radio-group>
+        </template>
+      </van-cell>
+      <van-field
+        v-model.number="asAmount"
+        type="number"
+        label="退款金额"
+        suffix="元"
+        placeholder="请输入退款金额"
+      />
+    </van-cell-group>
+    <div class="amount-tip">订单实付 {{ current ? formatPrice(current.total_amount) : '—' }} 元，退款不超过订单总额</div>
     <van-field
       v-model="reason"
       type="textarea"
       rows="3"
       maxlength="255"
       show-word-limit
-      placeholder="请填写售后原因，如：商品破损 / 与描述不符"
+      label="售后原因"
+      placeholder="如：商品破损 / 与描述不符"
     />
+    <div class="proof-box">
+      <div class="proof-label">凭证图片（选填，最多 6 张）</div>
+      <van-uploader
+        v-model="asImages"
+        :max-count="6"
+        :after-read="afterRead"
+        :deletable="true"
+        @click-preview="previewImage"
+      />
+    </div>
     <div class="popup-actions">
       <van-button block round type="danger" :loading="submitting" @click="submitAfterSale">提交申请</van-button>
     </div>

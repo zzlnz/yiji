@@ -9,4 +9,17 @@ export const orderStatusText = {
   after_sale: '售后中'
 }
 
+export const afterSaleStatusText = {
+  processing: '审核中',
+  approved: '退款中',
+  completed: '退款完成',
+  rejected: '已拒绝',
+  done: '退款完成'
+}
+
+export const afterSaleTypeText = {
+  refund: '仅退款',
+  return_refund: '退货退款'
+}
+
 export const formatTime = t => (t ? String(t).replace('T', ' ').slice(0, 16) : '')

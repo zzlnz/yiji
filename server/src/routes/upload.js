@@ -45,4 +45,7 @@ router.post('/image', authRequired('admin'), (req, res) => handle(makeUpload(500
 // 头像：≤2MB、限 1 个文件，双端可用
 router.post('/avatar', authRequired(), (req, res) => handle(makeUpload(2 * 1024 * 1024), req, res))
 
+// 售后凭证：≤2MB、限 1 个文件，双端可用
+router.post('/proof', authRequired(), (req, res) => handle(makeUpload(2 * 1024 * 1024), req, res))
+
 export default router

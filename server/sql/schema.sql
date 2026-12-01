@@ -119,11 +119,18 @@ CREATE TABLE after_sale (
   id INT PRIMARY KEY AUTO_INCREMENT,
   order_id INT NOT NULL,
   user_id INT NOT NULL,
+  type VARCHAR(20) NOT NULL DEFAULT 'refund',
   reason VARCHAR(255) NOT NULL DEFAULT '',
-  status VARCHAR(20) NOT NULL DEFAULT 'processing',
+  images VARCHAR(500) NOT NULL DEFAULT '',
   refund_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+  prev_status VARCHAR(20) NOT NULL DEFAULT '',
+  status VARCHAR(20) NOT NULL DEFAULT 'processing',
+  admin_remark VARCHAR(255) NOT NULL DEFAULT '',
+  reject_reason VARCHAR(255) NOT NULL DEFAULT '',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  handled_at DATETIME NULL
+  handled_at DATETIME NULL,
+  KEY idx_user (user_id),
+  KEY idx_status (status)
 ) ENGINE=InnoDB;
 
 CREATE TABLE message_group (

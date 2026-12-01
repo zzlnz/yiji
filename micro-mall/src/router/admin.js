@@ -11,6 +11,7 @@ export const adminRoutes = [
       { path: 'categories', name: 'admin-categories', component: () => import('@/views/admin/CategoryManage.vue'), meta: { title: '分类管理', requiresAuth: 'admin' } },
       { path: 'products', name: 'admin-products', component: () => import('@/views/admin/ProductManage.vue'), meta: { title: '商品管理', requiresAuth: 'admin' } },
       { path: 'orders', name: 'admin-orders', component: () => import('@/views/admin/OrderManage.vue'), meta: { title: '订单管理', requiresAuth: 'admin' } },
+      { path: 'after-sales', name: 'admin-after-sales', component: () => import('@/views/admin/AfterSaleManage.vue'), meta: { title: '售后管理', requiresAuth: 'admin' } },
       { path: 'profile', name: 'admin-profile', component: () => import('@/views/admin/Profile.vue'), meta: { title: '个人中心', requiresAuth: 'admin' } }
     ]
   }

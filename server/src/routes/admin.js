@@ -249,6 +249,106 @@ router.post('/orders/:id/refund', async (req, res, next) => {
   }
 })
 
+/* ---------- 售后管理 ---------- */
+
+// 售后列表：状态筛选 + 分页，关联订单号与用户昵称
+router.get('/after-sales', async (req, res, next) => {
+  try {
+    const { status, page = 1, pageSize = 10 } = req.query
+    const where = []
+    const params = []
+    if (status) { where.push('a.status = ?'); params.push(status) }
+    const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : ''
+    const p = Math.max(1, Number(page) || 1)
+    const size = Math.min(100, Math.max(1, Number(pageSize) || 10))
+    const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM after_sale a ${whereSql}`, params)
+    const [list] = await pool.query(
+      `SELECT a.*, o.order_no, o.total_amount AS order_amount, o.status AS order_status, u.nickname AS userNickname
+       FROM after_sale a
+       LEFT JOIN orders o ON o.id = a.order_id
+       LEFT JOIN user u ON u.id = a.user_id
+       ${whereSql} ORDER BY a.id DESC LIMIT ? OFFSET ?`,
+      [...params, size, (p - 1) * size]
+    )
+    ok(res, { list, total, page: p, pageSize: size })
+  } catch (e) { next(e) }
+})
+
+router.get('/after-sales/:id', async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT a.*, o.order_no, o.total_amount AS order_amount, o.status AS order_status,
+              o.receiver, o.address, u.nickname AS userNickname, u.phone AS userPhone
+       FROM after_sale a
+       LEFT JOIN orders o ON o.id = a.order_id
+       LEFT JOIN user u ON u.id = a.user_id
+       WHERE a.id = ?`, [req.params.id]
+    )
+    if (!rows.length) return fail(res, '售后单不存在', 404)
+    const [items] = await pool.query('SELECT * FROM order_item WHERE order_id = ?', [rows[0].order_id])
+    ok(res, { ...rows[0], items })
+  } catch (e) { next(e) }
+})
+
+// 审核通过：可编辑退款金额，模拟即时退款；退货退款回滚库存
+router.post('/after-sales/:id/approve', async (req, res, next) => {
+  const conn = await pool.getConnection()
+  try {
+    const { refundAmount, remark = '' } = req.body || {}
+    const [sales] = await conn.query('SELECT * FROM after_sale WHERE id = ? FOR UPDATE', [req.params.id])
+    if (!sales.length) return fail(res, '售后单不存在', 404)
+    if (sales[0].status !== 'processing') return fail(res, '该售后单已处理')
+    const a = sales[0]
+    const [orders] = await conn.query('SELECT * FROM orders WHERE id = ? FOR UPDATE', [a.order_id])
+    if (!orders.length) return fail(res, '订单不存在', 404)
+    let amount = Number(refundAmount)
+    if (!Number.isFinite(amount) || amount <= 0) amount = Number(a.refund_amount)
+    amount = Math.min(amount, Number(orders[0].total_amount))
+    const [items] = await conn.query('SELECT * FROM order_item WHERE order_id = ?', [a.order_id])
+    await conn.beginTransaction()
+    if (a.type === 'return_refund') {
+      for (const it of items) {
+        await conn.query('UPDATE product SET stock = stock + ?, sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.quantity, it.product_id])
+      }
+    }
+    await conn.query('UPDATE after_sale SET status = ?, refund_amount = ?, admin_remark = ?, handled_at = NOW() WHERE id = ?',
+      ['completed', amount.toFixed(2), String(remark).slice(0, 255), a.id])
+    await conn.query('UPDATE orders SET status = ? WHERE id = ?', ['completed', a.order_id])
+    await conn.commit()
+    ok(res, { id: a.id, status: 'completed' })
+  } catch (e) {
+    await conn.rollback().catch(() => {})
+    next(e)
+  } finally {
+    conn.release()
+  }
+})
+
+// 拒绝：填写拒绝原因，订单恢复申请前状态
+router.post('/after-sales/:id/reject', async (req, res, next) => {
+  const conn = await pool.getConnection()
+  try {
+    const { rejectReason = '' } = req.body || {}
+    if (!rejectReason || !rejectReason.trim()) return fail(res, '请填写拒绝原因')
+    const [sales] = await conn.query('SELECT * FROM after_sale WHERE id = ? FOR UPDATE', [req.params.id])
+    if (!sales.length) return fail(res, '售后单不存在', 404)
+    if (sales[0].status !== 'processing') return fail(res, '该售后单已处理')
+    const a = sales[0]
+    const restore = a.prev_status || 'completed'
+    await conn.beginTransaction()
+    await conn.query('UPDATE after_sale SET status = ?, reject_reason = ?, handled_at = NOW() WHERE id = ?',
+      ['rejected', rejectReason.trim().slice(0, 255), a.id])
+    await conn.query('UPDATE orders SET status = ? WHERE id = ?', [restore, a.order_id])
+    await conn.commit()
+    ok(res, { id: a.id, status: 'rejected' })
+  } catch (e) {
+    await conn.rollback().catch(() => {})
+    next(e)
+  } finally {
+    conn.release()
+  }
+})
+
 /* ---------- 个人中心 ---------- */
 
 router.put('/profile', async (req, res, next) => {

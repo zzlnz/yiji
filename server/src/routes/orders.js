@@ -124,6 +124,47 @@ router.get('/', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
+// 我的售后列表（分页），关联订单商品信息（须注册在 /:id 之前，避免被当成 id）
+router.get('/after-sales', async (req, res, next) => {
+  try {
+    const { status, page = 1, pageSize = 10 } = req.query
+    const where = ['user_id = ?']
+    const params = [req.user.id]
+    if (status) { where.push('status = ?'); params.push(status) }
+    const cond = where.join(' AND ')
+    const p = Math.max(1, Number(page) || 1)
+    const size = Math.min(50, Math.max(1, Number(pageSize) || 10))
+    const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM after_sale WHERE ${cond}`, params)
+    const [list] = await pool.query(
+      `SELECT * FROM after_sale WHERE ${cond} ORDER BY id DESC LIMIT ? OFFSET ?`,
+      [...params, size, (p - 1) * size]
+    )
+    if (list.length) {
+      const oids = [...new Set(list.map(a => a.order_id))]
+      const [ords] = await pool.query('SELECT id, order_no, total_amount, status AS order_status FROM orders WHERE id IN (?)', [oids])
+      const omap = new Map(ords.map(o => [o.id, o]))
+      const [items] = await pool.query('SELECT order_id, product_name, image, price, quantity FROM order_item WHERE order_id IN (?)', [oids])
+      list.forEach(a => {
+        a.order = omap.get(a.order_id) || null
+        a.items = items.filter(i => i.order_id === a.order_id)
+      })
+    }
+    ok(res, { list, total, page: p, pageSize: size })
+  } catch (e) { next(e) }
+})
+
+// 售后详情（含订单与商品）
+router.get('/after-sales/:id', async (req, res, next) => {
+  try {
+    const [rows] = await pool.query('SELECT * FROM after_sale WHERE id = ? AND user_id = ?', [req.params.id, req.user.id])
+    if (!rows.length) return fail(res, '售后单不存在', 404)
+    const a = rows[0]
+    const [ords] = await pool.query('SELECT * FROM orders WHERE id = ? AND user_id = ?', [a.order_id, req.user.id])
+    const [items] = await pool.query('SELECT * FROM order_item WHERE order_id = ?', [a.order_id])
+    ok(res, { ...a, order: ords[0] || null, items })
+  } catch (e) { next(e) }
+})
+
 // 订单详情（含售后记录）
 router.get('/:id', async (req, res, next) => {
   try {
@@ -240,21 +281,26 @@ router.post('/:id/review', async (req, res, next) => {
 router.post('/:id/after-sale', async (req, res, next) => {
   const conn = await pool.getConnection()
   try {
-    const { reason } = req.body || {}
+    const { reason, type = 'refund', images = '', refundAmount } = req.body || {}
     if (!reason || !reason.trim()) return fail(res, '请填写售后原因')
+    if (!['refund', 'return_refund'].includes(type)) return fail(res, '售后类型错误')
     const [orders] = await conn.query('SELECT * FROM orders WHERE id = ? AND user_id = ? FOR UPDATE', [req.params.id, req.user.id])
     if (!orders.length) return fail(res, '订单不存在', 404)
     if (!['pending_receipt', 'pending_review', 'completed'].includes(orders[0].status)) {
       return fail(res, '当前订单状态不允许申请售后')
     }
     const [existing] = await conn.query(
-      'SELECT id FROM after_sale WHERE order_id = ? AND status = ?', [req.params.id, 'processing']
+      'SELECT id FROM after_sale WHERE order_id = ? AND status IN (?, ?)', [req.params.id, 'processing', 'approved']
     )
     if (existing.length) return fail(res, '已有处理中的售后申请')
+    let amount = Number(refundAmount)
+    if (!Number.isFinite(amount) || amount <= 0) amount = Number(orders[0].total_amount)
+    amount = Math.min(amount, Number(orders[0].total_amount))
+    const imgStr = Array.isArray(images) ? JSON.stringify(images.slice(0, 6)) : String(images || '').slice(0, 500)
     await conn.beginTransaction()
     await conn.query(
-      'INSERT INTO after_sale (order_id, user_id, reason, status, refund_amount) VALUES (?, ?, ?, ?, ?)',
-      [req.params.id, req.user.id, reason.trim().slice(0, 255), 'processing', orders[0].total_amount]
+      'INSERT INTO after_sale (order_id, user_id, type, reason, images, refund_amount, prev_status, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [req.params.id, req.user.id, type, reason.trim().slice(0, 255), imgStr, amount.toFixed(2), orders[0].status, 'processing']
     )
     await conn.query('UPDATE orders SET status = ? WHERE id = ?', ['after_sale', req.params.id])
     await conn.commit()
