@@ -1077,4 +1077,53 @@ router.put('/reviews/:id/essence', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
+/* ============ 发票管理 ============ */
+// 发票记录列表：状态 / 关键词（订单号 / 抬头）筛选 + 分页
+router.get('/invoices', async (req, res, next) => {
+  try {
+    const { status, keyword, page = 1, pageSize = 10 } = req.query
+    const where = []
+    const params = []
+    if (status) { where.push('i.status = ?'); params.push(status) }
+    if (keyword) {
+      where.push('(o.order_no LIKE ? OR i.title LIKE ?)')
+      params.push(`%${keyword}%`, `%${keyword}%`)
+    }
+    const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : ''
+    const p = Math.max(1, Number(page) || 1)
+    const size = Math.min(100, Math.max(1, Number(pageSize) || 10))
+    const [[{ total }]] = await pool.query(
+      `SELECT COUNT(*) AS total FROM invoice i LEFT JOIN orders o ON o.id = i.order_id ${whereSql}`,
+      params
+    )
+    const [rows] = await pool.query(
+      `SELECT i.*, o.order_no, o.total_amount AS order_amount, u.nickname AS userNickname
+       FROM invoice i LEFT JOIN orders o ON o.id = i.order_id LEFT JOIN user u ON u.id = i.user_id
+       ${whereSql} ORDER BY i.id DESC LIMIT ? OFFSET ?`,
+      [...params, size, (p - 1) * size]
+    )
+    ok(res, { list: rows, total, page: p, pageSize: size })
+  } catch (e) { next(e) }
+})
+
+// 标记开票：pending → issued，生成模拟发票文件地址
+router.put('/invoices/:id', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    const status = req.body?.status === 'issued' ? 'issued' : 'pending'
+    const pdfUrl = String(req.body?.pdfUrl || '').trim().slice(0, 255)
+    let sql = 'UPDATE invoice SET status = ?'
+    const params = [status]
+    if (status === 'issued') {
+      sql += ', pdf_url = ?, issued_at = NOW()'
+      params.push(pdfUrl || `/uploads/invoices/INV-${id}.pdf`)
+    }
+    sql += ' WHERE id = ?'
+    params.push(id)
+    const [r] = await pool.query(sql, params)
+    if (!r.affectedRows) return fail(res, '发票记录不存在', 404)
+    ok(res, { id, status })
+  } catch (e) { next(e) }
+})
+
 export default router

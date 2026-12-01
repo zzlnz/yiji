@@ -103,3 +103,7 @@ export const deleteTopic = id => request.delete(`/admin/topics/${id}`)
 
 // 评价精华
 export const setReviewEssence = (id, isEssence) => request.put(`/admin/reviews/${id}/essence`, { isEssence })
+
+// 发票管理
+export const getAdminInvoices = params => request.get('/admin/invoices', { params })
+export const issueInvoice = (id, data) => request.put(`/admin/invoices/${id}`, data)

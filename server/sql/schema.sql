@@ -134,6 +134,23 @@ CREATE TABLE order_item (
   KEY idx_order (order_id)
 ) ENGINE=InnoDB;
 
+CREATE TABLE invoice (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  order_id INT NOT NULL,
+  user_id INT NOT NULL,
+  type VARCHAR(20) NOT NULL DEFAULT 'electronic' COMMENT '发票类型 electronic 电子普票',
+  title VARCHAR(100) NOT NULL DEFAULT '' COMMENT '发票抬头',
+  tax_no VARCHAR(30) NOT NULL DEFAULT '' COMMENT '税号',
+  status VARCHAR(20) NOT NULL DEFAULT 'pending' COMMENT 'pending 待开票 / issued 已开票',
+  pdf_url VARCHAR(255) NOT NULL DEFAULT '' COMMENT '模拟发票文件地址',
+  amount DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '开票金额',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  issued_at DATETIME NULL,
+  KEY idx_order (order_id),
+  KEY idx_user (user_id),
+  KEY idx_status (status)
+) ENGINE=InnoDB;
+
 CREATE TABLE review (
   id INT PRIMARY KEY AUTO_INCREMENT,
   order_id INT NOT NULL,

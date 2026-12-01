@@ -1,8 +1,8 @@
 <script setup>
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { showToast, showConfirmDialog } from 'vant'
-import { getOrder, cancelOrder, receiveOrder } from '@/api/shop'
+import { showToast, showConfirmDialog, showDialog } from 'vant'
+import { getOrder, cancelOrder, receiveOrder, applyInvoice } from '@/api/shop'
 import { formatPrice, orderStatusText, formatTime, formatSku } from '@/utils/format'
 import OrderActions from '@/components/OrderActions.vue'
 import PageState from '@/components/PageState.vue'
@@ -13,6 +13,41 @@ const order = ref(null)
 const loading = ref(true)
 const error = ref(false)
 const actions = ref(null)
+
+// 发票：展示开票信息 / 未开票可申请补开
+const showInvoice = ref(false)
+const invTitle = ref('')
+const invTaxNo = ref('')
+const applying = ref(false)
+const openApplyInvoice = () => {
+  invTitle.value = ''
+  invTaxNo.value = ''
+  showInvoice.value = true
+}
+const submitApplyInvoice = async () => {
+  const title = invTitle.value.trim()
+  if (!title) return showToast('请填写发票抬头')
+  applying.value = true
+  try {
+    await applyInvoice(order.value.id, { title, taxNo: invTaxNo.value.trim(), type: 'electronic' })
+    showInvoice.value = false
+    showToast('已提交开票申请')
+    fetchOrder()
+  } catch (e) {
+    showToast(e.message)
+  } finally {
+    applying.value = false
+  }
+}
+const viewInvoice = () => {
+  const inv = order.value?.invoice
+  if (!inv) return
+  showDialog({
+    title: '电子普通发票（演示）',
+    message: `抬头：${inv.title}\n税号：${inv.tax_no || '—'}\n金额：¥${Number(inv.amount).toFixed(2)}\n发票号：INV-${inv.id}\n开具时间：${formatTime(inv.issued_at)}`,
+    confirmButtonText: '知道了'
+  }).catch(() => {})
+}
 
 const PAY_METHOD_TEXT = { weixin: '微信支付', alipay: '支付宝', balance: '余额支付', cod: '货到付款' }
 const CARRIERS = ['顺丰速运', '中通快递', '圆通速递', '韵达快递', '京东物流', '德邦快递']
@@ -147,6 +182,23 @@ onMounted(async () => {
         <van-cell title="实付款" :value="formatPrice(order.total_amount)" />
       </div>
 
+      <van-cell-group inset class="card invoice-block">
+        <template v-if="order.invoice">
+          <van-cell title="发票抬头" :value="order.invoice.title || '-'" />
+          <van-cell v-if="order.invoice.tax_no" title="税号" :value="order.invoice.tax_no" />
+          <van-cell title="开票金额" :value="formatPrice(order.invoice.amount)" />
+          <van-cell title="发票状态">
+            <template #value>
+              <van-tag :type="order.invoice.status === 'issued' ? 'success' : 'warning'">
+                {{ order.invoice.status === 'issued' ? '已开票' : '待开票' }}
+              </van-tag>
+            </template>
+          </van-cell>
+          <van-cell v-if="order.invoice.status === 'issued'" title="查看发票" is-link @click="viewInvoice" />
+        </template>
+        <van-cell v-else title="申请开票" label="电子普通发票，下单后可补开" is-link @click="openApplyInvoice" />
+      </van-cell-group>
+
       <div class="card logistics-card">
         <div class="lg-title">
           <span>订单进度</span>
@@ -218,6 +270,16 @@ onMounted(async () => {
 
       <OrderActions ref="actions" @done="fetchOrder" />
     </template>
+
+    <van-popup v-model:show="showInvoice" position="bottom" round aria-label="申请开票">
+      <div class="inv-popup">
+        <div class="inv-popup-title">申请开票</div>
+        <van-field v-model="invTitle" label="发票抬头" placeholder="个人或公司全称" maxlength="100" />
+        <van-field v-model="invTaxNo" label="税号" placeholder="选填，企业请填纳税人识别号" maxlength="30" />
+        <div class="inv-popup-tip">电子普通发票，提交后由商家开具</div>
+        <van-button block type="primary" :loading="applying" @click="submitApplyInvoice">提交申请</van-button>
+      </div>
+    </van-popup>
   </div>
 </template>
 
@@ -354,4 +416,8 @@ onMounted(async () => {
 .tl-desc { font-size: 12px; color: var(--text-4); margin-top: 2px; }
 .tl-meta { font-size: 11px; color: var(--text-5); margin-top: 3px; display: flex; align-items: center; gap: 3px; }
 .tl-meta .van-icon { font-size: 11px; }
+.invoice-block { margin: 12px; border-radius: var(--radius-lg); overflow: hidden; }
+.inv-popup { padding: 8px 4px 16px; }
+.inv-popup-title { font-size: 16px; font-weight: 600; text-align: center; padding: 12px 0; }
+.inv-popup-tip { font-size: 11px; color: var(--text-light); padding: 6px 16px 12px; }
 </style>

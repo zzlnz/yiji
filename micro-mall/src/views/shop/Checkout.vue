@@ -15,6 +15,10 @@ const cart = useCartStore()
 const receiver = ref('')
 const address = ref('')
 const remark = ref('')
+// 发票：结算页可选开票，提交时一并写入发票记录
+const needInvoice = ref(false)
+const invoiceTitle = ref('')
+const invoiceTaxNo = ref('')
 const lines = ref([])
 const seckill = ref(null)
 const loading = ref(true)
@@ -100,6 +104,11 @@ const onSubmit = async () => {
     payload.useBalance = useBalance.value
     payload.pointsToUse = Number(pointsToUse.value) || 0
     if (seckill.value) payload.seckillId = seckill.value.id
+    if (needInvoice.value) {
+      const title = invoiceTitle.value.trim()
+      if (!title) { showToast('请填写发票抬头'); submitting.value = false; return }
+      payload.invoice = { needInvoice: true, title, taxNo: invoiceTaxNo.value.trim(), type: 'electronic' }
+    }
     if (isDirect.value) {
       payload.items = [{
         productId: Number(route.query.productId),
@@ -236,6 +245,18 @@ onMounted(async () => {
         <div v-if="pointsValue > 0 || balanceValue > 0" class="wd-summary">
           <span v-if="pointsValue > 0">积分 -¥{{ pointsValue.toFixed(2) }}</span>
           <span v-if="balanceValue > 0">余额 -¥{{ balanceValue.toFixed(2) }}</span>
+        </div>
+      </div>
+
+      <div class="invoice-card">
+        <div class="inv-head">
+          <span class="inv-name">开具发票</span>
+          <van-switch v-model="needInvoice" size="20" />
+        </div>
+        <div v-if="needInvoice" class="inv-body">
+          <van-field v-model="invoiceTitle" label="发票抬头" placeholder="个人或公司全称" maxlength="100" />
+          <van-field v-model="invoiceTaxNo" label="税号" placeholder="选填，企业请填纳税人识别号" maxlength="30" />
+          <div class="inv-tip">电子普通发票，下单后可在订单详情查看进度</div>
         </div>
       </div>
 
@@ -464,4 +485,16 @@ onMounted(async () => {
   padding: 8px 0 12px; font-size: 12px; color: var(--brand);
   display: flex; gap: 12px;
 }
+.invoice-card {
+  margin: 0 12px 10px;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: 4px 12px;
+}
+.inv-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 0;
+}
+.inv-name { font-size: 14px; font-weight: 600; }
+.inv-tip { font-size: 11px; color: var(--text-light); padding: 2px 4px 10px; }
 </style>

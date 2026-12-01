@@ -23,6 +23,7 @@ const navItems = [
   { path: '/admin/articles', label: '资讯管理' },
   { path: '/admin/topics', label: '专题管理' },
   { path: '/admin/reviews', label: '评价审核' },
+  { path: '/admin/invoices', label: '发票管理' },
   { path: '/admin/service', label: '客服工作台' },
   { path: '/admin/profile', label: '个人中心' }
 ]

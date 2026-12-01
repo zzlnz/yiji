@@ -163,6 +163,18 @@ router.post('/', async (req, res, next) => {
     if (balanceDeduction > 0) {
       await changeBalance(conn, req.user.id, -balanceDeduction, 'consume', `下单支付 ¥${balanceDeduction.toFixed(2)}`, orderId)
     }
+    // 发票：结算页勾选开票则写入待开票记录（与订单同事务）
+    const inv = req.body && req.body.invoice
+    if (inv && inv.needInvoice) {
+      const invTitle = String(inv.title || '').trim().slice(0, 100)
+      if (!invTitle) { await conn.rollback(); return fail(res, '请填写发票抬头', 400) }
+      const invType = String(inv.type || 'electronic').slice(0, 20)
+      const invTaxNo = String(inv.taxNo || '').trim().slice(0, 30)
+      await conn.query(
+        'INSERT INTO invoice (order_id, user_id, type, title, tax_no, status, amount) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [orderId, req.user.id, invType, invTitle, invTaxNo, 'pending', total]
+      )
+    }
     for (const l of lines) {
       await conn.query(
         'INSERT INTO order_item (order_id, product_id, sku_id, sku_specs, product_name, image, price, quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
@@ -267,7 +279,28 @@ router.get('/:id', async (req, res, next) => {
     const [items] = await pool.query('SELECT * FROM order_item WHERE order_id = ?', [req.params.id])
     const [afterSale] = await pool.query('SELECT * FROM after_sale WHERE order_id = ? ORDER BY id DESC LIMIT 1', [req.params.id])
     const [reviews] = await pool.query('SELECT * FROM review WHERE order_id = ?', [req.params.id])
-    ok(res, { ...orders[0], items, afterSale: afterSale[0] || null, reviews })
+    const [invoice] = await pool.query('SELECT * FROM invoice WHERE order_id = ? ORDER BY id DESC LIMIT 1', [req.params.id])
+    ok(res, { ...orders[0], items, afterSale: afterSale[0] || null, reviews, invoice: invoice[0] || null })
+  } catch (e) { next(e) }
+})
+
+// 申请开票：订单未开票时可在订单详情补开发票
+router.post('/:id/invoice', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    const [orders] = await pool.query('SELECT id, user_id, total_amount FROM orders WHERE id = ? AND user_id = ?', [id, req.user.id])
+    if (!orders.length) return fail(res, '订单不存在', 404)
+    const [exist] = await pool.query('SELECT id FROM invoice WHERE order_id = ? LIMIT 1', [id])
+    if (exist.length) return fail(res, '该订单已申请开票', 400)
+    const title = String(req.body?.title || '').trim().slice(0, 100)
+    if (!title) return fail(res, '请填写发票抬头', 400)
+    const taxNo = String(req.body?.taxNo || '').trim().slice(0, 30)
+    const type = String(req.body?.type || 'electronic').slice(0, 20)
+    const [r] = await pool.query(
+      'INSERT INTO invoice (order_id, user_id, type, title, tax_no, status, amount) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [id, req.user.id, type, title, taxNo, 'pending', orders[0].total_amount]
+    )
+    ok(res, { id: r.insertId, status: 'pending' })
   } catch (e) { next(e) }
 })
 

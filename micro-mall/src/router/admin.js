@@ -19,6 +19,7 @@ export const adminRoutes = [
       { path: 'articles', name: 'admin-articles', component: () => import('@/views/admin/ArticleManage.vue'), meta: { title: '资讯管理', requiresAuth: 'admin' } },
       { path: 'topics', name: 'admin-topics', component: () => import('@/views/admin/TopicManage.vue'), meta: { title: '专题管理', requiresAuth: 'admin' } },
       { path: 'reviews', name: 'admin-reviews', component: () => import('@/views/admin/ReviewManage.vue'), meta: { title: '评价审核', requiresAuth: 'admin' } },
+      { path: 'invoices', name: 'admin-invoices', component: () => import('@/views/admin/InvoiceManage.vue'), meta: { title: '发票管理', requiresAuth: 'admin' } },
       { path: 'service', name: 'admin-service', component: () => import('@/views/admin/ServiceWorkbench.vue'), meta: { title: '客服工作台', requiresAuth: 'admin' } },
       { path: 'profile', name: 'admin-profile', component: () => import('@/views/admin/Profile.vue'), meta: { title: '个人中心', requiresAuth: 'admin' } }
     ]

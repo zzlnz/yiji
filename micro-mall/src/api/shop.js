@@ -30,6 +30,7 @@ export const getOrder = id => request.get(`/orders/${id}`)
 export const payOrder = (id, method) => request.post(`/orders/${id}/pay`, method ? { method } : {})
 export const receiveOrder = id => request.post(`/orders/${id}/receive`)
 export const cancelOrder = id => request.post(`/orders/${id}/cancel`)
+export const applyInvoice = (id, data) => request.post(`/orders/${id}/invoice`, data)
 export const reviewOrder = (id, data) => request.post(`/orders/${id}/review`, data)
 export const applyAfterSale = (id, data) =>
   request.post(`/orders/${id}/after-sale`, typeof data === 'string' ? { reason: data } : data)
