@@ -1,0 +1,37 @@
+import request from './request'
+
+export const getCategories = () => request.get('/categories')
+export const getProducts = params => request.get('/products', { params })
+export const getProduct = id => request.get(`/products/${id}`)
+
+// 购物车
+export const getCart = () => request.get('/cart')
+export const addCart = data => request.post('/cart', data)
+export const mergeCart = items => request.post('/cart/merge', { items })
+export const updateCartItem = (id, data) => request.put(`/cart/${id}`, data)
+export const removeCartItem = id => request.delete(`/cart/${id}`)
+
+// 订单
+export const createOrder = data => request.post('/orders', data)
+export const getOrders = params => request.get('/orders', { params })
+export const getOrder = id => request.get(`/orders/${id}`)
+export const payOrder = id => request.post(`/orders/${id}/pay`)
+export const receiveOrder = id => request.post(`/orders/${id}/receive`)
+export const cancelOrder = id => request.post(`/orders/${id}/cancel`)
+export const reviewOrder = (id, data) => request.post(`/orders/${id}/review`, data)
+export const applyAfterSale = (id, reason) => request.post(`/orders/${id}/after-sale`, { reason })
+
+// 我的评价
+export const getMyReviews = () => request.get('/reviews/mine')
+
+// 消息群组 / 客服聊天
+export const getMessageGroups = () => request.get('/messages/groups')
+export const getChat = groupId => request.get(`/messages/${groupId}`)
+export const sendMessage = (groupId, content) => request.post(`/messages/${groupId}`, { content })
+
+// 头像上传
+export const uploadAvatar = file => {
+  const fd = new FormData()
+  fd.append('file', file)
+  return request.post('/upload/avatar', fd)
+}

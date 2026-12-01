@@ -1,0 +1,33 @@
+import request from './request'
+
+// 分类管理
+export const getAdminCategories = () => request.get('/admin/categories')
+export const addCategory = data => request.post('/admin/categories', data)
+export const updateCategory = (id, data) => request.put(`/admin/categories/${id}`, data)
+export const deleteCategory = id => request.delete(`/admin/categories/${id}`)
+
+// 商品管理
+export const getAdminProducts = params => request.get('/admin/products', { params })
+export const addProduct = data => request.post('/admin/products', data)
+export const updateProduct = (id, data) => request.put(`/admin/products/${id}`, data)
+export const deleteProduct = id => request.delete(`/admin/products/${id}`)
+
+// 订单管理
+export const getAdminOrders = params => request.get('/admin/orders', { params })
+export const getAdminOrder = id => request.get(`/admin/orders/${id}`)
+export const refundOrder = id => request.post(`/admin/orders/${id}/refund`)
+
+// 统计
+export const getOverview = () => request.get('/stats/overview')
+export const getMonthly = year => request.get('/stats/monthly', { params: { year } })
+
+// 个人中心
+export const updateProfile = data => request.put('/admin/profile', data)
+export const updatePassword = data => request.put('/admin/password', data)
+
+// 分类/商品图片上传（≤500KB）
+export const uploadImage = file => {
+  const fd = new FormData()
+  fd.append('file', file)
+  return request.post('/upload/image', fd)
+}
