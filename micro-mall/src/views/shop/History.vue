@@ -58,17 +58,22 @@ const onClear = async () => {
     <PageState v-else-if="!list.length" scene="history" description="暂无浏览记录" action-text="去逛逛" @action="router.push('/')" />
 
     <div v-else class="list stagger">
-      <div v-for="(p, i) in list" :key="p.id" class="item" :style="{ '--i': i }" @click="router.push(`/product/${p.id}`)">
-        <img :src="p.image" :alt="p.name" loading="lazy" />
-        <div class="info">
-          <div class="name">{{ p.name }}</div>
-          <div class="meta">
-            <span class="price">{{ formatPrice(p.price) }}</span>
-            <span class="time">{{ fmt(p.time) }} 浏览</span>
+      <van-swipe-cell v-for="(p, i) in list" :key="p.id" class="swipe-row">
+        <div class="item" :style="{ '--i': i }" @click="router.push(`/product/${p.id}`)">
+          <img :src="p.image" :alt="p.name" loading="lazy" />
+          <div class="info">
+            <div class="name">{{ p.name }}</div>
+            <div class="meta">
+              <span class="price">{{ formatPrice(p.price) }}</span>
+              <span class="time">{{ fmt(p.time) }} 浏览</span>
+            </div>
           </div>
+          <van-icon name="delete-o" class="del" @click.stop="onRemove(p)" />
         </div>
-        <van-icon name="delete-o" class="del" @click.stop="onRemove(p)" />
-      </div>
+        <template #right>
+          <van-button square type="danger" class="swipe-del" @click="onRemove(p)">删除</van-button>
+        </template>
+      </van-swipe-cell>
     </div>
   </div>
 </template>
@@ -86,6 +91,11 @@ const onClear = async () => {
 .list {
   margin: 12px;
 }
+.swipe-row {
+  margin-bottom: 8px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
 .item {
   display: flex;
   align-items: center;
@@ -93,8 +103,11 @@ const onClear = async () => {
   background: var(--surface);
   border-radius: var(--radius-md);
   padding: 10px;
-  margin-bottom: 8px;
   cursor: pointer;
+}
+.swipe-del {
+  height: 100%;
+  min-width: 64px;
 }
 .item img {
   width: 72px;

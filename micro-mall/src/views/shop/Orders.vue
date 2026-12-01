@@ -89,6 +89,27 @@ const onReceive = async order => {
     resetAndLoad()
   } catch (e) { showToast(e.message) }
 }
+
+// 左滑快捷操作：复制订单号
+const copyOrderNo = async order => {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(order.order_no)
+    } else {
+      const ta = document.createElement('textarea')
+      ta.value = order.order_no
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      document.body.removeChild(ta)
+    }
+    showToast('订单号已复制')
+  } catch {
+    showToast('复制失败')
+  }
+}
 </script>
 
 <template>
@@ -118,7 +139,8 @@ const onReceive = async order => {
         <van-skeleton v-for="n in 3" :key="n" title :row="2" class="order-skeleton" />
       </div>
       <div class="order-list stagger">
-        <div v-for="(o, i) in orders" :key="o.id" class="order-card" :style="{ '--i': i }" @click="router.push(`/order/${o.id}`)">
+        <van-swipe-cell v-for="(o, i) in orders" :key="o.id" class="swipe-row">
+        <div class="order-card" :style="{ '--i': i }" @click="router.push(`/order/${o.id}`)">
           <div class="head">
             <span class="no">{{ o.order_no }}</span>
             <span class="status" :class="o.status">{{ orderStatusText[o.status] }}</span>
@@ -155,6 +177,11 @@ const onReceive = async order => {
             <van-button v-else size="small" round plain @click="router.push(`/order/${o.id}`)">查看详情</van-button>
           </div>
         </div>
+        <template #right>
+          <van-button square type="primary" plain class="swipe-btn" @click="copyOrderNo(o)">复制单号</van-button>
+          <van-button square type="default" class="swipe-btn" @click="router.push(`/order/${o.id}`)">详情</van-button>
+        </template>
+        </van-swipe-cell>
       </div>
       <PageState
         v-if="finished && !orders.length && !listError"
@@ -186,12 +213,20 @@ const onReceive = async order => {
 .order-list {
   padding: 0 12px;
 }
+.swipe-row {
+  margin-bottom: 10px;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
 .order-card {
   background: var(--surface);
   border-radius: var(--radius-lg);
   padding: 12px;
-  margin-bottom: 10px;
   cursor: pointer;
+}
+.swipe-btn {
+  height: 100%;
+  min-width: 72px;
 }
 .head {
   display: flex;
