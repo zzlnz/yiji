@@ -1,6 +1,10 @@
+<script setup>
+import { transitionName } from '@/utils/transition'
+</script>
+
 <template>
   <router-view v-slot="{ Component }">
-    <transition name="page" mode="out-in">
+    <transition :name="transitionName" mode="out-in">
       <component :is="Component" />
     </transition>
   </router-view>

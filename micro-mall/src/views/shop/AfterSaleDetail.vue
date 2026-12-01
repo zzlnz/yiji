@@ -53,7 +53,7 @@ const load = async () => {
     loading.value = false
   }
 }
-const preview = i => ImagePreview({ images: images.value, startPosition: i })
+const preview = i => ImagePreview({ images: images.value, startPosition: i, zoom: true, closeable: true })
 
 onMounted(load)
 </script>

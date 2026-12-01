@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { getChatSessions } from '@/api/admin'
 import MusicToggle from '@/components/MusicToggle.vue'
+import { transitionName } from '@/utils/transition'
 
 const route = useRoute()
 const router = useRouter()
@@ -106,7 +107,7 @@ const onCommand = cmd => {
       </el-header>
       <el-main>
         <router-view v-slot="{ Component }">
-          <transition name="page" mode="out-in">
+          <transition :name="transitionName" mode="out-in">
             <component :is="Component" />
           </transition>
         </router-view>

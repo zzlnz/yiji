@@ -110,7 +110,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 
     <van-swipe class="banner" :autoplay="4000" indicator-color="var(--surface)">
       <van-swipe-item v-for="b in banners" :key="b.id || b.image" @click="onBanner(b)">
-        <img :src="b.image" :alt="b.title || '促销轮播'" />
+        <img :src="b.image" :alt="b.title || '促销轮播'" fetchpriority="high" decoding="async" />
       </van-swipe-item>
     </van-swipe>
 

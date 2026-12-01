@@ -12,7 +12,7 @@ const go = () => pushWithSharedElement(router, `/product/${props.product.id}`, i
 
 <template>
   <div class="product-card" @click="go">
-    <img ref="imgRef" :src="product.image" :alt="product.name" loading="lazy" />
+    <img ref="imgRef" :src="product.image" :alt="product.name" loading="lazy" decoding="async" />
     <div class="name">{{ product.name }}</div>
     <div class="price-row">
       <span class="price">{{ formatPrice(product.price) }}</span>

@@ -15,6 +15,7 @@ const reason = ref('')
 const asType = ref('refund')
 const asAmount = ref(0)
 const asImages = ref([])
+const asError = ref('')
 
 const openReview = order => {
   current.value = order
@@ -29,6 +30,7 @@ const openAfterSale = order => {
   asType.value = 'refund'
   asAmount.value = Number(order.total_amount) || 0
   asImages.value = []
+  asError.value = ''
   showAfterSale.value = true
 }
 
@@ -49,7 +51,7 @@ const afterRead = async item => {
     }
   }
 }
-const previewImage = index => ImagePreview({ images: asImages.value.map(f => f.url).filter(Boolean), startPosition: index })
+const previewImage = index => ImagePreview({ images: asImages.value.map(f => f.url).filter(Boolean), startPosition: index, zoom: true, closeable: true })
 
 const submitReview = async () => {
   submitting.value = true
@@ -66,11 +68,12 @@ const submitReview = async () => {
 }
 
 const submitAfterSale = async () => {
-  if (!reason.value.trim()) return showToast('请填写售后原因')
+  asError.value = ''
+  if (!reason.value.trim()) { asError.value = '请填写售后原因'; return }
   const max = Number(current.value?.total_amount) || 0
   let amt = Number(asAmount.value)
-  if (!Number.isFinite(amt) || amt <= 0) return showToast('请输入有效的退款金额')
-  if (amt > max) { asAmount.value = max; return showToast('退款金额不能超过订单总额') }
+  if (!Number.isFinite(amt) || amt <= 0) { asError.value = '请输入有效的退款金额'; return }
+  if (amt > max) { asAmount.value = max; asError.value = '退款金额不能超过订单总额'; return }
   submitting.value = true
   try {
     await applyAfterSale(current.value.id, {
@@ -83,7 +86,7 @@ const submitAfterSale = async () => {
     showAfterSale.value = false
     emit('done')
   } catch (e) {
-    showToast(e.message)
+    asError.value = e.message
   } finally {
     submitting.value = false
   }
@@ -130,6 +133,7 @@ defineExpose({ openReview, openAfterSale })
         label="退款金额"
         suffix="元"
         placeholder="请输入退款金额"
+        @update:model-value="asError = ''"
       />
     </van-cell-group>
     <div class="amount-tip">订单实付 {{ current ? formatPrice(current.total_amount) : '—' }} 元，退款不超过订单总额</div>
@@ -141,7 +145,9 @@ defineExpose({ openReview, openAfterSale })
       show-word-limit
       label="售后原因"
       placeholder="如：商品破损 / 与描述不符"
+      @update:model-value="asError = ''"
     />
+    <div v-if="asError" class="form-error">{{ asError }}</div>
     <div class="proof-box">
       <div class="proof-label">凭证图片（选填，最多 6 张）</div>
       <van-uploader
@@ -183,5 +189,14 @@ defineExpose({ openReview, openAfterSale })
 }
 .popup-actions {
   padding: 16px;
+}
+.form-error {
+  margin: 4px 16px 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #ee0a24;
+  background: rgba(238, 10, 36, 0.08);
+  border-radius: 6px;
 }
 </style>

@@ -115,7 +115,7 @@ const reviewTabTitle = computed(() => (reviews.value.count ? `评价(${reviews.v
 const toggleFav = () => {
   showToast(fav.toggle(product.value.id) ? '已收藏' : '已取消收藏')
 }
-const previewImage = idx => showImagePreview({ images: images.value, startPosition: idx })
+const previewImage = idx => showImagePreview({ images: images.value, startPosition: idx, zoom: true, closeable: true })
 
 const images = computed(() => {
   if (!product.value) return []

@@ -6,6 +6,7 @@ import { useUserStore } from '@/stores/user'
 import { useMessageStore } from '@/stores/message'
 import MusicToggle from '@/components/MusicToggle.vue'
 import { vtActive } from '@/utils/motion'
+import { transitionName } from '@/utils/transition'
 
 const route = useRoute()
 const router = useRouter()
@@ -39,7 +40,7 @@ watch(() => user.isLogin, () => {
   <div class="shop-layout" :style="{ paddingBottom: showTab ? 'calc(50px + env(safe-area-inset-bottom))' : '0' }">
     <router-view v-slot="{ Component }">
       <!-- 共享元素转场期间关闭 CSS 过渡（:css=false 即时切换），避免与浏览器快照动画叠加 -->
-      <transition name="page" mode="out-in" :css="!vtActive">
+      <transition :name="vtActive ? 'page' : transitionName" mode="out-in" :css="!vtActive">
         <component :is="Component" />
       </transition>
     </router-view>

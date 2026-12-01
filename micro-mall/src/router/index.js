@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { shopRoutes } from './shop'
 import { adminRoutes } from './admin'
+import { trackRouteDirection } from '@/utils/transition'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -28,7 +29,9 @@ const router = createRouter({
 })
 
 // 路由守卫：meta.requiresAuth = 'admin' | 'user'，未登录或角色不符重定向到对应登录页
-router.beforeEach(to => {
+router.beforeEach((to, from) => {
+  // 转场方向在渲染前确定，避免首帧误用旧方向
+  trackRouteDirection(to, from)
   const required = to.meta.requiresAuth
   const token = localStorage.getItem('token')
   let role = ''

@@ -60,3 +60,10 @@ app.use(router)
 app.use(element)
 app.use(vant)
 app.mount('#app')
+
+// PWA：仅生产环境注册 Service Worker，避免 dev 模式缓存干扰验收
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {})
+  })
+}
