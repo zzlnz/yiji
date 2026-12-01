@@ -118,6 +118,16 @@ app.get('/api/products/:id/reviews', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
+// 首页轮播图（公开）：仅返回已上线，按 sort 倒序
+app.get('/api/banners', async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      'SELECT id, image, title, link, sort FROM banner WHERE status = 1 ORDER BY sort DESC, id DESC'
+    )
+    ok(res, rows)
+  } catch (e) { next(e) }
+})
+
 // 认证：管理员登录 / 用户注册登录 / 当前用户信息
 app.use('/api/auth', authRouter)
 // 购物车 / 订单 / 上传 / 统计 / 后台管理

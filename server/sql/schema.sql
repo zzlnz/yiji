@@ -2,7 +2,7 @@
 CREATE DATABASE IF NOT EXISTS micro_mall DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE micro_mall;
 
-DROP TABLE IF EXISTS visit_log, chat_record, message_group, after_sale, review, order_item, orders, cart_item, product_sku, product_image, product, category, user_coupon, coupon, address, user, admin_user, lottery_log, check_in, points_log, wallet_log, wallet;
+DROP TABLE IF EXISTS visit_log, banner, chat_record, message_group, after_sale, review, order_item, orders, cart_item, product_sku, product_image, product, category, user_coupon, coupon, address, user, admin_user, lottery_log, check_in, points_log, wallet_log, wallet;
 
 CREATE TABLE admin_user (
   id INT PRIMARY KEY AUTO_INCREMENT,
@@ -183,6 +183,17 @@ CREATE TABLE quick_reply (
   id INT PRIMARY KEY AUTO_INCREMENT,
   content VARCHAR(255) NOT NULL,
   sort INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- 首页轮播图（运营可后台管理）
+CREATE TABLE banner (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  image VARCHAR(255) NOT NULL COMMENT '图片地址',
+  title VARCHAR(100) NOT NULL DEFAULT '' COMMENT '标题',
+  link VARCHAR(255) NOT NULL DEFAULT '' COMMENT '跳转链接：站内路径或 http(s) 外链',
+  sort INT NOT NULL DEFAULT 0 COMMENT '排序，越大越靠前',
+  status TINYINT NOT NULL DEFAULT 1 COMMENT '1上线 0下线',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 

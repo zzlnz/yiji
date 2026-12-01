@@ -2,14 +2,22 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
-import { getProducts, getSeckillList } from '@/api/shop'
+import { getProducts, getSeckillList, getBanners } from '@/api/shop'
 import { formatPrice } from '@/utils/format'
 import ProductCard from '@/components/ProductCard.vue'
 import PageState from '@/components/PageState.vue'
 
 const router = useRouter()
 const keyword = ref('')
-const banners = ['/images/banners/b1.jpg', '/images/banners/b2.jpg', '/images/banners/b3.jpg']
+const FALLBACK_BANNERS = ['/images/banners/b1.jpg', '/images/banners/b2.jpg', '/images/banners/b3.jpg']
+const banners = ref(FALLBACK_BANNERS.map(image => ({ image })))
+
+// 轮播点击跳转：http(s) 外链用新窗口，否则站内路由
+const onBanner = b => {
+  if (!b || !b.link) return
+  if (/^https?:\/\//i.test(b.link)) { window.open(b.link, '_blank'); return }
+  try { router.push(b.link) } catch { showToast('链接无效') }
+}
 const newProducts = ref([])
 const hotProducts = ref([])
 const loading = ref(true)
@@ -67,14 +75,16 @@ const load = async () => {
   loading.value = true
   error.value = false
   try {
-    const [news, hots, seckills] = await Promise.all([
+    const [news, hots, seckills, bs] = await Promise.all([
       getProducts({ isNew: 1 }),
       getProducts({ isHot: 1, limit: 5 }),
-      getSeckillList().catch(() => [])
+      getSeckillList().catch(() => []),
+      getBanners().catch(() => [])
     ])
     newProducts.value = news
     hotProducts.value = hots
     seckillList.value = seckills || []
+    if (Array.isArray(bs) && bs.length) banners.value = bs
     tick()
   } catch {
     error.value = true
@@ -93,8 +103,8 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
     <van-search v-model="keyword" placeholder="搜索商品" clearable @search="onSearch" />
 
     <van-swipe class="banner" :autoplay="4000" indicator-color="var(--surface)">
-      <van-swipe-item v-for="b in banners" :key="b">
-        <img :src="b" alt="促销轮播" />
+      <van-swipe-item v-for="b in banners" :key="b.id || b.image" @click="onBanner(b)">
+        <img :src="b.image" :alt="b.title || '促销轮播'" />
       </van-swipe-item>
     </van-swipe>
 
@@ -177,6 +187,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   height: 150px;
   object-fit: cover;
   display: block;
+  cursor: pointer;
 }
 .grid {
   margin: 0 12px;

@@ -216,6 +216,13 @@ await ins('quick_reply', ['id', 'content', 'sort'], [
   [6, '感谢您的支持，祝您购物愉快！', 5]
 ])
 
+// 首页轮播图
+await ins('banner', ['id', 'image', 'title', 'link', 'sort', 'status'], [
+  [1, '/images/banners/b1.jpg', '限时秒杀 特惠抢购', '/seckill', 30, 1],
+  [2, '/images/banners/b2.jpg', '品质好物 焕新上市', '/product/1', 20, 1],
+  [3, '/images/banners/b3.jpg', '新人专享 领券立减', '/coupons', 10, 1]
+])
+
 const [[pc]] = await db.query('SELECT COUNT(*) AS c FROM product')
 const [[cc]] = await db.query('SELECT COUNT(*) AS c FROM category')
 const [[oc]] = await db.query('SELECT COUNT(*) AS c FROM orders')

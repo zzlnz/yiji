@@ -5,6 +5,9 @@ export const getProducts = params => request.get('/products', { params })
 export const getProduct = id => request.get(`/products/${id}`)
 export const getProductReviews = id => request.get(`/products/${id}/reviews`)
 
+// 首页轮播图
+export const getBanners = () => request.get('/banners')
+
 // 购物车
 export const getCart = () => request.get('/cart')
 export const addCart = data => request.post('/cart', data)

@@ -46,6 +46,13 @@ export const updateSeckill = (id, data) => request.put(`/admin/seckill/${id}`, d
 export const updateSeckillStatus = (id, status) => request.post(`/admin/seckill/${id}/status`, { status })
 export const deleteSeckill = id => request.delete(`/admin/seckill/${id}`)
 
+// 轮播图管理
+export const getAdminBanners = params => request.get('/admin/banners', { params })
+export const addBanner = data => request.post('/admin/banners', data)
+export const updateBanner = (id, data) => request.put(`/admin/banners/${id}`, data)
+export const updateBannerStatus = (id, status) => request.put(`/admin/banners/${id}/status`, { status })
+export const deleteBanner = id => request.delete(`/admin/banners/${id}`)
+
 // 评价审核管理
 export const getAdminReviews = params => request.get('/admin/reviews', { params })
 export const updateReviewStatus = (id, status) => request.put(`/admin/reviews/${id}/status`, { status })

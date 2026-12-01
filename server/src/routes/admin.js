@@ -858,4 +858,65 @@ router.delete('/quick-replies/:id', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
+/* ============ 轮播图管理 ============ */
+router.get('/banners', async (req, res, next) => {
+  try {
+    const { status } = req.query
+    let sql = 'SELECT * FROM banner'
+    const params = []
+    if (status === '0' || status === '1') { sql += ' WHERE status = ?'; params.push(Number(status)) }
+    sql += ' ORDER BY sort DESC, id DESC'
+    const [rows] = await pool.query(sql, params)
+    ok(res, rows)
+  } catch (e) { next(e) }
+})
+router.post('/banners', async (req, res, next) => {
+  try {
+    const image = String(req.body?.image || '').trim()
+    if (!image) return fail(res, '请上传轮播图片')
+    const title = String(req.body?.title || '').trim().slice(0, 100)
+    const link = String(req.body?.link || '').trim().slice(0, 255)
+    const sort = Number(req.body?.sort) || 0
+    const status = req.body?.status === 0 || req.body?.status === '0' ? 0 : 1
+    const [r] = await pool.query(
+      'INSERT INTO banner (image, title, link, sort, status) VALUES (?, ?, ?, ?, ?)',
+      [image, title, link, sort, status]
+    )
+    ok(res, { id: r.insertId })
+  } catch (e) { next(e) }
+})
+router.put('/banners/:id', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    const image = String(req.body?.image || '').trim()
+    if (!image) return fail(res, '请上传轮播图片')
+    const title = String(req.body?.title || '').trim().slice(0, 100)
+    const link = String(req.body?.link || '').trim().slice(0, 255)
+    const sort = Number(req.body?.sort) || 0
+    const status = req.body?.status === 0 || req.body?.status === '0' ? 0 : 1
+    const [r] = await pool.query(
+      'UPDATE banner SET image = ?, title = ?, link = ?, sort = ?, status = ? WHERE id = ?',
+      [image, title, link, sort, status, id]
+    )
+    if (!r.affectedRows) return fail(res, '不存在', 404)
+    ok(res, { id })
+  } catch (e) { next(e) }
+})
+router.put('/banners/:id/status', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    const status = Number(req.body?.status) === 1 ? 1 : 0
+    const [r] = await pool.query('UPDATE banner SET status = ? WHERE id = ?', [status, id])
+    if (!r.affectedRows) return fail(res, '不存在', 404)
+    ok(res, { id, status })
+  } catch (e) { next(e) }
+})
+router.delete('/banners/:id', async (req, res, next) => {
+  try {
+    const [r] = await pool.query('DELETE FROM banner WHERE id = ?', [Number(req.params.id)])
+    if (!r.affectedRows) return fail(res, '不存在', 404)
+    ok(res, { id: Number(req.params.id) })
+  } catch (e) { next(e) }
+})
+
 export default router
