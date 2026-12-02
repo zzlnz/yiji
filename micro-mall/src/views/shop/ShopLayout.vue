@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useCartStore } from '@/stores/cart'
 import { useUserStore } from '@/stores/user'
 import { useMessageStore } from '@/stores/message'
+import { useNotificationStore } from '@/stores/notification'
 import MusicToggle from '@/components/MusicToggle.vue'
 import { vtActive } from '@/utils/motion'
 import { transitionName } from '@/utils/transition'
@@ -13,9 +14,14 @@ const router = useRouter()
 const cart = useCartStore()
 const user = useUserStore()
 const msg = useMessageStore()
+const notif = useNotificationStore()
 const showTab = computed(() => route.meta.tab === true)
 const cartBadge = computed(() => (cart.count > 0 ? cart.count : ''))
-const msgBadge = computed(() => (msg.unread > 0 ? msg.unread : ''))
+// 消息 tab 角标 = 客服未读 + 系统通知未读之和
+const msgBadge = computed(() => {
+  const n = (msg.unread || 0) + (notif.unread || 0)
+  return n > 0 ? n : ''
+})
 
 // 不用 van-tabbar 的 route 模式：所有页签都是 / 的子路由，
 // route 模式按 matched 判断会把「首页」误判为始终激活，导致点击不跳转
@@ -29,10 +35,12 @@ const onTabChange = name => {
 onMounted(() => {
   cart.init().catch(() => {})
   msg.refresh()
+  notif.refresh()
 })
 watch(() => user.isLogin, () => {
   cart.init().catch(() => {})
   msg.refresh()
+  notif.refresh()
 })
 </script>
 
