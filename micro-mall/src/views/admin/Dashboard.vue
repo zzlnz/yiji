@@ -16,6 +16,15 @@ echarts.use([LineChart, BarChart, PieChart, GridComponent, TooltipComponent, Leg
 const user = useUserStore()
 const router = useRouter()
 
+const ROLE_MAP = {
+  admin: { label: '超级管理员', type: 'danger' },
+  operator: { label: '运营', type: '' },
+  service: { label: '客服', type: 'success' },
+  readonly: { label: '只读运营', type: 'info' }
+}
+const roleLabel = computed(() => ROLE_MAP[user.userInfo?.role]?.label || '未知')
+const roleTagType = computed(() => ROLE_MAP[user.userInfo?.role]?.type || '')
+
 const overview = ref({ productCount: 0, categoryCount: 0, visitCount: 0, userCount: 0, orderCount: 0 })
 const statCards = [
   { key: 'productCount', label: '商品数量', color: '#409eff' },
@@ -156,7 +165,9 @@ onBeforeUnmount(() => {
             {{ user.userInfo?.nickname || user.userInfo?.username || '—' }}
           </el-descriptions-item>
           <el-descriptions-item label="角色">
-            <el-tag size="small">超级管理员</el-tag>
+            <el-tag size="small" :type="roleTagType">
+              {{ roleLabel }}
+            </el-tag>
           </el-descriptions-item>
           <el-descriptions-item label="登录时间">
             {{ formatTime(user.userInfo?.loginTime) || '—' }}
