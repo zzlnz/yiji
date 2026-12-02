@@ -1,10 +1,10 @@
 -- 微商城数据库 schema（MySQL 8，utf8mb4）
+-- 注意：本文件用于首次建库，后续增量变更请用幂等的  / ALTER TABLE 语句，勿在此文件中加入 DROP TABLE
 CREATE DATABASE IF NOT EXISTS micro_mall DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE micro_mall;
+-- DROP TABLE 已移除（禁止自动清数据）
 
-DROP TABLE IF EXISTS visit_log, banner, chat_record, message_group, after_sale, review, order_item, orders, cart_item, product_sku, product_image, product, category, user_coupon, coupon, address, user, admin_user, lottery_log, check_in, points_log, wallet_log, wallet;
-
-CREATE TABLE admin_user (
+CREATE TABLE IF NOT EXISTS admin_user (
   id INT PRIMARY KEY AUTO_INCREMENT,
   username VARCHAR(50) NOT NULL UNIQUE,
   password_hash VARCHAR(100) NOT NULL,
@@ -16,7 +16,7 @@ CREATE TABLE admin_user (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
-CREATE TABLE user (
+CREATE TABLE IF NOT EXISTS user (
   id INT PRIMARY KEY AUTO_INCREMENT,
   username VARCHAR(50) NOT NULL UNIQUE,
   password_hash VARCHAR(100) NOT NULL,
@@ -28,7 +28,7 @@ CREATE TABLE user (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
-CREATE TABLE category (
+CREATE TABLE IF NOT EXISTS category (
   id INT PRIMARY KEY AUTO_INCREMENT,
   name VARCHAR(50) NOT NULL,
   level TINYINT NOT NULL DEFAULT 1,
@@ -40,7 +40,7 @@ CREATE TABLE category (
   KEY idx_parent (parent_id)
 ) ENGINE=InnoDB;
 
-CREATE TABLE product (
+CREATE TABLE IF NOT EXISTS product (
   id INT PRIMARY KEY AUTO_INCREMENT,
   name VARCHAR(100) NOT NULL,
   price DECIMAL(10,2) NOT NULL,
@@ -62,7 +62,7 @@ CREATE TABLE product (
   KEY idx_category (category_id)
 ) ENGINE=InnoDB;
 
-CREATE TABLE product_image (
+CREATE TABLE IF NOT EXISTS product_image (
   id INT PRIMARY KEY AUTO_INCREMENT,
   product_id INT NOT NULL,
   url VARCHAR(255) NOT NULL,
@@ -72,7 +72,7 @@ CREATE TABLE product_image (
 
 -- 多规格 SKU：同一商品的不同规格组合，拥有独立价格 / 库存 / 图片
 -- specs 存规格快照 JSON，如 [{"name":"颜色","value":"红"},{"name":"尺码","value":"L"}]
-CREATE TABLE product_sku (
+CREATE TABLE IF NOT EXISTS product_sku (
   id INT PRIMARY KEY AUTO_INCREMENT,
   product_id INT NOT NULL,
   sku_code VARCHAR(50) NOT NULL DEFAULT '',
@@ -85,7 +85,7 @@ CREATE TABLE product_sku (
   KEY idx_product (product_id)
 ) ENGINE=InnoDB;
 
-CREATE TABLE cart_item (
+CREATE TABLE IF NOT EXISTS cart_item (
   id INT PRIMARY KEY AUTO_INCREMENT,
   user_id INT NOT NULL,
   product_id INT NOT NULL,
@@ -96,7 +96,7 @@ CREATE TABLE cart_item (
   UNIQUE KEY uk_user_product_sku (user_id, product_id, sku_id)
 ) ENGINE=InnoDB;
 
-CREATE TABLE orders (
+CREATE TABLE IF NOT EXISTS orders (
   id INT PRIMARY KEY AUTO_INCREMENT,
   order_no VARCHAR(32) NOT NULL UNIQUE,
   user_id INT NOT NULL,
@@ -121,7 +121,7 @@ CREATE TABLE orders (
   KEY idx_status (status)
 ) ENGINE=InnoDB;
 
-CREATE TABLE order_item (
+CREATE TABLE IF NOT EXISTS order_item (
   id INT PRIMARY KEY AUTO_INCREMENT,
   order_id INT NOT NULL,
   product_id INT NOT NULL,
@@ -134,7 +134,7 @@ CREATE TABLE order_item (
   KEY idx_order (order_id)
 ) ENGINE=InnoDB;
 
-CREATE TABLE invoice (
+CREATE TABLE IF NOT EXISTS invoice (
   id INT PRIMARY KEY AUTO_INCREMENT,
   order_id INT NOT NULL,
   user_id INT NOT NULL,
@@ -151,7 +151,7 @@ CREATE TABLE invoice (
   KEY idx_status (status)
 ) ENGINE=InnoDB;
 
-CREATE TABLE notification (
+CREATE TABLE IF NOT EXISTS notification (
   id INT PRIMARY KEY AUTO_INCREMENT,
   user_id INT NOT NULL,
   type VARCHAR(20) NOT NULL DEFAULT 'order' COMMENT 'order 订单 / coupon 优惠券 / activity 活动',
@@ -163,7 +163,7 @@ CREATE TABLE notification (
   KEY idx_user_created (user_id, created_at)
 ) ENGINE=InnoDB;
 
-CREATE TABLE review (
+CREATE TABLE IF NOT EXISTS review (
   id INT PRIMARY KEY AUTO_INCREMENT,
   order_id INT NOT NULL,
   product_id INT NOT NULL,
@@ -178,7 +178,7 @@ CREATE TABLE review (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
-CREATE TABLE after_sale (
+CREATE TABLE IF NOT EXISTS after_sale (
   id INT PRIMARY KEY AUTO_INCREMENT,
   order_id INT NOT NULL,
   user_id INT NOT NULL,
@@ -196,7 +196,7 @@ CREATE TABLE after_sale (
   KEY idx_status (status)
 ) ENGINE=InnoDB;
 
-CREATE TABLE message_group (
+CREATE TABLE IF NOT EXISTS message_group (
   id INT PRIMARY KEY AUTO_INCREMENT,
   name VARCHAR(50) NOT NULL,
   type VARCHAR(20) NOT NULL DEFAULT 'shop',
@@ -205,7 +205,7 @@ CREATE TABLE message_group (
   last_time DATETIME NULL
 ) ENGINE=InnoDB;
 
-CREATE TABLE chat_record (
+CREATE TABLE IF NOT EXISTS chat_record (
   id INT PRIMARY KEY AUTO_INCREMENT,
   user_id INT NOT NULL,
   group_id INT NOT NULL,
@@ -217,7 +217,7 @@ CREATE TABLE chat_record (
   KEY idx_user (user_id)
 ) ENGINE=InnoDB;
 
-CREATE TABLE quick_reply (
+CREATE TABLE IF NOT EXISTS quick_reply (
   id INT PRIMARY KEY AUTO_INCREMENT,
   content VARCHAR(255) NOT NULL,
   sort INT NOT NULL DEFAULT 0,
@@ -225,7 +225,7 @@ CREATE TABLE quick_reply (
 ) ENGINE=InnoDB;
 
 -- 首页轮播图（运营可后台管理）
-CREATE TABLE banner (
+CREATE TABLE IF NOT EXISTS banner (
   id INT PRIMARY KEY AUTO_INCREMENT,
   image VARCHAR(255) NOT NULL COMMENT '图片地址',
   title VARCHAR(100) NOT NULL DEFAULT '' COMMENT '标题',
@@ -235,14 +235,14 @@ CREATE TABLE banner (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
-CREATE TABLE visit_log (
+CREATE TABLE IF NOT EXISTS visit_log (
   id INT PRIMARY KEY AUTO_INCREMENT,
   path VARCHAR(100) NOT NULL DEFAULT '/',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
 -- 收货地址簿
-CREATE TABLE address (
+CREATE TABLE IF NOT EXISTS address (
   id INT PRIMARY KEY AUTO_INCREMENT,
   user_id INT NOT NULL,
   receiver VARCHAR(50) NOT NULL,
@@ -254,7 +254,7 @@ CREATE TABLE address (
 ) ENGINE=InnoDB;
 
 -- 优惠券模板（满减 / 折扣 / 无门槛 / 品类券 / 新人券）
-CREATE TABLE coupon (
+CREATE TABLE IF NOT EXISTS coupon (
   id INT PRIMARY KEY AUTO_INCREMENT,
   name VARCHAR(50) NOT NULL,
   type VARCHAR(20) NOT NULL DEFAULT 'full_reduction' COMMENT 'full_reduction满减/discount折扣/no_threshold无门槛/category品类券/new_user新人券',
@@ -273,7 +273,7 @@ CREATE TABLE coupon (
 ) ENGINE=InnoDB;
 
 -- 用户领券记录
-CREATE TABLE user_coupon (
+CREATE TABLE IF NOT EXISTS user_coupon (
   id INT PRIMARY KEY AUTO_INCREMENT,
   user_id INT NOT NULL,
   coupon_id INT NOT NULL,
@@ -286,7 +286,7 @@ CREATE TABLE user_coupon (
 ) ENGINE=InnoDB;
 
 -- 每日签到（streak 为截至当日的连续签到天数）
-CREATE TABLE check_in (
+CREATE TABLE IF NOT EXISTS check_in (
   id INT PRIMARY KEY AUTO_INCREMENT,
   user_id INT NOT NULL,
   check_date DATE NOT NULL,
@@ -296,7 +296,7 @@ CREATE TABLE check_in (
 ) ENGINE=InnoDB;
 
 -- 抽奖记录（每次签到获得 1 次机会，抽奖消耗 1 次）
-CREATE TABLE lottery_log (
+CREATE TABLE IF NOT EXISTS lottery_log (
   id INT PRIMARY KEY AUTO_INCREMENT,
   user_id INT NOT NULL,
   prize VARCHAR(50) NOT NULL,
@@ -306,7 +306,7 @@ CREATE TABLE lottery_log (
 ) ENGINE=InnoDB;
 
 -- 用户钱包（余额 + 积分），每个用户一行
-CREATE TABLE wallet (
+CREATE TABLE IF NOT EXISTS wallet (
   id INT PRIMARY KEY AUTO_INCREMENT,
   user_id INT NOT NULL UNIQUE,
   balance DECIMAL(10,2) NOT NULL DEFAULT 0,
@@ -317,7 +317,7 @@ CREATE TABLE wallet (
 ) ENGINE=InnoDB;
 
 -- 余额流水（充值 / 消费 / 退款）
-CREATE TABLE wallet_log (
+CREATE TABLE IF NOT EXISTS wallet_log (
   id INT PRIMARY KEY AUTO_INCREMENT,
   user_id INT NOT NULL,
   change_amount DECIMAL(10,2) NOT NULL COMMENT '正数收入，负数支出',
@@ -330,7 +330,7 @@ CREATE TABLE wallet_log (
 ) ENGINE=InnoDB;
 
 -- 积分流水（签到 / 下单 / 评价 / 兑换 / 抵扣）
-CREATE TABLE points_log (
+CREATE TABLE IF NOT EXISTS points_log (
   id INT PRIMARY KEY AUTO_INCREMENT,
   user_id INT NOT NULL,
   change_amount INT NOT NULL COMMENT '正数获得，负数消耗',
@@ -343,7 +343,7 @@ CREATE TABLE points_log (
 ) ENGINE=InnoDB;
 
 -- 秒杀 / 限时抢购活动
-CREATE TABLE seckill (
+CREATE TABLE IF NOT EXISTS seckill (
   id INT PRIMARY KEY AUTO_INCREMENT,
   product_id INT NOT NULL,
   seckill_price DECIMAL(10,2) NOT NULL COMMENT '秒杀价',
