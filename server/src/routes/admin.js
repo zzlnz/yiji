@@ -75,7 +75,7 @@ router.get('/categories', async (req, res, next) => {
 })
 
 // 新增分类：parentId 为空即一级；编号规则同种子（1/101/201…）
-router.post('/categories', async (req, res, next) => {
+router.post('/categories', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const { name, parentId = null, image = '' } = req.body || {}
     if (!name) return fail(res, '分类名称不能为空')
@@ -101,7 +101,7 @@ router.post('/categories', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-router.put('/categories/:id', async (req, res, next) => {
+router.put('/categories/:id', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const { name, image, sort } = req.body || {}
     const [rows] = await pool.query('SELECT * FROM category WHERE id = ?', [req.params.id])
@@ -113,7 +113,7 @@ router.put('/categories/:id', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-router.delete('/categories/:id', async (req, res, next) => {
+router.delete('/categories/:id', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const [children] = await pool.query('SELECT id FROM category WHERE parent_id = ?', [req.params.id])
     if (children.length) return fail(res, '请先删除子分类')
@@ -171,7 +171,7 @@ router.get('/products/:id', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-router.post('/products', async (req, res, next) => {
+router.post('/products', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const b = req.body || {}
     if (!b.name || !b.categoryId || b.price === undefined) return fail(res, '名称/分类/价格不能为空')
@@ -194,7 +194,7 @@ router.post('/products', async (req, res, next) => {
 })
 
 // 批量操作：onSale 上架 / offSale 下架 / delete 删除
-router.post('/products/batch', async (req, res, next) => {
+router.post('/products/batch', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const { ids, action } = req.body || {}
     if (!Array.isArray(ids) || !ids.length) return fail(res, '请先选择商品')
@@ -211,7 +211,7 @@ router.post('/products/batch', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-router.put('/products/:id', async (req, res, next) => {
+router.put('/products/:id', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const b = req.body || {}
     const [rows] = await pool.query('SELECT * FROM product WHERE id = ?', [req.params.id])
@@ -241,7 +241,7 @@ router.put('/products/:id', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-router.delete('/products/:id', async (req, res, next) => {
+router.delete('/products/:id', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     await pool.query('DELETE FROM product_image WHERE product_id = ?', [req.params.id])
     await pool.query('DELETE FROM product_sku WHERE product_id = ?', [req.params.id])
@@ -293,7 +293,7 @@ router.get('/orders/:id', async (req, res, next) => {
 })
 
 // 售后退款：after_sale processing→done，订单 after_sale→completed，事务回滚库存
-router.post('/orders/:id/refund', async (req, res, next) => {
+router.post('/orders/:id/refund', requireRole(['admin', 'operator']), async (req, res, next) => {
   const conn = await pool.getConnection()
   try {
     const [orders] = await conn.query('SELECT * FROM orders WHERE id = ? FOR UPDATE', [req.params.id])
@@ -367,7 +367,7 @@ router.get('/after-sales/:id', async (req, res, next) => {
 })
 
 // 审核通过：可编辑退款金额，模拟即时退款；退货退款回滚库存
-router.post('/after-sales/:id/approve', async (req, res, next) => {
+router.post('/after-sales/:id/approve', requireRole(['admin', 'operator', 'service']), async (req, res, next) => {
   const conn = await pool.getConnection()
   try {
     const { refundAmount, remark = '' } = req.body || {}
@@ -408,7 +408,7 @@ router.post('/after-sales/:id/approve', async (req, res, next) => {
 })
 
 // 拒绝：填写拒绝原因，订单恢复申请前状态
-router.post('/after-sales/:id/reject', async (req, res, next) => {
+router.post('/after-sales/:id/reject', requireRole(['admin', 'operator', 'service']), async (req, res, next) => {
   const conn = await pool.getConnection()
   try {
     const { rejectReason = '' } = req.body || {}
@@ -483,7 +483,7 @@ router.get('/coupons', async (req, res, next) => {
 })
 
 // 创建券
-router.post('/coupons', async (req, res, next) => {
+router.post('/coupons', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const data = parseCoupon(req.body)
     if (data instanceof Error) return fail(res, data.message)
@@ -497,7 +497,7 @@ router.post('/coupons', async (req, res, next) => {
 })
 
 // 编辑券
-router.put('/coupons/:id', async (req, res, next) => {
+router.put('/coupons/:id', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const [exist] = await pool.query('SELECT id FROM coupon WHERE id = ?', [req.params.id])
     if (!exist.length) return fail(res, '优惠券不存在', 404)
@@ -512,7 +512,7 @@ router.put('/coupons/:id', async (req, res, next) => {
 })
 
 // 启用/停用
-router.post('/coupons/:id/status', async (req, res, next) => {
+router.post('/coupons/:id/status', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const status = Number(req.body?.status) === 0 ? 0 : 1
     await pool.query('UPDATE coupon SET status = ? WHERE id = ?', [status, req.params.id])
@@ -521,7 +521,7 @@ router.post('/coupons/:id/status', async (req, res, next) => {
 })
 
 // 删除券（仅当无任何领取记录时）
-router.delete('/coupons/:id', async (req, res, next) => {
+router.delete('/coupons/:id', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const [[{ c }]] = await pool.query('SELECT COUNT(*) AS c FROM user_coupon WHERE coupon_id = ?', [req.params.id])
     if (c > 0) return fail(res, '该优惠券已有领取记录，无法删除，可改为停用')
@@ -531,7 +531,7 @@ router.delete('/coupons/:id', async (req, res, next) => {
 })
 
 // 发放券：指定用户（user_id 或 username）或批量发放给所有启用用户，跳过已领满者
-router.post('/coupons/:id/grant', async (req, res, next) => {
+router.post('/coupons/:id/grant', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const [exist] = await pool.query('SELECT * FROM coupon WHERE id = ?', [req.params.id])
     if (!exist.length) return fail(res, '优惠券不存在', 404)
@@ -602,7 +602,7 @@ router.get('/seckill', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-router.post('/seckill', async (req, res, next) => {
+router.post('/seckill', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const f = parseSeckill(req.body || {})
     const [[p]] = await pool.query('SELECT price FROM product WHERE id = ?', [f.product_id])
@@ -616,7 +616,7 @@ router.post('/seckill', async (req, res, next) => {
   } catch (e) { fail(res, e.message) }
 })
 
-router.put('/seckill/:id', async (req, res, next) => {
+router.put('/seckill/:id', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const [exist] = await pool.query('SELECT id FROM seckill WHERE id = ?', [req.params.id])
     if (!exist.length) return fail(res, '活动不存在', 404)
@@ -631,7 +631,7 @@ router.put('/seckill/:id', async (req, res, next) => {
   } catch (e) { fail(res, e.message) }
 })
 
-router.post('/seckill/:id/status', async (req, res, next) => {
+router.post('/seckill/:id/status', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const status = req.body?.status === 0 || req.body?.status === '0' ? 0 : 1
     await pool.query('UPDATE seckill SET status = ? WHERE id = ?', [status, req.params.id])
@@ -639,7 +639,7 @@ router.post('/seckill/:id/status', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-router.delete('/seckill/:id', async (req, res, next) => {
+router.delete('/seckill/:id', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     await pool.query('DELETE FROM seckill WHERE id = ?', [req.params.id])
     ok(res, {})
@@ -648,7 +648,7 @@ router.delete('/seckill/:id', async (req, res, next) => {
 
 /* ---------- 个人中心 ---------- */
 
-router.put('/profile', async (req, res, next) => {
+router.put('/profile', requireRole(['admin', 'operator', 'service', 'readonly']), async (req, res, next) => {
   try {
     const { username, nickname, avatar } = req.body || {}
     const [rows] = await pool.query('SELECT * FROM admin_user WHERE id = ?', [req.user.id])
@@ -663,7 +663,7 @@ router.put('/profile', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-router.put('/password', async (req, res, next) => {
+router.put('/password', requireRole(['admin', 'operator', 'service', 'readonly']), async (req, res, next) => {
   try {
     const { oldPassword, newPassword } = req.body || {}
     if (!oldPassword || !newPassword) return fail(res, '请填写原密码和新密码')
@@ -723,7 +723,7 @@ router.get('/users/:id', async (req, res, next) => {
 })
 
 // 启用 / 禁用用户
-router.post('/users/:id/status', async (req, res, next) => {
+router.post('/users/:id/status', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const id = Number(req.params.id)
     const status = Number(req.body?.status) === 0 ? 0 : 1
@@ -734,7 +734,7 @@ router.post('/users/:id/status', async (req, res, next) => {
 })
 
 // 重置密码（模拟：重置为默认密码 123456）
-router.post('/users/:id/reset-password', async (req, res, next) => {
+router.post('/users/:id/reset-password', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const id = Number(req.params.id)
     const DEFAULT = '123456'
@@ -767,7 +767,7 @@ router.get('/reviews', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 // 显示 / 隐藏评价
-router.put('/reviews/:id/status', async (req, res, next) => {
+router.put('/reviews/:id/status', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const id = Number(req.params.id)
     const status = Number(req.body?.status) === 0 ? 0 : 1
@@ -777,7 +777,7 @@ router.put('/reviews/:id/status', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 // 商家回复
-router.put('/reviews/:id/reply', async (req, res, next) => {
+router.put('/reviews/:id/reply', requireRole(['admin', 'operator', 'service']), async (req, res, next) => {
   try {
     const id = Number(req.params.id)
     const reply = String(req.body?.reply || '').slice(0, 500)
@@ -787,7 +787,7 @@ router.put('/reviews/:id/reply', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 // 删除评价
-router.delete('/reviews/:id', async (req, res, next) => {
+router.delete('/reviews/:id', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const [r] = await pool.query('DELETE FROM review WHERE id = ?', [Number(req.params.id)])
     if (!r.affectedRows) return fail(res, '评价不存在', 404)
@@ -822,7 +822,7 @@ router.get('/chat/:userId', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 // 客服回复
-router.post('/chat/:userId', async (req, res, next) => {
+router.post('/chat/:userId', requireRole(['admin', 'service']), async (req, res, next) => {
   try {
     const uid = Number(req.params.userId)
     const content = String(req.body?.content || '').trim()
@@ -839,7 +839,7 @@ router.post('/chat/:userId', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 // 标记会话已读
-router.post('/chat/:userId/read', async (req, res, next) => {
+router.post('/chat/:userId/read', requireRole(['admin', 'service']), async (req, res, next) => {
   try {
     const uid = Number(req.params.userId)
     await pool.query("UPDATE chat_record SET is_read = 1 WHERE user_id = ? AND sender = 'user'", [uid])
@@ -854,7 +854,7 @@ router.get('/quick-replies', async (req, res, next) => {
     ok(res, rows)
   } catch (e) { next(e) }
 })
-router.post('/quick-replies', async (req, res, next) => {
+router.post('/quick-replies', requireRole(['admin', 'service']), async (req, res, next) => {
   try {
     const content = String(req.body?.content || '').trim().slice(0, 255)
     if (!content) return fail(res, '内容不能为空')
@@ -863,7 +863,7 @@ router.post('/quick-replies', async (req, res, next) => {
     ok(res, { id: r.insertId, content, sort })
   } catch (e) { next(e) }
 })
-router.put('/quick-replies/:id', async (req, res, next) => {
+router.put('/quick-replies/:id', requireRole(['admin', 'service']), async (req, res, next) => {
   try {
     const id = Number(req.params.id)
     const content = String(req.body?.content || '').trim().slice(0, 255)
@@ -874,7 +874,7 @@ router.put('/quick-replies/:id', async (req, res, next) => {
     ok(res, { id, content, sort })
   } catch (e) { next(e) }
 })
-router.delete('/quick-replies/:id', async (req, res, next) => {
+router.delete('/quick-replies/:id', requireRole(['admin', 'service']), async (req, res, next) => {
   try {
     const [r] = await pool.query('DELETE FROM quick_reply WHERE id = ?', [Number(req.params.id)])
     if (!r.affectedRows) return fail(res, '不存在', 404)
@@ -894,7 +894,7 @@ router.get('/banners', async (req, res, next) => {
     ok(res, rows)
   } catch (e) { next(e) }
 })
-router.post('/banners', async (req, res, next) => {
+router.post('/banners', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const image = String(req.body?.image || '').trim()
     if (!image) return fail(res, '请上传轮播图片')
@@ -909,7 +909,7 @@ router.post('/banners', async (req, res, next) => {
     ok(res, { id: r.insertId })
   } catch (e) { next(e) }
 })
-router.put('/banners/:id', async (req, res, next) => {
+router.put('/banners/:id', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const id = Number(req.params.id)
     const image = String(req.body?.image || '').trim()
@@ -926,7 +926,7 @@ router.put('/banners/:id', async (req, res, next) => {
     ok(res, { id })
   } catch (e) { next(e) }
 })
-router.put('/banners/:id/status', async (req, res, next) => {
+router.put('/banners/:id/status', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const id = Number(req.params.id)
     const status = Number(req.body?.status) === 1 ? 1 : 0
@@ -935,7 +935,7 @@ router.put('/banners/:id/status', async (req, res, next) => {
     ok(res, { id, status })
   } catch (e) { next(e) }
 })
-router.delete('/banners/:id', async (req, res, next) => {
+router.delete('/banners/:id', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const [r] = await pool.query('DELETE FROM banner WHERE id = ?', [Number(req.params.id)])
     if (!r.affectedRows) return fail(res, '不存在', 404)
@@ -976,7 +976,7 @@ router.get('/articles/:id', async (req, res, next) => {
     ok(res, rows[0])
   } catch (e) { next(e) }
 })
-router.post('/articles', async (req, res, next) => {
+router.post('/articles', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const f = articleFields(req.body)
     if (!f.title) return fail(res, '标题不能为空')
@@ -988,7 +988,7 @@ router.post('/articles', async (req, res, next) => {
     ok(res, { id: r.insertId })
   } catch (e) { next(e) }
 })
-router.put('/articles/:id', async (req, res, next) => {
+router.put('/articles/:id', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const id = Number(req.params.id)
     const f = articleFields(req.body)
@@ -1001,7 +1001,7 @@ router.put('/articles/:id', async (req, res, next) => {
     ok(res, { id })
   } catch (e) { next(e) }
 })
-router.put('/articles/:id/status', async (req, res, next) => {
+router.put('/articles/:id/status', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const id = Number(req.params.id)
     const status = Number(req.body?.status) === 1 ? 1 : 0
@@ -1010,7 +1010,7 @@ router.put('/articles/:id/status', async (req, res, next) => {
     ok(res, { id, status })
   } catch (e) { next(e) }
 })
-router.delete('/articles/:id', async (req, res, next) => {
+router.delete('/articles/:id', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const [r] = await pool.query('DELETE FROM article WHERE id = ?', [Number(req.params.id)])
     if (!r.affectedRows) return fail(res, '不存在', 404)
@@ -1047,7 +1047,7 @@ router.get('/topics/:id', async (req, res, next) => {
     ok(res, rows[0])
   } catch (e) { next(e) }
 })
-router.post('/topics', async (req, res, next) => {
+router.post('/topics', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const f = topicFields(req.body)
     if (!f.title) return fail(res, '标题不能为空')
@@ -1058,7 +1058,7 @@ router.post('/topics', async (req, res, next) => {
     ok(res, { id: r.insertId })
   } catch (e) { next(e) }
 })
-router.put('/topics/:id', async (req, res, next) => {
+router.put('/topics/:id', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const id = Number(req.params.id)
     const f = topicFields(req.body)
@@ -1071,7 +1071,7 @@ router.put('/topics/:id', async (req, res, next) => {
     ok(res, { id })
   } catch (e) { next(e) }
 })
-router.put('/topics/:id/status', async (req, res, next) => {
+router.put('/topics/:id/status', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const id = Number(req.params.id)
     const status = Number(req.body?.status) === 1 ? 1 : 0
@@ -1080,7 +1080,7 @@ router.put('/topics/:id/status', async (req, res, next) => {
     ok(res, { id, status })
   } catch (e) { next(e) }
 })
-router.delete('/topics/:id', async (req, res, next) => {
+router.delete('/topics/:id', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const [r] = await pool.query('DELETE FROM topic WHERE id = ?', [Number(req.params.id)])
     if (!r.affectedRows) return fail(res, '不存在', 404)
@@ -1089,7 +1089,7 @@ router.delete('/topics/:id', async (req, res, next) => {
 })
 
 // 评价精华 / 取消精华
-router.put('/reviews/:id/essence', async (req, res, next) => {
+router.put('/reviews/:id/essence', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const id = Number(req.params.id)
     const isEssence = Number(req.body?.isEssence) === 1 ? 1 : 0
@@ -1129,7 +1129,7 @@ router.get('/invoices', async (req, res, next) => {
 })
 
 // 标记开票：pending → issued，生成模拟发票文件地址
-router.put('/invoices/:id', async (req, res, next) => {
+router.put('/invoices/:id', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const id = Number(req.params.id)
     const status = req.body?.status === 'issued' ? 'issued' : 'pending'
