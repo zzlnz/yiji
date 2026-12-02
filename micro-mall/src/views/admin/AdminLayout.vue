@@ -3,7 +3,6 @@ import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { getChatSessions } from '@/api/admin'
-import MusicToggle from '@/components/MusicToggle.vue'
 import { transitionName } from '@/utils/transition'
 
 const route = useRoute()
@@ -122,7 +121,6 @@ const onCommand = cmd => {
             <component :is="Component" />
           </transition>
         </router-view>
-        <MusicToggle />
       </el-main>
     </el-container>
   </el-container>
