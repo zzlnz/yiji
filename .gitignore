@@ -39,3 +39,8 @@ Desktop.ini
 .cache/
 .vite/
 .vitest/
+# 启动脚本生成
+.server.pid
+.vite.pid
+.server.log
+.vite.log
