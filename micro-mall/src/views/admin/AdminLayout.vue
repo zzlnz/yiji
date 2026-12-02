@@ -34,9 +34,11 @@ const navItems = [
 // 按角色过滤菜单
 const filteredNav = computed(() => navItems.filter(n => !n.roles || n.roles.includes(currentRole.value)))
 
-// 客服未读消息角标（轮询）
+// 客服未读消息角标（仅 admin/service 查询，其他角色 403）
 const unreadChat = ref(0)
+const canSeeChat = computed(() => ['admin', 'service'].includes(currentRole.value))
 const loadUnread = async () => {
+  if (!canSeeChat.value) return
   try {
     const list = await getChatSessions()
     unreadChat.value = list.reduce((s, x) => s + (Number(x.unread) || 0), 0)
@@ -54,7 +56,7 @@ const onResize = () => {
 onMounted(() => {
   window.addEventListener('resize', onResize)
   loadUnread()
-  unreadTimer = setInterval(loadUnread, 30000)
+  if (canSeeChat.value) unreadTimer = setInterval(loadUnread, 30000)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)

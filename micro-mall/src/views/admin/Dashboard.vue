@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 // echarts 按需引入：仅折线/柱状/饼图 + 必要组件，避免全量打包
 import * as echarts from 'echarts/core'

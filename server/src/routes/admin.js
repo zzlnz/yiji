@@ -831,7 +831,7 @@ router.delete('/reviews/:id', requireRole(['admin', 'operator']), async (req, re
 
 /* ============ 客服工作台 ============ */
 // 会话列表：每用户一条，含最后消息与未读数
-router.get('/chat/sessions', async (req, res, next) => {
+router.get('/chat/sessions', requireRole(['admin', 'service']), async (req, res, next) => {
   try {
     const [rows] = await pool.query(`
       SELECT c.user_id, u.nickname, u.avatar, u.phone,
@@ -847,7 +847,7 @@ router.get('/chat/sessions', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 // 某用户的全部消息（读取后标记已读）
-router.get('/chat/:userId', async (req, res, next) => {
+router.get('/chat/:userId', requireRole(['admin', 'service']), async (req, res, next) => {
   try {
     const uid = Number(req.params.userId)
     const [rows] = await pool.query('SELECT * FROM chat_record WHERE user_id = ? ORDER BY id ASC', [uid])
