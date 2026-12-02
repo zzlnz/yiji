@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { getProducts, getSeckillList, getBanners, getRecommend } from '@/api/shop'
@@ -26,6 +26,44 @@ const historyStore = useHistoryStore()
 const loading = ref(true)
 const error = ref(false)
 const refreshing = ref(false)
+
+// 榜单丰富化：4 个榜单 tabs
+const rankTab = ref('hot') // hot / spike / rating / new
+const rankLabels = { hot: '热销榜', spike: '飙升榜', rating: '好评榜', new: '新品榜' }
+const rankProducts = ref([]) // 当前 tab 数据
+const rankChanges = ref({}) // { [id]: { change: +3, reason: '618大促' } }
+
+// 真实榜单请求（后端已有）
+const fetchRank = async tab => {
+  if (tab === 'hot') return getProducts({ sort: 'sales', limit: 5 })
+  if (tab === 'new') return getProducts({ sort: 'newest', limit: 5 })
+  // 飙升/好评榜没有后端字段，复用热销榜 + 前端 mock
+  const hots = await getProducts({ sort: 'sales', limit: 10 })
+  if (tab === 'spike') {
+    const cuts = [2, 4, 1, 7, 0, -3, 5, 9, -2, 11]
+    rankChanges.value = {}
+    const reasons = ['首页力推', '618大促', '限时秒杀', '短视频爆火', '直播爆款', '好评反哺', '热搜加持', '跨店满减', '新品首发', '明星推荐']
+    hots.forEach((p, i) => {
+      rankChanges.value[p.id] = { change: cuts[i % cuts.length], reason: reasons[i % reasons.length] }
+    })
+    return hots.slice(0, 5)
+  }
+  if (tab === 'rating') {
+    // 好评榜：mock 好评率和上榜理由
+    rankChanges.value = {}
+    const reasons = ['好评率 98.6%', '晒图量破千', '老客复购率 62%', '短视频种草王', '小红书热评']
+    hots.slice(0, 5).forEach((p, i) => {
+      rankChanges.value[p.id] = { change: 0, reason: reasons[i] }
+    })
+    return hots.slice(0, 5)
+  }
+  return []
+}
+
+const loadRank = async () => {
+  try { rankProducts.value = await fetchRank(rankTab.value) } catch { rankProducts.value = [] }
+}
+watch(rankTab, loadRank)
 
 // 秒杀楼层
 const seckillList = ref([])
@@ -62,7 +100,8 @@ const grids = [
   { icon: 'new-arrival-o', text: '新品首发', to: '/search?filter=new' },
   { icon: 'fire-o', text: '热销榜单', to: '/search?filter=hot' },
   { icon: 'coupon-o', text: '优惠券', to: '/coupons' },
-  { icon: 'orders-o', text: '我的订单', to: '/orders' }
+  { icon: 'orders-o', text: '我的订单', to: '/orders' },
+  { icon: 'medal-o', text: '品牌馆', to: '/brands' }
 ]
 
 const onSearch = () => {
@@ -94,6 +133,7 @@ const load = async () => {
     guessLike.value = Array.isArray(recs) ? recs : []
     if (Array.isArray(bs) && bs.length) banners.value = bs
     tick()
+    loadRank()
   } catch {
     error.value = true
   } finally {
@@ -170,21 +210,34 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
         </div>
       </section>
 
-      <section class="section">
-        <div class="section-title">人气推荐 TOP5</div>
+      <section class="section rank-section">
+        <div class="section-title rank-head">
+          <span>榜单速递</span>
+        </div>
+        <van-tabs v-model:active="rankTab" animated class="rank-tabs">
+          <van-tab v-for="(label, key) in rankLabels" :key="key" :name="key" :title="label" />
+        </van-tabs>
         <div class="hot-list stagger">
           <div
-            v-for="(p, i) in hotProducts"
+            v-for="(p, i) in rankProducts"
             :key="p.id"
             class="hot-item"
             :style="{ '--i': i }"
             @click="router.push(`/product/${p.id}`)"
           >
             <span class="rank" :class="{ top: i < 3 }">{{ i + 1 }}</span>
+            <!-- 飙升榜/好评榜：排名变化 -->
+            <span v-if="rankChanges[p.id]" class="rank-change"
+              :class="{ up: rankChanges[p.id].change > 0, down: rankChanges[p.id].change < 0 }">
+              {{ rankChanges[p.id].change > 0 ? '↑' : rankChanges[p.id].change < 0 ? '↓' : '↔' }}
+              {{ Math.abs(rankChanges[p.id].change) || '' }}
+            </span>
             <img :src="p.image" :alt="p.name" loading="lazy" />
             <div class="info">
               <div class="name">{{ p.name }}</div>
               <div class="desc">{{ p.description }}</div>
+              <!-- 飙升榜：上榜理由 -->
+              <div v-if="rankChanges[p.id]?.reason" class="rank-reason">{{ rankChanges[p.id].reason }}</div>
               <div class="price-row">
                 <span class="price">{{ formatPrice(p.price) }}</span>
                 <span v-if="p.original_price" class="origin">{{ formatPrice(p.original_price) }}</span>
@@ -352,6 +405,26 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   background: linear-gradient(135deg, #fff1f0, #ffe8e6);
   border-radius: var(--radius-md);
   padding: 10px 12px;
+}
+/* 榜单丰富化 */
+.rank-section { padding-top: 4px; }
+.rank-head { margin-bottom: 0; }
+.rank-tabs { margin-top: 4px; }
+.rank-tabs .van-tabs__nav { background: var(--surface); border-radius: var(--radius-md); padding: 4px; }
+.rank-tabs .van-tab { font-size: 13px; }
+.hot-item .rank-change {
+  position: absolute; top: 8px; right: 8px;
+  font-size: 11px; font-weight: 600;
+  padding: 1px 4px; border-radius: 8px;
+  background: rgba(0,0,0,0.05);
+}
+.hot-item .rank-change.up { color: #f56c6c; background: rgba(245,108,108,0.12); }
+.hot-item .rank-change.down { color: #67c23a; background: rgba(103,194,58,0.12); }
+.hot-item .rank-change:empty { display: none; }
+.hot-item .rank-reason {
+  font-size: 11px; color: var(--brand); margin-top: 2px;
+  background: rgba(var(--brand-rgb,255,107,53),0.08); padding: 1px 6px; border-radius: 6px;
+  display: inline-block;
 }
 .sec-head {
   display: flex;

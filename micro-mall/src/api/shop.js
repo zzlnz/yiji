@@ -103,6 +103,9 @@ export const getTopic = id => request.get(`/topics/${id}`)
 // 评价点赞
 export const likeReview = id => request.post(`/reviews/${id}/like`)
 
+// 品牌馆（t23）
+export const getBrands = () => request.get('/brands')
+
 // 系统通知（t21 通知中心）
 export const getNotifications = params => request.get('/notifications', { params })
 export const markNotificationRead = id => request.put(`/notifications/${id}/read`)

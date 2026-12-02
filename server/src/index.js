@@ -111,6 +111,42 @@ app.get('/api/products/filters', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
+// 品牌馆：聚合查询每个品牌的商品数 + 排序
+app.get('/api/brands', async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT brand, COUNT(*) AS productCount, SUM(sales) AS salesTotal
+       FROM product WHERE brand <> '' AND is_on_sale = 1
+       GROUP BY brand ORDER BY productCount DESC, salesTotal DESC`
+    )
+    const ICONS = {
+      '潮流女装': '👗', '美妆护肤': '💄', '生鲜果蔬': '🥬', '品质手表': '⌚',
+      '珠宝配饰': '💎', '手机数码': '📱', '日用百货': '🧴', '户外运动': '🎒',
+      '休闲零食': '🍿', '饮料汽水': '🥤'
+    }
+    const STORIES = {
+      '潮流女装': '专注都市白领女性穿搭，每季上新 50+ 款，品质面料、精致剪裁。',
+      '美妆护肤': '精选全球口碑美妆，正品保证，假一赔十。',
+      '生鲜果蔬': '产地直采，24 小时冷链配送，新鲜到家。',
+      '品质手表': '瑞士机芯、日本品牌，支持全国联保。',
+      '珠宝配饰': '925 银饰、天然水晶，每一件都是独特的小确幸。',
+      '手机数码': '正品行货、全网最低，碎屏无忧服务。',
+      '日用百货': '家居好物一站购，性价比之选。',
+      '户外运动': '专业装备，硬核品质，陪你征服每一座山。',
+      '休闲零食': '网红零食、童年味道，嘴馋必备。',
+      '饮料汽水': '冰镇一下，快乐一夏！'
+    }
+    const list = rows.map(r => ({
+      name: r.brand,
+      icon: ICONS[r.brand] || '🏷️',
+      productCount: r.productCount,
+      salesTotal: Number(r.salesTotal || 0),
+      story: STORIES[r.brand] || `${r.brand}：品质之选`
+    }))
+    ok(res, { list, total: list.length })
+  } catch (e) { next(e) }
+})
+
 // 按 ID 批量取商品（收藏/浏览历史页用），保持传入顺序，仅返回在售商品
 app.get('/api/products/batch', async (req, res, next) => {
   try {
