@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { getChatSessions } from '@/api/admin'
@@ -9,24 +9,30 @@ import { transitionName } from '@/utils/transition'
 const route = useRoute()
 const router = useRouter()
 const user = useUserStore()
+const currentRole = computed(() => user.role || 'admin')
 
+// 每个菜单声明 roles，仅这些角色可见；缺省 roles 表示对所有后台角色可见
+const ALL_ADMIN = ['admin', 'operator', 'service', 'readonly']
 const navItems = [
-  { path: '/admin/dashboard', label: '首页' },
-  { path: '/admin/categories', label: '分类管理' },
-  { path: '/admin/products', label: '商品管理' },
-  { path: '/admin/orders', label: '订单管理' },
-  { path: '/admin/after-sales', label: '售后管理' },
-  { path: '/admin/users', label: '用户管理' },
-  { path: '/admin/coupons', label: '优惠券管理' },
-  { path: '/admin/seckill', label: '秒杀活动' },
-  { path: '/admin/banners', label: '轮播管理' },
-  { path: '/admin/articles', label: '资讯管理' },
-  { path: '/admin/topics', label: '专题管理' },
-  { path: '/admin/reviews', label: '评价审核' },
-  { path: '/admin/invoices', label: '发票管理' },
-  { path: '/admin/service', label: '客服工作台' },
-  { path: '/admin/profile', label: '个人中心' }
+  { path: '/admin/dashboard',  label: '首页' },
+  { path: '/admin/categories', label: '分类管理', roles: ['admin', 'operator'] },
+  { path: '/admin/products',   label: '商品管理', roles: ['admin', 'operator'] },
+  { path: '/admin/orders',     label: '订单管理' },
+  { path: '/admin/after-sales',label: '售后管理', roles: ['admin', 'service'] },
+  { path: '/admin/users',      label: '用户管理' },
+  { path: '/admin/coupons',    label: '优惠券管理', roles: ['admin', 'operator'] },
+  { path: '/admin/seckill',    label: '秒杀活动', roles: ['admin', 'operator'] },
+  { path: '/admin/banners',    label: '轮播管理', roles: ['admin', 'operator'] },
+  { path: '/admin/articles',   label: '资讯管理', roles: ['admin', 'operator'] },
+  { path: '/admin/topics',     label: '专题管理', roles: ['admin', 'operator'] },
+  { path: '/admin/reviews',    label: '评价审核', roles: ['admin', 'service', 'operator'] },
+  { path: '/admin/invoices',   label: '发票管理' },
+  { path: '/admin/service',    label: '客服工作台', roles: ['admin', 'service'] },
+  { path: '/admin/logs',       label: '操作日志' },
+  { path: '/admin/profile',    label: '个人中心' }
 ]
+// 按角色过滤菜单
+const filteredNav = computed(() => navItems.filter(n => !n.roles || n.roles.includes(currentRole.value)))
 
 // 客服未读消息角标（轮询）
 const unreadChat = ref(0)
@@ -83,7 +89,7 @@ const onCommand = cmd => {
         active-text-color="var(--on-brand)"
         @select="onMenuSelect"
       >
-        <el-menu-item v-for="n in navItems" :key="n.path" :index="n.path">
+        <el-menu-item v-for="n in filteredNav" :key="n.path" :index="n.path">
           {{ n.label }}
           <span v-if="n.path === '/admin/service' && unreadChat > 0" class="nav-badge">{{ unreadChat > 99 ? '99+' : unreadChat }}</span>
         </el-menu-item>

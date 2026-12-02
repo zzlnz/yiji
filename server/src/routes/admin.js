@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import bcrypt from 'bcryptjs'
 import { pool } from '../db.js'
-import { authRequired } from '../middleware/auth.js'
+import { authRequired, requireRole } from '../middleware/auth.js'
 import { parseSpecGroups } from '../utils/sku.js'
 import { changePoints } from '../utils/wallet.js'
 
@@ -10,6 +10,23 @@ router.use(authRequired('admin'))
 
 const ok = (res, data) => res.json({ code: 0, message: 'ok', data })
 const fail = (res, message, status = 400) => res.status(status).json({ code: status, message })
+
+// 操作日志辅助：admin 关键操作后调用 logAction(req, 'action', 'target', { detail })
+const logAction = async (req, action, target = '', detail = null) => {
+  try {
+    await pool.query(
+      'INSERT INTO admin_log (admin_id, admin_name, action, target, detail, ip) VALUES (?, ?, ?, ?, ?, ?)',
+      [
+        req.user.id,
+        req.user.username,
+        action.slice(0, 80),
+        String(target || '').slice(0, 100),
+        detail ? JSON.stringify(detail).slice(0, 2000) : null,
+        (req.headers['x-forwarded-for'] || req.ip || '').slice(0, 40)
+      ]
+    )
+  } catch (e) { console.warn('[admin-log]', e.message) }
+}
 
 // 同步商品 SKU：有 id 更新、无 id 新增，未在列表中的删除；有 SKU 时回写商品总库存 / 起步价
 const syncSkus = async (productId, skus) => {
@@ -1123,6 +1140,50 @@ router.put('/invoices/:id', async (req, res, next) => {
     const [r] = await pool.query(sql, params)
     if (!r.affectedRows) return fail(res, '发票记录不存在', 404)
     ok(res, { id, status })
+  } catch (e) { next(e) }
+})
+
+// ===== 操作日志接口 =====
+router.get('/logs', async (req, res, next) => {
+  try {
+    const { page = 1, pageSize = 20, action = '', keyword = '' } = req.query
+    const p = Math.max(1, Number(page) || 1)
+    const ps = Math.min(100, Math.max(1, Number(pageSize) || 20))
+    const offset = (p - 1) * ps
+
+    let sql = 'SELECT id, admin_id, admin_name, action, target, detail, ip, created_at FROM admin_log WHERE 1=1'
+    const params = []
+    if (action) { sql += ' AND action LIKE ?'; params.push(`%${action}%`) }
+    if (keyword) { sql += ' AND (admin_name LIKE ? OR target LIKE ?)'; params.push(`%${keyword}%`, `%${keyword}%`) }
+    sql += ' ORDER BY id DESC LIMIT ? OFFSET ?'
+    params.push(ps, offset)
+
+    const [list] = await pool.query(sql, params)
+    const [[{ total }]] = await pool.query(sql.replace(/SELECT .* FROM/, 'SELECT COUNT(*) AS total FROM').replace(/\s+ORDER BY.*$/, ''), params.slice(0, -2))
+    ok(res, { list, total, page: p, pageSize: ps })
+  } catch (e) { next(e) }
+})
+
+// ===== 后台账号（多角色管理）=====
+router.get('/admins', requireRole(['admin']), async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      'SELECT id, username, nickname, role, login_time, login_place, created_at FROM admin_user ORDER BY id'
+    )
+    ok(res, rows)
+  } catch (e) { next(e) }
+})
+
+router.patch('/admins/:id/role', requireRole(['admin']), async (req, res, next) => {
+  try {
+    const allowed = new Set(['admin', 'operator', 'service', 'readonly'])
+    const role = String(req.body?.role || '')
+    if (!allowed.has(role)) return fail(res, '无效的角色值')
+    // 不能改自己的角色
+    if (Number(req.params.id) === req.user.id) return fail(res, '不能修改自己的角色', 403)
+    await pool.query('UPDATE admin_user SET role = ? WHERE id = ?', [role, req.params.id])
+    await logAction(req, 'update_admin_role', `admin_id=${req.params.id}`, { role })
+    ok(res, { id: req.params.id, role })
   } catch (e) { next(e) }
 })
 

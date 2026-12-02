@@ -63,14 +63,14 @@ router.post('/admin/login', async (req, res, next) => {
     const loginPlaceChanged = !!admin.login_place && admin.login_place !== newPlace
     await pool.query('UPDATE admin_user SET login_time = NOW(), login_place = ? WHERE id = ?', [newPlace, admin.id])
     ok(res, {
-      token: signToken({ id: admin.id, username: admin.username, role: 'admin' }),
-      refreshToken: signRefresh({ id: admin.id, username: admin.username, role: 'admin' }),
+      token: signToken({ id: admin.id, username: admin.username, role: admin.role }),
+      refreshToken: signRefresh({ id: admin.id, username: admin.username, role: admin.role }),
       loginPlaceChanged,
       userInfo: {
         id: admin.id,
         username: admin.username,
         nickname: admin.nickname,
-        role: 'admin',
+        role: admin.role,
         avatar: admin.avatar,
         loginTime: new Date().toISOString(),
         loginPlace: newPlace

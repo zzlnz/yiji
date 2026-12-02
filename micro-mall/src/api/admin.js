@@ -107,3 +107,8 @@ export const setReviewEssence = (id, isEssence) => request.put(`/admin/reviews/$
 // 发票管理
 export const getAdminInvoices = params => request.get('/admin/invoices', { params })
 export const issueInvoice = (id, data) => request.put(`/admin/invoices/${id}`, data)
+
+// 操作日志 / 多角色管理（t25）
+export const getAdminLogs = params => request.get('/admin/logs', { params })
+export const getAdminAdmins = () => request.get('/admin/admins')
+export const updateAdminRole = (id, role) => request.patch(`/admin/admins/${id}/role`, { role })
