@@ -79,6 +79,9 @@ router.post('/categories', requireRole(['admin', 'operator']), async (req, res, 
   try {
     const { name, parentId = null, image = '' } = req.body || {}
     if (!name) return fail(res, '分类名称不能为空')
+    // 同级重名校验
+    const [dup] = await pool.query('SELECT id FROM category WHERE parent_id <=> ? AND name = ?', [parentId || null, name])
+    if (dup.length) return fail(res, '同级分类名称已存在')
     let level = 1
     let code
     if (parentId) {
@@ -107,6 +110,12 @@ router.put('/categories/:id', requireRole(['admin', 'operator']), async (req, re
     const [rows] = await pool.query('SELECT * FROM category WHERE id = ?', [req.params.id])
     if (!rows.length) return fail(res, '分类不存在', 404)
     if (!name) return fail(res, '分类名称不能为空')
+    // 同级重名校验（排除自身）
+    const [dup] = await pool.query(
+      'SELECT id FROM category WHERE parent_id <=> ? AND name = ? AND id != ?',
+      [rows[0].parent_id, name, req.params.id]
+    )
+    if (dup.length) return fail(res, '同级分类名称已存在')
     await pool.query('UPDATE category SET name = ?, image = ?, sort = ? WHERE id = ?',
       [name, image ?? rows[0].image, sort ?? rows[0].sort, req.params.id])
     ok(res, null)
