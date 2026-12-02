@@ -106,6 +106,10 @@ export const likeReview = id => request.post(`/reviews/${id}/like`)
 // 品牌馆（t23）
 export const getBrands = () => request.get('/brands')
 
+// 商品问答（问大家）
+export const getProductQA = id => request.get(`/products/${id}/qa`)
+export const askQuestion = (id, question) => request.post(`/products/${id}/qa`, { question })
+
 // 系统通知（t21 通知中心）
 export const getNotifications = params => request.get('/notifications', { params })
 export const markNotificationRead = id => request.put(`/notifications/${id}/read`)

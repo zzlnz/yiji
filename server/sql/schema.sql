@@ -391,3 +391,17 @@ CREATE TABLE IF NOT EXISTS topic (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   KEY idx_status_sort (status, sort)
 ) ENGINE=InnoDB;
+
+-- 商品问答（问大家）
+CREATE TABLE IF NOT EXISTS product_qa (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  product_id INT NOT NULL,
+  user_id INT NULL COMMENT '提问者',
+  question VARCHAR(500) NOT NULL,
+  answer VARCHAR(500) NOT NULL DEFAULT '',
+  answer_by VARCHAR(20) NOT NULL DEFAULT '' COMMENT '商家 / 买家昵称',
+  is_answered TINYINT NOT NULL DEFAULT 0 COMMENT '0 未答 1 已答',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  answered_at DATETIME NULL,
+  KEY idx_product (product_id)
+) ENGINE=InnoDB;

@@ -147,6 +147,62 @@ app.get('/api/brands', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
+// 商品问答（问大家）
+app.get('/api/products/:id/qa', async (req, res, next) => {
+  try {
+    const { limit = 20 } = req.query
+    const [list] = await pool.query(
+      `SELECT q.id, q.question, q.answer, q.answer_by, q.is_answered, q.created_at, q.answered_at,
+        u.nickname AS asker_name
+       FROM product_qa q LEFT JOIN user u ON u.id = q.user_id
+       WHERE q.product_id = ? ORDER BY q.is_answered DESC, q.id DESC LIMIT ?`,
+      [req.params.id, Math.min(Number(limit) || 20, 50)]
+    )
+    ok(res, { list })
+  } catch (e) { next(e) }
+})
+
+app.post('/api/products/:id/qa', async (req, res, next) => {
+  try {
+    const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
+    let userId = null
+    if (token) {
+      try {
+        const jwt = await import('jsonwebtoken')
+        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'micro-mall-secret')
+        userId = decoded.role === 'user' ? decoded.id : null
+      } catch {}
+    }
+    const { question } = req.body || {}
+    if (!question || String(question).trim().length < 3) {
+      return res.status(400).json({ code: 400, message: '问题至少 3 个字' })
+    }
+    const [r] = await pool.query(
+      'INSERT INTO product_qa (product_id, user_id, question) VALUES (?, ?, ?)',
+      [req.params.id, userId, String(question).trim().slice(0, 500)]
+    )
+    // 50% 概率自动给一个"模拟已购买家"的回答，丰富问答体验
+    if (Math.random() > 0.5) {
+      const ANSWERS = [
+        '质量不错，值得购买！',
+        '我买过，挺好的，推荐。',
+        '性价比高，这个价格很划算。',
+        '做工一般吧，一分钱一分货。',
+        '物流快，包装也不错。',
+        '颜色跟图片基本一致。'
+      ]
+      const NICKS = ['已购买家 小美', '已购买家 阿杰', '已购买家 小王', '已购买家 静静']
+      const answer = ANSWERS[Math.floor(Math.random() * ANSWERS.length)]
+      const nick = NICKS[Math.floor(Math.random() * NICKS.length)]
+      await pool.query(
+        'UPDATE product_qa SET answer = ?, answer_by = ?, is_answered = 1, answered_at = NOW() WHERE id = ?',
+        [answer, nick, r.insertId]
+      )
+    }
+    ok(res, { id: r.insertId })
+  } catch (e) { next(e) }
+})
+
 // 按 ID 批量取商品（收藏/浏览历史页用），保持传入顺序，仅返回在售商品
 app.get('/api/products/batch', async (req, res, next) => {
   try {

@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showImagePreview } from 'vant'
-import { getProduct, getProductReviews, getSeckillByProduct, likeReview } from '@/api/shop'
+import { getProduct, getProductReviews, getSeckillByProduct, likeReview, getProductQA, askQuestion } from '@/api/shop'
 import { formatPrice, formatTime, formatSku } from '@/utils/format'
 import { sanitizeHtml } from '@/utils/sanitize'
 import { useCartStore } from '@/stores/cart'
@@ -114,6 +114,32 @@ const initSelection = () => {
 
 const isFav = computed(() => !!product.value && fav.isFav(product.value.id))
 const reviewTabTitle = computed(() => (reviews.value.count ? `评价(${reviews.value.count})` : '评价'))
+
+// 商品问答
+const qa = ref({ list: [] })
+const qaCount = computed(() => qa.value.list.length)
+const qaTabTitle = computed(() => qaCount.value ? `问大家(${qaCount.value})` : '问大家')
+const showAsk = ref(false)
+const askContent = ref('')
+const loadQA = async () => {
+  if (!product.value?.id) return
+  try {
+    const data = await getProductQA(product.value.id)
+    qa.value.list = data.list || []
+  } catch {}
+}
+const submitQA = async () => {
+  const q = askContent.value.trim()
+  if (q.length < 3) { showToast('问题至少 3 个字'); return }
+  try {
+    await askQuestion(product.value.id, q)
+    showToast('提问成功，等待买家解答～')
+    showAsk.value = false
+    askContent.value = ''
+    await loadQA()
+  } catch (e) { showToast(e?.response?.data?.message || '提交失败') }
+}
+
 const favBeat = ref(false)
 const toggleFav = () => {
   const nowFav = fav.toggle(product.value.id)
@@ -200,13 +226,15 @@ const load = async () => {
   loading.value = true
   error.value = false
   try {
-    const [p, rv, sk] = await Promise.all([
+    const [p, rv, sk, qaRes] = await Promise.all([
       getProduct(route.params.id),
       getProductReviews(route.params.id).catch(() => null),
-      getSeckillByProduct(route.params.id).catch(() => null)
+      getSeckillByProduct(route.params.id).catch(() => null),
+      getProductQA(route.params.id).catch(() => null)
     ])
     product.value = p
     seckill.value = sk || null
+    qa.value.list = qaRes?.list || []
     history.add(p.id)
     initSelection()
     if (rv) reviews.value = rv
@@ -322,7 +350,47 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
             <div v-if="!reviews.list.length" class="no-review">暂无评价，购买后快来抢首评</div>
           </div>
         </van-tab>
+        <van-tab :title="qaTabTitle">
+          <div class="qa-box">
+            <div class="qa-head" @click="showAsk = true">
+              <input v-model="askContent" class="qa-input" placeholder="有疑问？快来问问大家～" readonly />
+            </div>
+            <div v-if="qa.list.length">
+              <div v-for="q in qa.list" :key="q.id" class="qa-item">
+                <div class="q-line">
+                  <van-icon name="chat-o" />
+                  <span class="q-user">{{ q.asker_name || '匿名买家' }}</span>
+                  <span class="q-time">{{ formatTime(q.created_at) }}</span>
+                </div>
+                <div class="q-text">{{ q.question }}</div>
+                <div v-if="q.is_answered" class="a-block">
+                  <div class="a-line">
+                    <van-tag :type="q.answer_by?.includes('客服') ? 'primary' : 'success'" size="medium">
+                      {{ q.answer_by || '热心买家' }}
+                    </van-tag>
+                  </div>
+                  <div class="a-text">{{ q.answer }}</div>
+                </div>
+                <div v-else class="a-block pending">
+                  <van-tag type="warning" size="medium">等待回答</van-tag>
+                </div>
+              </div>
+            </div>
+            <div v-else class="no-review">暂无问答，快来抢首问～</div>
+          </div>
+        </van-tab>
       </van-tabs>
+
+      <!-- 提问弹窗 -->
+      <van-dialog v-model:show="showAsk" title="向大家提问" show-cancel-button>
+        <template #default>
+          <textarea v-model="askContent" class="qa-textarea" maxlength="200" rows="3" placeholder="请描述你的问题，例如：身高 165 穿什么码？" />
+        </template>
+        <template #footer>
+          <van-button size="small" @click="showAsk = false">取消</van-button>
+          <van-button size="small" type="primary" @click="submitQA">提交</van-button>
+        </template>
+      </van-dialog>
 
       <van-action-bar>
         <van-action-bar-icon icon="chat-o" text="客服" @click="router.push('/message')" />
@@ -706,4 +774,18 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
   font-size: 13px;
   padding: 32px 0;
 }
+/* 问大家 */
+.qa-head { background: var(--fill-1); border-radius: 20px; padding: 8px 14px; margin: 6px 0 12px; }
+.qa-input { width: 100%; border: none; background: transparent; outline: none; font-size: 13px; color: var(--text-2); cursor: pointer; }
+.qa-item { padding: 12px 0; border-bottom: 1px solid var(--border-1); }
+.qa-item:last-child { border-bottom: none; }
+.q-line { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-4); margin-bottom: 4px; }
+.q-line .van-icon { font-size: 13px; color: var(--brand); }
+.q-time { margin-left: auto; }
+.q-text { font-size: 14px; color: var(--text-1); line-height: 1.55; margin-bottom: 8px; }
+.a-block { background: var(--fill-1); border-radius: var(--radius-sm); padding: 8px 12px; }
+.a-block.pending { text-align: center; padding: 6px 0; }
+.a-line { margin-bottom: 4px; }
+.a-text { font-size: 13px; color: var(--text-2); line-height: 1.5; }
+.qa-textarea { width: 100%; border: 1px solid var(--border-2); border-radius: var(--radius-sm); padding: 8px; font-size: 14px; resize: none; outline: none; }
 </style>
