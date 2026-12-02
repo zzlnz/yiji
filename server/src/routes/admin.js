@@ -200,10 +200,26 @@ router.post('/products/batch', requireRole(['admin', 'operator']), async (req, r
     if (!Array.isArray(ids) || !ids.length) return fail(res, '请先选择商品')
     if (!['onSale', 'offSale', 'delete'].includes(action)) return fail(res, '不支持的批量操作')
     if (action === 'delete') {
+      // 校验历史订单引用（order_item 不能删）
+      const [[{ refCount }]] = await pool.query(
+        `SELECT COUNT(DISTINCT product_id) AS refCount FROM order_item WHERE product_id IN (?)`,
+        [ids]
+      )
+      if (refCount > 0) {
+        const [refs] = await pool.query(
+          `SELECT p.id, p.name FROM order_item oi JOIN product p ON p.id = oi.product_id WHERE oi.product_id IN (?) GROUP BY p.id`,
+          [ids]
+        )
+        const names = refs.map(r => `${r.id}-${r.name}`).join(', ')
+        return fail(res, `以下商品存在历史订单，无法删除：${names}`, 400)
+      }
       await pool.query('DELETE FROM product_image WHERE product_id IN (?)', [ids])
       await pool.query('DELETE FROM product_sku WHERE product_id IN (?)', [ids])
       await pool.query('DELETE FROM cart_item WHERE product_id IN (?)', [ids])
+      await pool.query('DELETE FROM product_qa WHERE product_id IN (?)', [ids])
+      await pool.query('DELETE FROM review WHERE product_id IN (?)', [ids])
       await pool.query('DELETE FROM product WHERE id IN (?)', [ids])
+      await logAction(req, 'batch_delete_products', `${ids.length} products`, { ids })
     } else {
       await pool.query('UPDATE product SET is_on_sale = ? WHERE id IN (?)', [action === 'onSale' ? 1 : 0, ids])
     }
@@ -243,10 +259,19 @@ router.put('/products/:id', requireRole(['admin', 'operator']), async (req, res,
 
 router.delete('/products/:id', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
+    // 校验历史订单引用
+    const [[{ cnt }]] = await pool.query(
+      `SELECT COUNT(*) AS cnt FROM order_item WHERE product_id = ?`,
+      [req.params.id]
+    )
+    if (cnt > 0) return fail(res, `商品存在历史订单(${cnt}条)，无法删除`, 400)
     await pool.query('DELETE FROM product_image WHERE product_id = ?', [req.params.id])
     await pool.query('DELETE FROM product_sku WHERE product_id = ?', [req.params.id])
     await pool.query('DELETE FROM cart_item WHERE product_id = ?', [req.params.id])
+    await pool.query('DELETE FROM product_qa WHERE product_id = ?', [req.params.id])
+    await pool.query('DELETE FROM review WHERE product_id = ?', [req.params.id])
     await pool.query('DELETE FROM product WHERE id = ?', [req.params.id])
+    await logAction(req, 'delete_product', `product#${req.params.id}`)
     ok(res, null)
   } catch (e) { next(e) }
 })
