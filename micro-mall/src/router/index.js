@@ -28,6 +28,9 @@ const router = createRouter({
   }
 })
 
+// 后台合法角色集合（与后端 ADMIN_ROLES 同步）
+const ADMIN_ROLES = new Set(['admin', 'operator', 'service', 'readonly'])
+
 // 路由守卫：meta.requiresAuth = 'admin' | 'user'，未登录或角色不符重定向到对应登录页
 router.beforeEach((to, from) => {
   // 转场方向在渲染前确定，避免首帧误用旧方向
@@ -41,14 +44,17 @@ router.beforeEach((to, from) => {
     role = ''
   }
   if (required) {
-    if (!token || (required !== true && role !== required)) {
+    let ok = !!token
+    if (required === 'admin') ok = ok && ADMIN_ROLES.has(role)
+    else if (required === 'user') ok = ok && role === 'user'
+    if (!ok) {
       return { path: required === 'admin' ? '/admin/login' : '/login', query: { redirect: to.fullPath } }
     }
     return true
   }
   // 已登录再访问登录页，直接回对应端首页
   if (to.path === '/login' && token && role === 'user') return '/'
-  if (to.path === '/admin/login' && token && role === 'admin') return '/admin/dashboard'
+  if (to.path === '/admin/login' && token && ADMIN_ROLES.has(role)) return '/admin/dashboard'
   return true
 })
 

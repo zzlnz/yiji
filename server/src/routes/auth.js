@@ -150,7 +150,8 @@ router.post('/refresh', async (req, res, next) => {
     let payload
     try { payload = jwt.verify(token, config.jwtSecret) } catch { return fail(res, '登录已过期，请重新登录', 401) }
     if (payload.type !== 'refresh') return fail(res, '无效的刷新凭证', 401)
-    const isAdmin = payload.role === 'admin'
+    const ADMIN_ROLES = new Set(['admin', 'operator', 'service', 'readonly'])
+    const isAdmin = ADMIN_ROLES.has(payload.role)
     const table = isAdmin ? 'admin_user' : 'user'
     const [rows] = await pool.query(`SELECT id, username${isAdmin ? '' : ', status'} FROM ${table} WHERE id = ?`, [payload.id])
     const u = rows[0]
@@ -193,7 +194,9 @@ router.put('/password', authRequired('user'), async (req, res, next) => {
 // 当前登录者信息（双端通用，按角色查对应表）
 router.get('/profile', authRequired(), async (req, res, next) => {
   try {
-    const isAdmin = req.user.role === 'admin'
+    // 所有后台角色都查 admin_user 表
+    const ADMIN_ROLES = new Set(['admin', 'operator', 'service', 'readonly'])
+    const isAdmin = ADMIN_ROLES.has(req.user.role)
     const cols = isAdmin
       ? 'id, username, nickname, avatar, role, login_time, login_place'
       : 'id, username, nickname, avatar, phone'
