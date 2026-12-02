@@ -102,3 +102,8 @@ export const getTopic = id => request.get(`/topics/${id}`)
 
 // 评价点赞
 export const likeReview = id => request.post(`/reviews/${id}/like`)
+
+// 系统通知（t21 通知中心）
+export const getNotifications = params => request.get('/notifications', { params })
+export const markNotificationRead = id => request.put(`/notifications/${id}/read`)
+export const markAllNotificationsRead = () => request.put('/notifications/read-all')

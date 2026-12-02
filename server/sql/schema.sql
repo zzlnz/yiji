@@ -151,6 +151,18 @@ CREATE TABLE invoice (
   KEY idx_status (status)
 ) ENGINE=InnoDB;
 
+CREATE TABLE notification (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  user_id INT NOT NULL,
+  type VARCHAR(20) NOT NULL DEFAULT 'order' COMMENT 'order 订单 / coupon 优惠券 / activity 活动',
+  title VARCHAR(100) NOT NULL DEFAULT '',
+  content VARCHAR(500) NOT NULL DEFAULT '',
+  is_read TINYINT NOT NULL DEFAULT 0 COMMENT '0 未读 1 已读',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_user_read (user_id, is_read),
+  KEY idx_user_created (user_id, created_at)
+) ENGINE=InnoDB;
+
 CREATE TABLE review (
   id INT PRIMARY KEY AUTO_INCREMENT,
   order_id INT NOT NULL,
