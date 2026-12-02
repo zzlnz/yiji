@@ -143,6 +143,24 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
         </div>
       </section>
 
+      <!-- 拼团 / 砍价 快捷入口 -->
+      <section class="section group-bargain-entry">
+        <div class="gb-card gb-group" @click="router.push('/group-buy')">
+          <div class="gb-text">
+            <div class="gb-title">拼团专区</div>
+            <div class="gb-sub">2 人成团 · 立省 50+</div>
+          </div>
+          <div class="gb-emoji">👥</div>
+        </div>
+        <div class="gb-card gb-bargain" @click="router.push('/bargain')">
+          <div class="gb-text">
+            <div class="gb-title">好友砍价</div>
+            <div class="gb-sub">砍到底价免费拿</div>
+          </div>
+          <div class="gb-emoji">⚔️</div>
+        </div>
+      </section>
+
       <section class="section">
         <div class="section-title">每周上新</div>
         <div class="new-scroll stagger">
@@ -306,6 +324,29 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   margin-left: auto;
   font-size: 11px;
   color: var(--text-5);
+}
+/* 拼团砍价入口 */
+.group-bargain-entry {
+  margin-top: 4px; padding: 0 12px;
+  display: flex; gap: 10px;
+}
+.group-bargain-entry .gb-card {
+  flex: 1; border-radius: var(--radius-lg);
+  padding: 14px; display: flex; align-items: center; gap: 10px;
+  position: relative; overflow: hidden; color: #fff;
+  cursor: pointer; transition: transform .15s;
+}
+.group-bargain-entry .gb-card:active { transform: scale(0.97); }
+.group-bargain-entry .gb-group {
+  background: linear-gradient(135deg, #ff6a88, #ff99ac);
+}
+.group-bargain-entry .gb-bargain {
+  background: linear-gradient(135deg, #ff9966, #ff5e62);
+}
+.group-bargain-entry .gb-title { font-size: 15px; font-weight: 700; }
+.group-bargain-entry .gb-sub { font-size: 11px; opacity: 0.9; margin-top: 2px; }
+.group-bargain-entry .gb-emoji {
+  font-size: 32px; position: absolute; right: 10px; bottom: 6px; opacity: 0.85;
 }
 .seckill-floor {
   background: linear-gradient(135deg, #fff1f0, #ffe8e6);
