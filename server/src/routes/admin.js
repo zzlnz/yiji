@@ -216,14 +216,19 @@ router.put('/products/:id', async (req, res, next) => {
     const b = req.body || {}
     const [rows] = await pool.query('SELECT * FROM product WHERE id = ?', [req.params.id])
     if (!rows.length) return fail(res, '商品不存在', 404)
-    if (!b.name || !b.categoryId || b.price === undefined) return fail(res, '名称/分类/价格不能为空')
+    // 字段存在时才校验（允许只更新 stock/price 等局部字段）
+    if (b.name !== undefined && !b.name) return fail(res, '名称不能为空')
+    if (b.categoryId !== undefined && !b.categoryId) return fail(res, '分类不能为空')
+    if (b.price !== undefined && b.price === null) return fail(res, '价格不能为空')
+    const r = rows[0]
     await pool.query(
       `UPDATE product SET name=?, price=?, original_price=?, category_id=?, stock=?, freight=?, brand=?, specs=?, description=?, video_url=?, rich_detail=?, image=?, is_new=?, is_hot=?, is_on_sale=? WHERE id=?`,
-      [b.name, b.price, b.originalPrice || null, b.categoryId, b.stock ?? rows[0].stock, b.freight ?? rows[0].freight,
-        b.brand ?? rows[0].brand, b.specs ?? rows[0].specs, b.description ?? rows[0].description,
-        b.videoUrl ?? rows[0].video_url, b.richDetail ?? rows[0].rich_detail,
-        b.image ?? rows[0].image, b.isNew ? 1 : 0, b.isHot ? 1 : 0,
-        b.isOnSale === undefined ? rows[0].is_on_sale : (b.isOnSale ? 1 : 0), req.params.id]
+      [b.name ?? r.name, b.price ?? r.price, b.originalPrice ?? r.original_price, b.categoryId ?? r.category_id,
+        b.stock ?? r.stock, b.freight ?? r.freight, b.brand ?? r.brand, b.specs ?? r.specs,
+        b.description ?? r.description, b.videoUrl ?? r.video_url, b.richDetail ?? r.rich_detail,
+        b.image ?? r.image, b.isNew === undefined ? r.is_new : (b.isNew ? 1 : 0),
+        b.isHot === undefined ? r.is_hot : (b.isHot ? 1 : 0),
+        b.isOnSale === undefined ? r.is_on_sale : (b.isOnSale ? 1 : 0), req.params.id]
     )
     if (Array.isArray(b.album)) {
       await pool.query('DELETE FROM product_image WHERE product_id = ?', [req.params.id])
