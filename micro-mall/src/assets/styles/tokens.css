@@ -182,3 +182,72 @@
   --surface-glass: rgba(255, 253, 247, 0.92);
   --chat-user-bubble: #f0e6c8;
 }
+
+/* ===== 海洋蓝：清爽商务蓝调 ===== */
+[data-theme='ocean'] {
+  --brand: #1989fa;
+  --brand-light: #4da3ff;
+  --brand-soft: #e6f4ff;
+  --brand-gradient: linear-gradient(135deg, #4da3ff, #1989fa);
+  --neutral-gradient: linear-gradient(135deg, #4da3ff, #1e5fc0);
+
+  --text-1: #0f1d2d;
+  --text-2: #1e3a5f;
+  --text-3: #4a6889;
+  --text-4: #8a9bb0;
+  --text-5: #c0cbdb;
+  --border-1: #e1ecf7;
+  --border-2: #d4e1ee;
+  --fill-1: #f2f7fc;
+  --fill-2: #e8eff7;
+  --fill-3: #dde6f0;
+  --surface: #ffffff;
+  --surface-glass: rgba(255, 255, 255, 0.92);
+  --chat-user-bubble: #1989fa;
+}
+
+/* ===== 森林绿：自然活力绿调 ===== */
+[data-theme='forest'] {
+  --brand: #07c160;
+  --brand-light: #2bb673;
+  --brand-soft: #e8faf0;
+  --brand-gradient: linear-gradient(135deg, #2bb673, #07c160);
+  --neutral-gradient: linear-gradient(135deg, #2bb673, #05984f);
+
+  --text-1: #0d2818;
+  --text-2: #1a4a2a;
+  --text-3: #3d7a50;
+  --text-4: #7aa085;
+  --text-5: #b8cfbf;
+  --border-1: #e1f2e7;
+  --border-2: #d4e8dc;
+  --fill-1: #f2faf5;
+  --fill-2: #e8f5ec;
+  --fill-3: #ddefd4;
+  --surface: #ffffff;
+  --surface-glass: rgba(255, 255, 255, 0.92);
+  --chat-user-bubble: #07c160;
+}
+
+/* ===== 极简灰：中性克制灰调 ===== */
+[data-theme='minimal'] {
+  --brand: #323233;
+  --brand-light: #646566;
+  --brand-soft: #f2f3f5;
+  --brand-gradient: linear-gradient(135deg, #646566, #323233);
+  --neutral-gradient: linear-gradient(135deg, #8a8b8d, #48494a);
+
+  --text-1: #171717;
+  --text-2: #323233;
+  --text-3: #646566;
+  --text-4: #969799;
+  --text-5: #c8c9cc;
+  --border-1: #ebedf0;
+  --border-2: #e5e6eb;
+  --fill-1: #f7f8fa;
+  --fill-2: #f2f3f5;
+  --fill-3: #ededed;
+  --surface: #ffffff;
+  --surface-glass: rgba(255, 255, 255, 0.92);
+  --chat-user-bubble: #323233;
+}

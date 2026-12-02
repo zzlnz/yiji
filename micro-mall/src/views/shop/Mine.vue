@@ -23,10 +23,13 @@ onMounted(async () => {
 
 const showTheme = ref(false)
 const themeOptions = [
-  { key: 'light', name: '经典浅色', desc: '默认清爽配色' },
-  { key: 'dark', name: '深色模式', desc: '夜间护眼，沉浸购物' },
-  { key: 'system', name: '跟随系统', desc: '自动匹配系统外观' },
-  { key: 'festival', name: '新春限定', desc: '红金配色，节日氛围' }
+  { key: 'light',   name: '经典浅色', desc: '默认清爽配色' },
+  { key: 'dark',    name: '深色模式', desc: '夜间护眼，沉浸购物' },
+  { key: 'system',  name: '跟随系统', desc: '自动匹配系统外观' },
+  { key: 'ocean',   name: '海洋蓝',   desc: '清爽商务蓝调' },
+  { key: 'forest',  name: '森林绿',   desc: '自然活力绿调' },
+  { key: 'minimal', name: '极简灰',   desc: '中性克制灰调' },
+  { key: 'festival',name: '新春限定', desc: '红金配色，节日氛围' }
 ]
 const pickTheme = k => {
   applyTheme(k)
@@ -264,15 +267,13 @@ const onLogout = async () => {
   flex-shrink: 0;
   border: 1px solid var(--border-2);
 }
-.dot.light {
-  background: #ffffff;
-}
-.dot.dark {
-  background: #1c1c1e;
-}
-.dot.festival {
-  background: linear-gradient(135deg, #e6b422, #c8102e);
-}
+.dot.light { background: #ffffff; }
+.dot.dark  { background: #1c1c1e; }
+.dot.system { background: linear-gradient(135deg, #ffffff 50%, #1c1c1e 50%); }
+.dot.festival { background: linear-gradient(135deg, #e6b422, #c8102e); }
+.dot.ocean { background: linear-gradient(135deg, #4da3ff, #1989fa); }
+.dot.forest { background: linear-gradient(135deg, #2bb673, #07c160); }
+.dot.minimal { background: linear-gradient(135deg, #8a8b8d, #323233); }
 .t-info {
   flex: 1;
 }

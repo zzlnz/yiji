@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showImagePreview } from 'vant'
 import { getProduct, getProductReviews, getSeckillByProduct, likeReview, getProductQA, askQuestion } from '@/api/shop'
+import { generateProductPoster, canvasToDataURL } from '@/utils/sharePoster'
 import { formatPrice, formatTime, formatSku } from '@/utils/format'
 import { sanitizeHtml } from '@/utils/sanitize'
 import { useCartStore } from '@/stores/cart'
@@ -138,6 +139,44 @@ const submitQA = async () => {
     askContent.value = ''
     await loadQA()
   } catch (e) { showToast(e?.response?.data?.message || '提交失败') }
+}
+
+// 分享海报
+const showPoster = ref(false)
+const posterURL = ref('')
+const posterLoading = ref(false)
+const openPoster = async () => {
+  posterLoading.value = true
+  showPoster.value = true
+  try {
+    const canvas = await generateProductPoster({
+      id: product.value?.id,
+      name: product.value?.name,
+      price: currentPrice.value,
+      cover: product.value?.cover || product.value?.image,
+      brand: product.value?.brand
+    })
+    posterURL.value = canvasToDataURL(canvas)
+  } catch (e) {
+    console.warn('海报生成失败', e)
+    showToast('海报生成失败，请稍后再试')
+    showPoster.value = false
+  } finally { posterLoading.value = false }
+}
+const downloadPoster = () => {
+  if (!posterURL.value) return
+  const a = document.createElement('a')
+  a.href = posterURL.value
+  a.download = `share-poster-${product.value?.id || 'product'}.png`
+  a.click()
+  showToast('已保存到下载目录')
+}
+const copyShareLink = async () => {
+  const url = `${location.origin}/product/${product.value?.id}`
+  try {
+    await navigator.clipboard.writeText(url)
+    showToast('链接已复制')
+  } catch { showToast('复制失败') }
 }
 
 const favBeat = ref(false)
@@ -392,7 +431,23 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
         </template>
       </van-dialog>
 
+      <!-- 分享海报弹窗 -->
+      <van-popup v-model:show="showPoster" round position="bottom" :style="{ maxHeight: '90%' }">
+        <div class="poster-popup">
+          <div class="poster-title">分享海报</div>
+          <div class="poster-img-wrap">
+            <van-loading v-if="posterLoading" type="spinner" size="36px" color="var(--brand)" />
+            <img v-else-if="posterURL" :src="posterURL" class="poster-img" alt="海报" />
+          </div>
+          <div class="poster-actions">
+            <van-button type="primary" block icon="description" @click="downloadPoster">保存图片</van-button>
+            <van-button block icon="share-o" @click="copyShareLink">复制链接</van-button>
+          </div>
+        </div>
+      </van-popup>
+
       <van-action-bar>
+        <van-action-bar-icon icon="share-o" text="分享" @click="openPoster" />
         <van-action-bar-icon icon="chat-o" text="客服" @click="router.push('/message')" />
         <van-action-bar-icon icon="cart-o" text="购物车" :badge="cart.count > 0 ? cart.count : ''" @click="router.push('/cart')" />
         <van-action-bar-icon :icon="isFav ? 'like' : 'like-o'" :text="isFav ? '已收藏' : '收藏'" :class="{ 'fav-on': isFav, 'heart-beat': favBeat }" @click="toggleFav" />
@@ -788,4 +843,14 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
 .a-line { margin-bottom: 4px; }
 .a-text { font-size: 13px; color: var(--text-2); line-height: 1.5; }
 .qa-textarea { width: 100%; border: 1px solid var(--border-2); border-radius: var(--radius-sm); padding: 8px; font-size: 14px; resize: none; outline: none; }
+/* 分享海报弹窗 */
+.poster-popup { padding: 20px 16px 24px; }
+.poster-title { text-align: center; font-size: 16px; font-weight: 600; margin-bottom: 12px; color: var(--text-1); }
+.poster-img-wrap {
+  width: 100%; max-height: 60vh; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--fill-1); border-radius: var(--radius-md);
+}
+.poster-img { max-width: 100%; height: auto; display: block; border-radius: var(--radius-md); }
+.poster-actions { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 </style>
