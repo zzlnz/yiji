@@ -261,6 +261,21 @@ const onSkuConfirm = async () => {
   }
 }
 
+// 联系客服：跳到默认旗舰店，携带当前商品上下文
+const contactShop = () => {
+  if (!user.isLogin) {
+    showToast('请先登录后再联系客服')
+    router.push('/login')
+    return
+  }
+  const q = { productId: product.value.id }
+  if (product.value?.name) q.productName = product.value.name
+  // product 表图片字段是 image / cover / album[0]
+  const img = product.value?.image || product.value?.cover || product.value?.album?.[0]
+  if (img) q.productImage = img
+  router.push({ path: '/message/1', query: q })
+}
+
 const load = async () => {
   loading.value = true
   error.value = false
@@ -448,7 +463,7 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
 
       <van-action-bar>
         <van-action-bar-icon icon="share-o" text="分享" @click="openPoster" />
-        <van-action-bar-icon icon="chat-o" text="客服" @click="router.push('/message')" />
+        <van-action-bar-icon icon="chat-o" text="客服" @click="contactShop" />
         <van-action-bar-icon icon="cart-o" text="购物车" :badge="cart.count > 0 ? cart.count : ''" @click="router.push('/cart')" />
         <van-action-bar-icon :icon="isFav ? 'like' : 'like-o'" :text="isFav ? '已收藏' : '收藏'" :class="{ 'fav-on': isFav, 'heart-beat': favBeat }" @click="toggleFav" />
         <van-action-bar-button type="warning" text="加入购物车" :disabled="product.stock === 0" @click="openSku('cart')" />

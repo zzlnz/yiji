@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref, nextTick } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { getChat, sendMessage } from '@/api/shop'
@@ -16,6 +16,25 @@ const text = ref('')
 const sending = ref(false)
 const loading = ref(true)
 const listRef = ref(null)
+
+// 从 ProductDetail 携带的商品上下文
+const ctx = computed(() => ({
+  productId: route.query.productId,
+  productName: route.query.productName || '',
+  productImage: route.query.productImage || ''
+}))
+const hasProductCtx = computed(() => !!ctx.value.productId)
+
+// 根据上下文动态生成快捷提问
+const quickReplies = computed(() => {
+  const base = ['什么时候发货？', '支持退换货吗？', '可以开发票吗？', '有优惠券吗？']
+  if (hasProductCtx.value) {
+    const name = ctx.value.productName
+    if (name) return [`「${name?.slice(0, 14)}${name.length > 14 ? '…' : ''}」有货吗？`, ...base, '这个商品怎么卖？']
+    return ['这个商品有货吗？', ...base]
+  }
+  return base
+})
 
 const scrollBottom = () => nextTick(() => {
   const el = listRef.value
@@ -34,9 +53,6 @@ onMounted(async () => {
     loading.value = false
   }
 })
-
-// 快捷提问：点一下即发送
-const quickReplies = ['什么时候发货？', '支持退换货吗？', '有优惠券吗？', '可以开发票吗？']
 
 // 客服回复打字机效果：逐字显示，新消息到来时先补全上一条
 let typingTimer = null
@@ -92,6 +108,16 @@ const onSend = async () => {
   <div class="chat-page">
     <van-nav-bar :title="group?.name || '客服聊天'" left-arrow fixed placeholder @click-left="router.back()" />
 
+    <!-- 关联商品上下文卡片（从商品详情跳转过来时显示） -->
+    <div v-if="hasProductCtx" class="ctx-card" @click="router.push(`/product/${ctx.productId}`)">
+      <img v-if="ctx.productImage" :src="ctx.productImage" class="ctx-img" loading="lazy" />
+      <div class="ctx-info">
+        <div class="ctx-label">正在咨询商品</div>
+        <div class="ctx-name">{{ ctx.productName || '未知商品' }}</div>
+      </div>
+      <van-icon name="arrow" class="ctx-arrow" />
+    </div>
+
     <div ref="listRef" class="chat-list">
       <van-loading v-if="loading" class="loading" />
       <template v-else>
@@ -129,6 +155,34 @@ const onSend = async () => {
   height: 100vh;
   background: var(--fill-3);
 }
+.ctx-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  margin: 8px 12px 4px;
+  background: linear-gradient(135deg, rgba(255,255,255,0.95), rgba(255,255,255,0.85));
+  border: 1px solid var(--border-2);
+  border-radius: 12px;
+  cursor: pointer;
+  transition: transform var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
+}
+.ctx-card:active { transform: scale(0.98); box-shadow: var(--shadow-md); }
+.ctx-img {
+  width: 48px; height: 48px; border-radius: 8px; object-fit: cover; flex-shrink: 0;
+  background: var(--fill-2);
+}
+.ctx-info { flex: 1; min-width: 0; }
+.ctx-label {
+  font-size: 11px; color: var(--text-4); margin-bottom: 2px;
+  display: inline-block; padding: 1px 6px;
+  background: var(--brand); color: #fff; border-radius: 4px;
+}
+.ctx-name {
+  font-size: 13px; font-weight: 600; color: var(--text-1);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ctx-arrow { color: var(--text-5); font-size: 14px; flex-shrink: 0; }
 .chat-list {
   flex: 1;
   overflow-y: auto;

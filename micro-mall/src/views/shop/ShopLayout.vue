@@ -6,6 +6,7 @@ import { useUserStore } from '@/stores/user'
 import { useMessageStore } from '@/stores/message'
 import { useNotificationStore } from '@/stores/notification'
 import MusicToggle from '@/components/MusicToggle.vue'
+import FloatingWidget from '@/components/FloatingWidget.vue'
 import { vtActive } from '@/utils/motion'
 import { transitionName } from '@/utils/transition'
 
@@ -53,6 +54,7 @@ watch(() => user.isLogin, () => {
       </transition>
     </router-view>
     <MusicToggle />
+    <FloatingWidget />
     <van-tabbar v-if="showTab" safe-area-inset-bottom :model-value="activeTab" @change="onTabChange">
       <van-tabbar-item name="home" icon="home-o">首页</van-tabbar-item>
       <van-tabbar-item name="category" icon="apps-o">分类</van-tabbar-item>
