@@ -1,6 +1,9 @@
 import express from 'express'
 import cors from 'cors'
 import jwt from 'jsonwebtoken'
+import path from 'node:path'
+import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { pool } from './db.js'
 import { config } from './config.js'
 import { parseSpecGroups } from './utils/sku.js'
@@ -423,6 +426,21 @@ app.use('/api/seckill', seckillRouter)
 app.use('/api/notifications', notificationsRouter)
 
 app.use('/uploads', express.static(config.uploadRoot))
+
+// ===== 前后端合并：serve 前端 dist =====
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const distDir = path.resolve(__dirname, '../../micro-mall/dist')
+if (fs.existsSync(distDir)) {
+  app.use(express.static(distDir))
+  // SPA fallback：所有非 API/文件路径都返回 index.html
+  app.get(/^\/(?!api|uploads|$).*/, (req, res) => {
+    res.sendFile(path.join(distDir, 'index.html'))
+  })
+  console.log(`[server] 前端静态托管: ${distDir}`)
+} else {
+  console.warn('[server] micro-mall/dist 不存在，跳过前端托管')
+}
+// ===== 结束前后端合并 =====
 
 app.use((req, res) => res.status(404).json({ code: 404, message: '接口不存在' }))
 app.use((err, req, res, next) => {
