@@ -165,9 +165,10 @@ const onCheckout = () => {
   align-items: center;
   gap: 10px;
   background: var(--surface);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   padding: 10px;
-  margin-bottom: 8px;
+  margin-bottom: var(--space-3);
+  box-shadow: var(--shadow-sm);
 }
 .cart-item img {
   width: 80px;

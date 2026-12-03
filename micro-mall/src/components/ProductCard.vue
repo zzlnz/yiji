@@ -24,8 +24,9 @@ const go = () => pushWithSharedElement(router, `/product/${props.product.id}`, i
 <style scoped>
 .product-card {
   background: var(--surface);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   overflow: hidden;
+  box-shadow: var(--shadow-sm);
   cursor: pointer;
   transition: transform var(--duration-fast) var(--ease-out);
 }
@@ -38,10 +39,14 @@ const go = () => pushWithSharedElement(router, `/product/${props.product.id}`, i
   object-fit: cover;
   display: block;
   background: var(--fill-2);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  animation: img-fade 0.3s var(--ease-out) both;
 }
 .name {
   padding: 6px 8px 0;
-  font-size: 13px;
+  font-size: var(--fs-14);
+  font-weight: 500;
+  color: var(--text-1);
   line-height: 1.4;
   height: 2.8em;
   overflow: hidden;
@@ -57,8 +62,9 @@ const go = () => pushWithSharedElement(router, `/product/${props.product.id}`, i
 }
 .price {
   color: var(--brand);
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--fs-16);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .origin {
   color: var(--text-5);

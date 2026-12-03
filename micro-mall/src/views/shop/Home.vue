@@ -90,19 +90,24 @@ const onRefresh = async () => {
   showToast('已刷新')
 }
 
-const grids = [
-  { icon: 'newspaper-o', text: '资讯攻略', to: '/articles' },
-  { icon: 'gift-o', text: '专题活动', to: '/topics' },
+// 宫格拆分：7 个高频主入口 + 第 8 格「更多」，4 个低频入口收进抽屉（字段 icon/text/to 原样保留）
+const primaryGrids = [
   { icon: 'calendar-o', text: '签到领券', to: '/checkin' },
-  { icon: 'video-o', text: '直播', to: '/live' },
-  { icon: 'gold-coin-o', text: '充值中心', to: '/wallet' },
-  { icon: 'edit', text: '购物心得', to: '/reviews' },
-  { icon: 'new-arrival-o', text: '新品首发', to: '/search?filter=new' },
-  { icon: 'fire-o', text: '热销榜单', to: '/search?filter=hot' },
   { icon: 'coupon-o', text: '优惠券', to: '/coupons' },
+  { icon: 'fire-o', text: '热销榜单', to: '/search?filter=hot' },
+  { icon: 'new-arrival-o', text: '新品首发', to: '/search?filter=new' },
+  { icon: 'video-o', text: '直播', to: '/live' },
   { icon: 'orders-o', text: '我的订单', to: '/orders' },
+  { icon: 'gift-o', text: '专题活动', to: '/topics' }
+]
+const moreGrids = [
+  { icon: 'newspaper-o', text: '资讯攻略', to: '/articles' },
+  { icon: 'edit', text: '购物心得', to: '/reviews' },
+  { icon: 'gold-coin-o', text: '充值中心', to: '/wallet' },
   { icon: 'medal-o', text: '品牌馆', to: '/brands' }
 ]
+// 纯 UI 状态：更多服务抽屉
+const showMore = ref(false)
 
 const onSearch = () => {
   const kw = keyword.value.trim()
@@ -157,7 +162,8 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
     </van-swipe>
 
     <van-grid :column-num="4" :border="false" class="grid">
-      <van-grid-item v-for="g in grids" :key="g.text" :icon="g.icon" :text="g.text" @click="onGrid(g)" />
+      <van-grid-item v-for="g in primaryGrids" :key="g.text" :icon="g.icon" :text="g.text" @click="onGrid(g)" />
+      <van-grid-item icon="more-o" text="更多" class="grid-more" @click="showMore = true" />
     </van-grid>
 
     <PageState v-if="error" type="error" action-text="重试" @action="load" />
@@ -190,14 +196,14 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
             <div class="gb-title">拼团专区</div>
             <div class="gb-sub">2 人成团 · 立省 50+</div>
           </div>
-          <div class="gb-emoji">👥</div>
+          <van-icon name="friends-o" class="gb-icon" />
         </div>
         <div class="gb-card gb-bargain" @click="router.push('/bargain')">
           <div class="gb-text">
             <div class="gb-title">好友砍价</div>
             <div class="gb-sub">砍到底价免费拿</div>
           </div>
-          <div class="gb-emoji">⚔️</div>
+          <van-icon name="balance-o" class="gb-icon" />
         </div>
       </section>
 
@@ -256,6 +262,20 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
       </section>
     </van-skeleton>
     </van-pull-refresh>
+
+    <!-- 更多服务抽屉：低频入口全部保留，可点击跳转 -->
+    <van-popup v-model:show="showMore" position="bottom" round class="more-popup">
+      <div class="more-title">更多服务</div>
+      <van-grid :column-num="4" :border="false">
+        <van-grid-item
+          v-for="g in moreGrids"
+          :key="g.text"
+          :icon="g.icon"
+          :text="g.text"
+          @click="onGrid(g); showMore = false"
+        />
+      </van-grid>
+    </van-popup>
   </div>
 </template>
 
@@ -276,17 +296,35 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   cursor: pointer;
 }
 .grid {
-  margin: 0 12px;
-  border-radius: var(--radius-md);
+  margin: 0 var(--space-3);
+  border-radius: var(--radius-lg);
   overflow: hidden;
 }
+.grid :deep(.van-grid-item__icon) {
+  font-size: 24px;
+  color: var(--brand);
+}
+.grid :deep(.van-grid-item__text) {
+  font-size: var(--fs-12);
+  color: var(--text-2);
+}
+/* 「更多」入口视觉弱于主入口（DESIGN.md §8.1） */
+.grid :deep(.grid-more .van-grid-item__content) {
+  background: var(--fill-1);
+  border-radius: var(--radius-lg);
+}
+.grid :deep(.grid-more .van-grid-item__icon) {
+  font-size: 20px;
+  color: var(--text-2);
+}
 .section {
-  margin: 12px;
+  /* 上下区块间隔用 space-5，左右保持 space-3 安全边距（DESIGN.md §5.1/§5.2） */
+  margin: var(--space-5) var(--space-3);
 }
 .section-title {
-  font-size: 16px;
+  font-size: var(--fs-16);
   font-weight: 600;
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
 }
 .new-scroll {
   display: flex;
@@ -313,6 +351,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   gap: 10px;
   padding: 10px 12px;
   border-bottom: 1px solid var(--fill-2);
+  border-radius: var(--radius-lg);
   cursor: pointer;
 }
 .hot-item:last-child {
@@ -386,24 +425,21 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .group-bargain-entry .gb-card {
   flex: 1; border-radius: var(--radius-lg);
   padding: 14px; display: flex; align-items: center; gap: 10px;
-  position: relative; overflow: hidden; color: #fff;
-  cursor: pointer; transition: transform .15s;
+  position: relative; overflow: hidden;
+  color: var(--brand); background: var(--brand-soft);
+  cursor: pointer; transition: transform var(--duration-fast) var(--ease-out);
 }
 .group-bargain-entry .gb-card:active { transform: scale(0.97); }
-.group-bargain-entry .gb-group {
-  background: linear-gradient(135deg, #ff6a88, #ff99ac);
-}
-.group-bargain-entry .gb-bargain {
-  background: linear-gradient(135deg, #ff9966, #ff5e62);
-}
-.group-bargain-entry .gb-title { font-size: 15px; font-weight: 700; }
-.group-bargain-entry .gb-sub { font-size: 11px; opacity: 0.9; margin-top: 2px; }
-.group-bargain-entry .gb-emoji {
+.group-bargain-entry .gb-text { padding-right: 30px; }
+.group-bargain-entry .gb-title { font-size: var(--fs-16); font-weight: 700; }
+.group-bargain-entry .gb-sub { font-size: var(--fs-11); opacity: 0.9; margin-top: 2px; color: var(--text-3); }
+.group-bargain-entry .gb-icon {
   font-size: 32px; position: absolute; right: 10px; bottom: 6px; opacity: 0.85;
+  color: var(--brand);
 }
 .seckill-floor {
-  background: linear-gradient(135deg, #fff1f0, #ffe8e6);
-  border-radius: var(--radius-md);
+  background: var(--brand-soft);
+  border-radius: var(--radius-lg);
   padding: 10px 12px;
 }
 /* 榜单丰富化 */
@@ -418,12 +454,12 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   padding: 1px 4px; border-radius: 8px;
   background: rgba(0,0,0,0.05);
 }
-.hot-item .rank-change.up { color: #f56c6c; background: rgba(245,108,108,0.12); }
-.hot-item .rank-change.down { color: #67c23a; background: rgba(103,194,58,0.12); }
+.hot-item .rank-change.up { color: var(--danger); background: var(--brand-soft); }
+.hot-item .rank-change.down { color: var(--success); background: var(--brand-soft); }
 .hot-item .rank-change:empty { display: none; }
 .hot-item .rank-reason {
   font-size: 11px; color: var(--brand); margin-top: 2px;
-  background: rgba(var(--brand-rgb,255,107,53),0.08); padding: 1px 6px; border-radius: 6px;
+  background: var(--brand-soft); padding: 1px 6px; border-radius: 6px;
   display: inline-block;
 }
 .sec-head {
@@ -433,16 +469,16 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   margin-bottom: 8px;
 }
 .sec-title {
-  font-size: 16px;
+  font-size: var(--fs-16);
   font-weight: 700;
-  color: #ff4d4f;
+  color: var(--brand);
 }
 .cd {
-  font-size: 12px;
-  color: #fff;
-  background: #ff4d4f;
+  font-size: var(--fs-12);
+  color: var(--on-brand);
+  background: var(--brand);
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   font-variant-numeric: tabular-nums;
 }
 .more {
@@ -458,10 +494,11 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 }
 .sk-card {
   flex: 0 0 100px;
-  background: #fff;
-  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border-radius: var(--radius-lg);
   padding: 6px;
   cursor: pointer;
+  box-shadow: var(--shadow-sm);
 }
 .sk-card img {
   width: 100%;
@@ -484,9 +521,9 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   margin-top: 2px;
 }
 .sk-price .now {
-  color: #ff4d4f;
+  color: var(--brand);
   font-weight: 700;
-  font-size: 15px;
+  font-size: var(--fs-16);
 }
 .sk-price .old {
   color: var(--text-5);
@@ -495,27 +532,39 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 }
 .sk-bar {
   height: 6px;
-  background: #ffe0e0;
-  border-radius: 3px;
+  background: var(--fill-3);
+  border-radius: var(--radius-xs);
   margin-top: 4px;
   overflow: hidden;
 }
 .sk-bar-inner {
   height: 100%;
-  background: linear-gradient(90deg, #ff7a45, #ff4d4f);
-  border-radius: 3px;
+  background: var(--brand-gradient);
+  border-radius: var(--radius-xs);
 }
 .sk-tip {
-  font-size: 10px;
-  color: #ff4d4f;
+  font-size: var(--fs-11);
+  color: var(--brand);
   margin-top: 2px;
   text-align: center;
 }
 .sk-empty {
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: var(--text-4);
   padding: 20px 0;
   text-align: center;
   width: 100%;
+}
+/* 更多服务抽屉 */
+.more-popup {
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  padding-bottom: var(--space-4);
+}
+.more-popup .more-title {
+  font-size: var(--fs-14);
+  font-weight: 600;
+  color: var(--text-1);
+  text-align: center;
+  padding: var(--space-4) 0 var(--space-2);
 }
 </style>

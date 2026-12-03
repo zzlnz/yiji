@@ -206,6 +206,7 @@ const onLogout = async () => {
   border-radius: var(--radius-lg);
   margin-top: 12px;
   padding-top: 12px;
+  box-shadow: var(--shadow-sm);
 }
 .wallet-card {
   display: flex;
@@ -214,7 +215,8 @@ const onLogout = async () => {
   margin-top: 12px;
   padding: 16px;
   border-radius: var(--radius-lg);
-  background: linear-gradient(135deg, #fff1f0, #ffe7e3);
+  background: var(--brand-soft);
+  box-shadow: var(--shadow-sm);
   cursor: pointer;
 }
 .w-item { flex: 1; }

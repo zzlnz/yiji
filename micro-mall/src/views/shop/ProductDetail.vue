@@ -321,7 +321,7 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
           <img
             :src="img"
             :alt="product.name"
-            :style="idx === 0 && vtActive ? { viewTransitionName: 'product-hero' } : {}"
+            :style="idx === 0 && vtActive ? { viewTransitionName: 'product-hero', animation: 'none' } : {}"
             @click="previewImage(idx)"
           />
         </van-swipe-item>
@@ -527,6 +527,7 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
   object-fit: cover;
   display: block;
   background: var(--fill-2);
+  animation: img-fade 0.3s var(--ease-out) both;
 }
 .video-wrap {
   background: #000;
@@ -550,6 +551,7 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
 .price-block {
   background: var(--surface);
   padding: 12px;
+  border-radius: var(--radius-lg);
 }
 .price-row {
   display: flex;
@@ -558,16 +560,17 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
 }
 .price {
   color: var(--brand);
-  font-size: 24px;
+  font-size: var(--fs-20);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .origin {
   color: var(--text-5);
   text-decoration: line-through;
 }
 .seckill-banner {
-  background: linear-gradient(135deg, #fff1f0, #ffe8e6);
-  border-radius: var(--radius-md);
+  background: var(--brand-soft);
+  border-radius: var(--radius-lg);
   padding: 10px 12px;
   display: flex;
   flex-wrap: wrap;
@@ -575,17 +578,18 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
   gap: 6px;
 }
 .seckill-banner .sk-tag {
-  background: #ff4d4f;
-  color: #fff;
-  font-size: 11px;
+  background: var(--brand);
+  color: var(--on-brand);
+  font-size: var(--fs-11);
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   font-weight: 600;
 }
 .seckill-banner .sk-price {
-  color: #ff4d4f;
-  font-size: 22px;
+  color: var(--brand);
+  font-size: var(--fs-20);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .seckill-banner .sk-origin {
   color: var(--text-5);
@@ -594,28 +598,28 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
 }
 .seckill-banner .sk-countdown {
   margin-left: auto;
-  font-size: 12px;
-  color: #fff;
-  background: #ff4d4f;
+  font-size: var(--fs-12);
+  color: var(--on-brand);
+  background: var(--brand);
   padding: 2px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   font-variant-numeric: tabular-nums;
 }
 .seckill-banner .sk-bar {
   flex-basis: 100%;
   height: 7px;
-  background: #ffe0e0;
-  border-radius: 4px;
+  background: var(--brand-soft);
+  border-radius: var(--radius-xs);
   overflow: hidden;
 }
 .seckill-banner .sk-bar-inner {
   height: 100%;
-  background: linear-gradient(90deg, #ff7a45, #ff4d4f);
+  background: var(--brand-gradient);
 }
 .seckill-banner .sk-sold {
   flex-basis: 100%;
-  font-size: 11px;
-  color: #ff4d4f;
+  font-size: var(--fs-11);
+  color: var(--brand);
 }
 .meta {
   display: flex;
@@ -661,7 +665,7 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
 .sku-head img {
   width: 80px;
   height: 80px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   object-fit: cover;
 }
 .sku-price {
@@ -742,7 +746,7 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
   align-items: center;
   gap: 8px;
   background: var(--surface);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   padding: 12px;
   margin-bottom: 10px;
 }
@@ -758,7 +762,7 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
 }
 .review-item {
   background: var(--surface);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   padding: 12px;
   margin-bottom: 10px;
 }

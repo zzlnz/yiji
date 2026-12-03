@@ -6,9 +6,9 @@
 :root {
   /* ===== 品牌色（C端） ===== */
   --brand: #ee0a24;
-  --brand-light: #ff6034;
+  --brand-light: #ff5a6e;
   --brand-soft: #fff1f0;
-  --brand-gradient: linear-gradient(135deg, #ff6034, #ee0a24);
+  --brand-gradient: linear-gradient(135deg, #ff5a6e, #ee0a24);
 
   /* ===== 语义色 ===== */
   --success: #07c160;
@@ -84,6 +84,14 @@
   /* ===== 布局 ===== */
   --shop-max-width: 480px;
   --admin-sidebar-width: 200px;
+
+  /* ===== 排版（DESIGN.md §3） ===== */
+  --font-sans: 'PingFang SC', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --fs-11: 11px;
+  --fs-12: 12px;
+  --fs-14: 14px;
+  --fs-16: 16px;
+  --fs-20: 20px;
 }
 
 /* ===== Vant 主题映射：C端组件跟随品牌色 ===== */
@@ -99,6 +107,15 @@
   --van-background: var(--fill-1);
   --van-background-2: var(--surface);
   --van-active-color: var(--fill-2);
+  /* Airbnb 圆角 / 宫格透明底 / 导航与激活态统一 */
+  --van-radius-sm: var(--radius-sm);
+  --van-radius-md: var(--radius-lg);
+  --van-radius-lg: var(--radius-xl);
+  --van-grid-item-content-background: transparent;
+  --van-search-background: var(--surface);
+  --van-nav-bar-background: var(--surface);
+  --van-tabbar-item-active-color: var(--brand);
+  --van-tabs-bottom-bar-color: var(--brand);
 }
 
 /* ===== Element Plus 主题映射：B端保持蓝灰管理风格 ===== */
