@@ -47,7 +47,7 @@ const onSubmit = async () => {
   <div class="auth-page">
     <van-nav-bar title="用户注册" left-arrow @click-left="router.back()" />
     <div class="auth-body">
-      <h2 class="auth-title">注册微商城账号</h2>
+      <h2 class="auth-title">注册衣集账号</h2>
       <van-form @submit="onSubmit">
         <van-cell-group inset>
           <van-field v-model="form.username" name="username" label="用户名" placeholder="3-20 个字符" :rules="rules.username" />

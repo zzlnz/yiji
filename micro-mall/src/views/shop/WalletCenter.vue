@@ -162,7 +162,7 @@ onMounted(loadAll)
 .wallet-page { min-height: 100vh; background: var(--bg); padding-bottom: 24px; }
 .asset-card {
   margin: 12px; padding: 18px; border-radius: var(--radius-lg);
-  background: linear-gradient(135deg, #ff6b5b, #c8102e); color: #fff;
+  background: linear-gradient(135deg, var(--brand-light), var(--brand)); color: #fff;
 }
 .asset-row { display: flex; justify-content: space-between; align-items: flex-start; }
 .asset-label { font-size: 12px; opacity: .85; }

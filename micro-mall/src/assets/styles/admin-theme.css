@@ -1,0 +1,58 @@
+/* 后台 Element Plus 主题：在 element 组件样式之后加载，覆盖默认蓝 → 静页赤陶。
+   仅作用于 Element 变量（后台），不影响商城 Vant。 */
+:root {
+  --el-color-primary: #a6532f;
+  --el-color-primary-light-3: #c1876d;
+  --el-color-primary-light-5: #d3a997;
+  --el-color-primary-light-7: #e4cbc1;
+  --el-color-primary-light-8: #eddcd5;
+  --el-color-primary-light-9: #f6eeea;
+  --el-color-primary-dark-2: #854226;
+
+  --el-color-success: #4f7a68;
+  --el-color-success-light-3: #84a295;
+  --el-color-success-light-5: #a7bdb3;
+  --el-color-success-light-7: #c9d8d1;
+  --el-color-success-light-8: #dbe6e1;
+  --el-color-success-light-9: #edf3f0;
+  --el-color-success-dark-2: #3f6253;
+
+  --el-color-warning: #c8843c;
+  --el-color-warning-light-3: #d8a976;
+  --el-color-warning-light-5: #e4c29e;
+  --el-color-warning-light-7: #efdac3;
+  --el-color-warning-light-8: #f4e7d8;
+  --el-color-warning-light-9: #faf3ec;
+  --el-color-warning-dark-2: #a06a30;
+
+  --el-color-danger: #b04a3a;
+  --el-color-danger-light-3: #c78075;
+  --el-color-danger-light-5: #d8a59d;
+  --el-color-danger-light-7: #e7c9c4;
+  --el-color-danger-light-8: #efdcd9;
+  --el-color-danger-light-9: #f7eeec;
+  --el-color-danger-dark-2: #8d3b2e;
+  --el-color-error: #b04a3a;
+  --el-color-error-light-3: #c78075;
+  --el-color-error-light-5: #d8a59d;
+  --el-color-error-light-7: #e7c9c4;
+  --el-color-error-light-8: #efdcd9;
+  --el-color-error-light-9: #f7eeec;
+  --el-color-error-dark-2: #8d3b2e;
+
+  --el-color-info: #6f6a62;
+  --el-color-info-light-3: #9a968f;
+  --el-color-info-light-5: #b7b4ae;
+  --el-color-info-light-7: #d4d2ce;
+  --el-color-info-light-8: #e3e2df;
+  --el-color-info-light-9: #f1f0ee;
+  --el-color-info-dark-2: #59554e;
+
+  --el-border-radius-base: 6px;
+  --el-font-family: var(--font-sans, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif);
+}
+/* 后台主按钮去渐变实底赤陶已由变量驱动；表格表头暖纸底 */
+.el-table th.el-table__cell {
+  background: #f7f5f1;
+  color: #303133;
+}

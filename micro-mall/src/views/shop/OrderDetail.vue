@@ -91,7 +91,7 @@ const shipProgress = computed(() => {
   if (!o) return { current: '', nodes: [] }
   const fmt = t => (t ? formatTime(t) : '')
   const shift = (t, sec) => (t ? formatTime(new Date(new Date(t).getTime() + sec * 1000)) : '')
-  const nodes = [{ icon: 'orders-o', title: '已下单', desc: '订单提交成功', loc: '微商城', time: fmt(o.created_at), done: true }]
+  const nodes = [{ icon: 'orders-o', title: '已下单', desc: '订单提交成功', loc: '衣集', time: fmt(o.created_at), done: true }]
   if (o.status === 'cancelled') {
     nodes.push({ icon: 'close', title: '订单已取消', desc: '库存已退回', loc: '-', time: '', done: true })
     return { current: '已取消', nodes }

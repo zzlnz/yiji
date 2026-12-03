@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ================================================================
-# 微商城 · 一键启动/停止脚本
+# 衣集 · 一键启动/停止脚本
 # 用法: ./start.sh [start|stop|status|logs]
 # 默认 start
 # ================================================================
@@ -54,7 +54,7 @@ do_status() {
   if [ -f "$VITE_PID" ] && kill -0 "$(cat "$VITE_PID")" 2>/dev/null; then v_running=true; fi
 
   echo "===================================="
-  echo " 微商城 · 服务状态"
+  echo " 衣集 · 服务状态"
   echo "===================================="
   echo -n " 后端 (3000) : "; $s_running && echo -e "${GREEN}运行中${NC} (PID $(cat "$SERVER_PID"))" || echo -e "${RED}未启动${NC}"
   echo -n " 前端 (5173) : "; $v_running && echo -e "${GREEN}运行中${NC} (PID $(cat "$VITE_PID"))" || echo -e "${RED}未启动${NC}"
@@ -85,12 +85,20 @@ check_node() {
 }
 
 check_db() {
-  step "检查数据库 (SQLite)"
-  local db_file="$SERVER_DIR/data/micro-mall.db"
-  if [ -f "$db_file" ]; then
-    log "数据文件就绪 $(du -h "$db_file" | cut -f1 | tr -d ' ') ($db_file)"
+  step "检查数据库 (MySQL)"
+  local MYSQL_BIN="mysql"
+  if [ -x "/opt/homebrew/opt/mysql@8.4/bin/mysql" ]; then
+    MYSQL_BIN="/opt/homebrew/opt/mysql@8.4/bin/mysql"
+  fi
+  if ! command -v "$MYSQL_BIN" &>/dev/null && [ ! -x "$MYSQL_BIN" ]; then
+    warn "未找到 mysql 客户端，请确认 MySQL 已安装并启动（库名 micro_mall，账号 root/123456）"
+    return
+  fi
+  if "$MYSQL_BIN" -uroot -p123456 -e "USE micro_mall;" &>/dev/null; then
+    local cnt=$("$MYSQL_BIN" -uroot -p123456 -N -e "SELECT COUNT(*) FROM micro_mall.product;" 2>/dev/null)
+    log "MySQL 连接正常，micro_mall 商品数 ${cnt:-?}"
   else
-    warn "未找到 $db_file，后端首次启动会自动建表（仅表结构，无种子数据）"
+    warn "无法连接 MySQL(micro_mall)。请先启动 MySQL 并导入数据：mysql -uroot -p123456 < server/backup/初始化.sql"
   fi
 }
 
@@ -171,13 +179,13 @@ start_client() {
 banner() {
   cat <<'EOF'
 ====================================
- 🛒 微商城 · 启动完成
+ 衣集 YIJI · 启动完成
 ====================================
 
  前端 (Vite)  : http://localhost:5173
  后台管理      : http://localhost:5173/admin/login
  后端 (API)   : http://localhost:3000/api
- 数据库       : SQLite server/data/micro-mall.db
+ 数据库       : MySQL micro_mall (root/123456)
 
  测试账号:
    admin   / 123456  超级管理员

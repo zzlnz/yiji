@@ -272,7 +272,7 @@ const onLogout = async () => {
 .dot.light { background: #ffffff; }
 .dot.dark  { background: #1c1c1e; }
 .dot.system { background: linear-gradient(135deg, #ffffff 50%, #1c1c1e 50%); }
-.dot.festival { background: linear-gradient(135deg, #e6b422, #c8102e); }
+.dot.festival { background: linear-gradient(135deg, #c8843c, var(--brand)); }
 .dot.ocean { background: linear-gradient(135deg, #4da3ff, #1989fa); }
 .dot.forest { background: linear-gradient(135deg, #2bb673, #07c160); }
 .dot.minimal { background: linear-gradient(135deg, #8a8b8d, #323233); }

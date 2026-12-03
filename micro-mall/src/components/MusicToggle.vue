@@ -48,7 +48,7 @@ const draw = () => {
   g.setTransform(dpr, 0, 0, dpr, 0, 0)
   g.clearRect(0, 0, size, size)
   analyser.getByteFrequencyData(freq)
-  const brand = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#ee0a24'
+  const brand = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#a6532f'
   g.strokeStyle = brand
   g.lineWidth = 1.6
   g.lineCap = 'round'

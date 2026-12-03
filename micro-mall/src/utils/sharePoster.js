@@ -74,7 +74,7 @@ export async function generateProductPoster(product) {
   ctx.fillRect(0, 0, W, 100)
   ctx.fillStyle = '#fff'
   ctx.font = 'bold 30px sans-serif'
-  ctx.fillText('🛍️ 微商城', 40, 62)
+  ctx.fillText('衣集 YIJI', 40, 62)
   ctx.font = '18px sans-serif'
   ctx.fillStyle = 'rgba(255,255,255,0.85)'
   ctx.textAlign = 'right'

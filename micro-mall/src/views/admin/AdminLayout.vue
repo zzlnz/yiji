@@ -81,7 +81,7 @@ const onCommand = cmd => {
   <el-container class="admin-layout">
     <div v-if="isMobile && drawer" class="aside-mask" @click="drawer = false"></div>
     <el-aside width="200px" :class="{ 'aside-mobile': isMobile, 'aside-open': drawer }">
-      <div class="logo">“微商城”后台管理系统</div>
+      <div class="logo">“衣集”后台管理系统</div>
       <el-menu
         :default-active="route.path"
         router
@@ -144,7 +144,7 @@ const onCommand = cmd => {
 }
 .nav-badge {
   margin-left: 6px;
-  background: #ff4d4f;
+  background: #a6532f;
   color: #fff;
   font-size: 10px;
   padding: 0 5px;

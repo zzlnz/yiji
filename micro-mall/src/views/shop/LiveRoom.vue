@@ -15,10 +15,10 @@ const activeSk = computed(() => seckill.value.find(s => s.status === 'active') |
 const viewers = ref(12834)
 const likes = ref(0)
 const countdown = ref(0)
-const caption = ref('宝宝们下午好～欢迎来到微商城好物直播间！')
+const caption = ref('宝宝们下午好～欢迎来到衣集好物直播间！')
 
 const captions = [
-  '宝宝们下午好～欢迎来到微商城好物直播间！',
+  '宝宝们下午好～欢迎来到衣集好物直播间！',
   '今天这款智利车厘子 JJ 级大果，直播间秒杀价只要 16.8！',
   '点击下方小黄车就能下单，库存不多手慢无～',
   '这件法式复古连衣裙，显瘦又显气质，88 元带走！',
@@ -43,7 +43,7 @@ const spawnDanmaku = text => {
   const id = ++dmId
   const top = 10 + Math.random() * 50
   const dur = 7 + Math.random() * 5
-  const color = ['#ffffff', '#ffe58f', '#ffadd2', '#b5f5ec', '#fff1b8', '#d3adf7'][Math.floor(Math.random() * 6)]
+  const color = ['#ffffff', '#ffe58f', '#d3a997', '#b5f5ec', '#fff1b8', '#d3adf7'][Math.floor(Math.random() * 6)]
   danmakus.value.push({ id, text, top, dur, color })
   setTimeout(() => { danmakus.value = danmakus.value.filter(d => d.id !== id) }, dur * 1000 + 300)
 }
@@ -140,7 +140,7 @@ onUnmounted(() => {
       <div class="tb-left">
         <div class="avatar">微</div>
         <div class="host-info">
-          <div class="host-name">微商城好物官 <span class="live-dot">LIVE</span></div>
+          <div class="host-name">衣集好物官 <span class="live-dot">LIVE</span></div>
           <div class="host-meta">{{ viewers.toLocaleString() }} 观看</div>
         </div>
         <button class="follow" @click="showToast('已关注主播（模拟）')">+ 关注</button>
@@ -226,8 +226,8 @@ onUnmounted(() => {
 .bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
 .bg-grad {
   position: absolute; inset: -20%;
-  background: radial-gradient(circle at 30% 20%, #ff6b6b33, transparent 50%),
-              radial-gradient(circle at 70% 70%, #ffa94033, transparent 50%),
+  background: radial-gradient(circle at 30% 20%, #c06b4533, transparent 50%),
+              radial-gradient(circle at 70% 70%, #c8843c33, transparent 50%),
               linear-gradient(135deg, #1a0b2e, #0f0f1a 60%, #2a0a1a);
   animation: bgShift 12s ease-in-out infinite alternate;
 }
@@ -236,8 +236,8 @@ onUnmounted(() => {
   position: absolute; inset: 0;
   background-image:
     radial-gradient(circle at 20% 30%, #ffffff22 0 2px, transparent 3px),
-    radial-gradient(circle at 60% 60%, #ffd59122 0 1px, transparent 2px),
-    radial-gradient(circle at 80% 20%, #ffadd222 0 2px, transparent 3px),
+    radial-gradient(circle at 60% 60%, #e4c29e22 0 1px, transparent 2px),
+    radial-gradient(circle at 80% 20%, #d3a99722 0 2px, transparent 3px),
     radial-gradient(circle at 40% 80%, #b5f5ec22 0 1px, transparent 2px);
   background-size: 120px 120px, 90px 90px, 150px 150px, 100px 100px;
   animation: spots 20s linear infinite;
@@ -258,13 +258,13 @@ onUnmounted(() => {
   display: flex; align-items: center; justify-content: space-between;
 }
 .tb-left { display: flex; align-items: center; gap: 8px; background: rgba(0,0,0,0.4); padding: 4px 10px 4px 4px; border-radius: 999px; backdrop-filter: blur(8px); }
-.avatar { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg,#ff6b6b,#ffa940); display:flex; align-items:center; justify-content:center; font-weight:700; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg,#c06b45,#c8843c); display:flex; align-items:center; justify-content:center; font-weight:700; }
 .host-info { line-height: 1.2; }
 .host-name { font-size: 13px; font-weight: 600; display:flex; align-items:center; gap:5px; }
-.live-dot { font-size: 9px; background: #ff4d4f; padding: 1px 4px; border-radius: 3px; animation: blink 1.4s infinite; }
+.live-dot { font-size: 9px; background: #c06b45; padding: 1px 4px; border-radius: 3px; animation: blink 1.4s infinite; }
 @keyframes blink { 50% { opacity: 0.4; } }
 .host-meta { font-size: 10px; color: #ffffffcc; }
-.follow { background: #ff4d4f; color: #fff; border: none; border-radius: 999px; padding: 5px 10px; font-size: 11px; }
+.follow { background: #c06b45; color: #fff; border: none; border-radius: 999px; padding: 5px 10px; font-size: 11px; }
 .close { font-size: 22px; color: #fff; background: rgba(0,0,0,0.4); border-radius: 50%; padding: 6px; }
 
 /* 秒杀倒计时 chip */
@@ -274,10 +274,10 @@ onUnmounted(() => {
   background: rgba(0,0,0,0.5); border-radius: 999px; padding: 5px 10px;
   backdrop-filter: blur(8px); font-size: 11px;
 }
-.sk-tag { color: #ffa940; font-weight: 600; }
+.sk-tag { color: #c8843c; font-weight: 600; }
 .sk-name { max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sk-price { color: #ff4d4f; font-weight: 700; }
-.sk-cd { background: #ff4d4f; padding: 1px 6px; border-radius: 4px; font-variant-numeric: tabular-nums; }
+.sk-price { color: #c06b45; font-weight: 700; }
+.sk-cd { background: #c06b45; padding: 1px 6px; border-radius: 4px; font-variant-numeric: tabular-nums; }
 
 /* 主播讲解卡 */
 .caption {
@@ -327,12 +327,12 @@ onUnmounted(() => {
 }
 .pd-card img { width: 100%; height: 90px; object-fit: cover; background: #222; }
 .pd-info { padding: 5px 8px; }
-.pd-tag { display: inline-block; font-size: 9px; background: #ff4d4f; padding: 1px 5px; border-radius: 3px; }
+.pd-tag { display: inline-block; font-size: 9px; background: #c06b45; padding: 1px 5px; border-radius: 3px; }
 .pd-name { font-size: 11px; margin: 3px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pd-price { display: flex; align-items: baseline; gap: 4px; }
-.pd-price .now { color: #ff4d4f; font-weight: 700; font-size: 14px; }
+.pd-price .now { color: #c06b45; font-weight: 700; font-size: 14px; }
 .pd-price .old { font-size: 10px; color: #ffffff80; text-decoration: line-through; }
-.pd-btn { margin: 0 8px 8px; background: linear-gradient(90deg,#ff7a45,#ff4d4f); text-align: center; border-radius: 999px; font-size: 11px; padding: 4px 0; }
+.pd-btn { margin: 0 8px 8px; background: linear-gradient(90deg,#c06b45,#c06b45); text-align: center; border-radius: 999px; font-size: 11px; padding: 4px 0; }
 .pd-empty { font-size: 12px; color: #ffffff80; padding: 16px 0; text-align: center; width: 100%; }
 
 /* 底部 */
@@ -346,9 +346,9 @@ onUnmounted(() => {
   padding: 7px 14px; color: #fff; font-size: 12px; outline: none;
 }
 .dm-input::placeholder { color: #ffffff80; }
-.send { background: #ff4d4f; color: #fff; border: none; border-radius: 999px; padding: 7px 14px; font-size: 12px; }
+.send { background: #c06b45; color: #fff; border: none; border-radius: 999px; padding: 7px 14px; font-size: 12px; }
 .like-btn {
-  display: flex; flex-direction: column; align-items: center; font-size: 22px; color: #ff4d4f;
+  display: flex; flex-direction: column; align-items: center; font-size: 22px; color: #c06b45;
   background: rgba(255,255,255,0.12); border-radius: 50%; width: 38px; height: 38px; justify-content: center;
 }
 .like-num { font-size: 9px; color: #fff; line-height: 1; }

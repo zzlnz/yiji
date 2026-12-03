@@ -209,7 +209,7 @@ defineExpose({ openReview, openAfterSale })
   padding: 6px 10px;
   font-size: 12px;
   line-height: 1.5;
-  color: #ee0a24;
+  color: var(--brand);
   background: rgba(238, 10, 36, 0.08);
   border-radius: 6px;
 }

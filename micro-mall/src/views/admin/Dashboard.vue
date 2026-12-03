@@ -27,10 +27,10 @@ const roleTagType = computed(() => ROLE_MAP[user.userInfo?.role]?.type || '')
 
 const overview = ref({ productCount: 0, categoryCount: 0, visitCount: 0, userCount: 0, orderCount: 0 })
 const statCards = [
-  { key: 'productCount', label: '商品数量', color: '#409eff' },
-  { key: 'categoryCount', label: '分类个数', color: '#67c23a' },
-  { key: 'visitCount', label: '用户访问次数', color: '#e6a23c' },
-  { key: 'userCount', label: '注册用户数', color: '#f56c6c' },
+  { key: 'productCount', label: '商品数量', color: '#a6532f' },
+  { key: 'categoryCount', label: '分类个数', color: '#4f7a68' },
+  { key: 'visitCount', label: '用户访问次数', color: '#c8843c' },
+  { key: 'userCount', label: '注册用户数', color: '#c06b45' },
   { key: 'orderCount', label: '订单数量', color: 'var(--admin-text-2)' }
 ]
 
@@ -57,11 +57,11 @@ const renderCharts = months => {
       triggerLineEvent: true,
       cursor: 'pointer',
       data: months.map(m => m.amount),
-      itemStyle: { color: '#409eff' },
+      itemStyle: { color: '#a6532f' },
       areaStyle: {
         color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-          { offset: 0, color: 'rgba(64,158,255,0.35)' },
-          { offset: 1, color: 'rgba(64,158,255,0.02)' }
+          { offset: 0, color: 'rgba(166,83,47,0.35)' },
+          { offset: 1, color: 'rgba(166,83,47,0.02)' }
         ])
       }
     }]
@@ -77,7 +77,7 @@ const renderCharts = months => {
       barMaxWidth: 28,
       cursor: 'pointer',
       data: months.map(m => m.count),
-      itemStyle: { color: '#67c23a', borderRadius: [4, 4, 0, 0] }
+      itemStyle: { color: '#c06b45', borderRadius: [4, 4, 0, 0] }
     }]
   })
 }
@@ -101,6 +101,7 @@ const loadDistribution = async () => {
   try {
     const data = await getCategoryDistribution()
     pieChart.setOption({
+      color: ['#a6532f','#c06b45','#c8843c','#4f7a68','#9fb2c0','#6f6a62','#3a4a63'],
       tooltip: { trigger: 'item', formatter: '{b}: {c} 件 ({d}%)' },
       legend: { bottom: 0, type: 'scroll' },
       series: [{

@@ -51,6 +51,8 @@ import 'element-plus/es/components/loading/style/css'
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
 import 'element-plus/es/components/overlay/style/css'
+// 主题覆盖必须在所有 Element 组件样式之后加载，才能赢过默认蓝变量
+import '../assets/styles/admin-theme.css'
 
 const components = [
   ElAside, ElAvatar, ElButton, ElCard, ElCol, ElContainer, ElDatePicker,

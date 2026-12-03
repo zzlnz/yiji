@@ -178,7 +178,7 @@ const onDelete = async row => {
 .prod-name { font-weight: 600; font-size: 13px; }
 .muted { color: #999; font-size: 12px; }
 .stars { color: #faad14; letter-spacing: 1px; }
-.reply-text { color: #1890ff; font-size: 12px; }
+.reply-text { color: #a6532f; font-size: 12px; }
 .rev-imgs { display: flex; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
 .rev-thumb { width: 48px; height: 48px; border-radius: 4px; background: #f5f5f5; }
 .likes-row { margin-top: 2px; }

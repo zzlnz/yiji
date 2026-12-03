@@ -18,11 +18,11 @@ const isEdit = ref(false)
 const saving = ref(false)
 const form = reactive({
   id: null, title: '', cover: '', summary: '', category: '', relatedProductIds: '',
-  author: '微商城编辑部', content: '', sort: 0, status: 1
+  author: '衣集编辑部', content: '', sort: 0, status: 1
 })
 const resetForm = () => Object.assign(form, {
   id: null, title: '', cover: '', summary: '', category: '', relatedProductIds: '',
-  author: '微商城编辑部', content: '', sort: 0, status: 1
+  author: '衣集编辑部', content: '', sort: 0, status: 1
 })
 const openAdd = () => { resetForm(); isEdit.value = false; dialogVisible.value = true }
 const openEdit = async row => {

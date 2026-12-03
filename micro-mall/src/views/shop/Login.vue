@@ -32,7 +32,7 @@ const onSubmit = async () => {
   <div class="auth-page">
     <van-nav-bar title="用户登录" left-arrow @click-left="router.back()" />
     <div class="auth-body">
-      <h2 class="auth-title">欢迎登录微商城</h2>
+      <h2 class="auth-title">欢迎登录衣集</h2>
       <van-form @submit="onSubmit">
         <van-cell-group inset>
           <van-field

@@ -98,7 +98,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   position: relative;
 }
 .tab.on {
-  color: #ff4d4f;
+  color: var(--brand);
   font-weight: 600;
 }
 .tab.on::after {
@@ -110,7 +110,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   width: 24px;
   height: 3px;
   border-radius: 2px;
-  background: #ff4d4f;
+  background: var(--brand);
 }
 .tab .cnt {
   margin-left: 3px;
@@ -163,7 +163,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   margin: 4px 0;
 }
 .now {
-  color: #ff4d4f;
+  color: var(--brand);
   font-size: 18px;
   font-weight: 700;
 }
@@ -180,7 +180,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 }
 .bar-inner {
   height: 100%;
-  background: linear-gradient(90deg, #ff7a45, #ff4d4f);
+  background: linear-gradient(90deg, var(--brand-light), var(--brand));
 }
 .meta {
   font-size: 11px;
@@ -206,7 +206,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .cd-num {
   font-size: 13px;
   font-weight: 700;
-  color: #ff4d4f;
+  color: var(--brand);
   font-variant-numeric: tabular-nums;
 }
 </style>

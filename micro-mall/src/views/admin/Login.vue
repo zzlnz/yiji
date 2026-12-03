@@ -40,7 +40,7 @@ const onReset = () => formRef.value.resetFields()
 <template>
   <div class="admin-login">
     <div class="login-card">
-      <h2 class="login-title">“微商城”后台管理系统</h2>
+      <h2 class="login-title">“衣集”后台管理系统</h2>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="70px" size="large">
         <el-form-item label="用户名" prop="username">
           <el-input v-model="form.username" placeholder="请输入用户名" clearable />

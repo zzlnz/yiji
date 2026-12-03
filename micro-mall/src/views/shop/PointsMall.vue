@@ -77,7 +77,7 @@ onMounted(load)
 .points-mall { min-height: 100vh; background: var(--bg); }
 .points-banner {
   margin: 12px; padding: 20px; border-radius: var(--radius-lg);
-  background: linear-gradient(135deg, #ff9a56, #ff6b5b); color: #fff; text-align: center;
+  background: linear-gradient(135deg, var(--brand-light), var(--brand)); color: #fff; text-align: center;
 }
 .pb-label { font-size: 12px; opacity: .9; }
 .pb-value { font-size: 34px; font-weight: 700; margin: 6px 0; }
@@ -89,7 +89,7 @@ onMounted(load)
 }
 .cc-left {
   width: 88px; padding: 16px 0; text-align: center; color: #fff;
-  background: linear-gradient(135deg, #ff6b5b, #c8102e);
+  background: linear-gradient(135deg, var(--brand-light), var(--brand));
 }
 .cc-amount { font-size: 24px; font-weight: 700; }
 .cc-min { font-size: 11px; margin-top: 2px; opacity: .9; }

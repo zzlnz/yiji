@@ -42,5 +42,5 @@ const open = id => router.push(`/topics/${id}`)
   background: linear-gradient(to top, rgba(0,0,0,0.62), rgba(0,0,0,0) 55%); }
 .title { color: #fff; font-size: 20px; font-weight: 700; }
 .subtitle { color: rgba(255,255,255,0.9); font-size: 13px; margin-top: 4px; }
-.card.skin-spring { border: 2px solid #ff7a45; }
+.card.skin-spring { border: 2px solid var(--brand-light); }
 </style>

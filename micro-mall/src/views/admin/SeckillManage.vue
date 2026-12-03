@@ -237,9 +237,9 @@ const onDelete = async row => {
 .prod-img { width: 48px; height: 48px; object-fit: cover; border-radius: 4px; background: #f5f5f5; }
 .prod-name { font-weight: 600; }
 .muted { color: #999; font-size: 12px; }
-.sk-price { color: #ff4d4f; font-weight: 700; }
+.sk-price { color: #a6532f; font-weight: 700; }
 .bar { height: 6px; background: #ffe0e0; border-radius: 3px; margin: 4px 0; overflow: hidden; }
-.bar-inner { height: 100%; background: linear-gradient(90deg, #ff7a45, #ff4d4f); }
+.bar-inner { height: 100%; background: linear-gradient(90deg, #ff7a45, #a6532f); }
 .pager { margin-top: 16px; justify-content: flex-end; display: flex; }
 .form-tip { font-size: 12px; color: #999; margin-left: 8px; }
 </style>

@@ -206,7 +206,7 @@ watch(visible, v => { if (v) scrollBottom() })
   min-width: 18px;
   height: 18px;
   border-radius: 9px;
-  background: #ff4d4f;
+  background: var(--brand);
   color: #fff;
   font-size: 10px;
   font-weight: 700;

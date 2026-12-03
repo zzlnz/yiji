@@ -72,7 +72,7 @@ router.onError((error, to) => {
 })
 
 router.afterEach(to => {
-  document.title = to.meta.title ? `${to.meta.title} · 微商城` : '微商城'
+  document.title = to.meta.title ? `${to.meta.title} · 衣集` : '衣集'
   sessionStorage.removeItem(`chunk-reload:${to.fullPath}`)
 })
 
