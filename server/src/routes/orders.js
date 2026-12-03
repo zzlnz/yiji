@@ -4,6 +4,7 @@ import { authRequired } from '../middleware/auth.js'
 import { changePoints, changeBalance, POINTS } from '../utils/wallet.js'
 import { getDescendantIds } from '../utils/category.js'
 import { containsSensitive } from '../utils/sensitive.js'
+import { parseUtcDbTime } from '../utils/time.js'
 
 const router = Router()
 router.use(authRequired('user'))
@@ -104,7 +105,7 @@ router.post('/', async (req, res, next) => {
       )
       const uc = ucs[0]
       if (!uc || uc.status !== 'unused') return fail(res, '优惠券不可用')
-      if (new Date(uc.expire_at).getTime() < Date.now()) return fail(res, '优惠券已过期')
+      if (parseUtcDbTime(uc.expire_at).getTime() < Date.now()) return fail(res, '优惠券已过期')
       // 计算基数：品类券按品类商品小计，其余按整单商品金额
       let base = goods
       if (uc.type === 'category' && uc.category_id) {
@@ -335,7 +336,7 @@ router.post('/:id/pay', async (req, res, next) => {
     if (!orders.length) return fail(res, '订单不存在', 404)
     const o = orders[0]
     if (o.status !== 'pending_payment') return fail(res, '当前订单状态不允许该操作')
-    if (Date.now() - new Date(o.created_at).getTime() > PAY_TIMEOUT_MS) {
+    if (Date.now() - parseUtcDbTime(o.created_at).getTime() > PAY_TIMEOUT_MS) {
       const [items] = await conn.query('SELECT * FROM order_item WHERE order_id = ?', [req.params.id])
       await conn.beginTransaction()
       const isSeckillOrder = !!o.seckill_id

@@ -35,6 +35,7 @@ app.use((req, res, next) => {
 })
 
 const ok = (res, data) => res.json({ code: 0, message: 'ok', data })
+const fail = (res, message, status = 400) => res.status(status).json({ code: status, message })
 
 app.get('/api/health', (req, res) => {
   ok(res, { service: 'micro-mall-server', time: new Date().toISOString() })

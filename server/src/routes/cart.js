@@ -23,6 +23,23 @@ const CART_SELECT = `SELECT ci.id, ci.product_id AS productId, ci.sku_id AS skuI
 // 统一附加 skuSpecs 展示文本
 const decorate = rows => rows.map(r => ({ ...r, skuSpecsText: skuSpecText(r.skuSpecs) }))
 
+// SQLite 兼容的加购累加：现有 cart_item 没有唯一索引，不能用
+// ON DUPLICATE KEY UPDATE / ON CONFLICT(...) DO UPDATE；改为显式查再写（参数化）。
+// 语义与 MySQL 版一致：已有同商品同 SKU 行时数量累加且不超过库存 cap。
+const addToCart = async (userId, productId, skuId, qty, cap) => {
+  const [[existing]] = await pool.query(
+    'SELECT id, quantity FROM cart_item WHERE user_id = ? AND product_id = ? AND sku_id = ?',
+    [userId, productId, skuId]
+  )
+  if (existing) {
+    await pool.query('UPDATE cart_item SET quantity = ? WHERE id = ?',
+      [Math.min(Number(existing.quantity) + qty, cap), existing.id])
+  } else {
+    await pool.query('INSERT INTO cart_item (user_id, product_id, sku_id, quantity) VALUES (?, ?, ?, ?)',
+      [userId, productId, skuId, qty])
+  }
+}
+
 // 购物车列表（含商品 / SKU 快照信息）
 router.get('/', async (req, res, next) => {
   try {
@@ -50,11 +67,7 @@ router.post('/', async (req, res, next) => {
     } else if (products[0].stock < qty) {
       return fail(res, '库存不足')
     }
-    await pool.query(
-      `INSERT INTO cart_item (user_id, product_id, sku_id, quantity) VALUES (?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE quantity = LEAST(quantity + VALUES(quantity), ?)`,
-      [req.user.id, productId, sid, qty, cap]
-    )
+    await addToCart(req.user.id, productId, sid, qty, cap)
     ok(res, null)
   } catch (e) { next(e) }
 })
@@ -75,11 +88,7 @@ router.post('/merge', async (req, res, next) => {
         if (!skus.length || skus[0].product_id !== Number(it.productId) || !skus[0].status) continue
         cap = skus[0].stock
       }
-      await pool.query(
-        `INSERT INTO cart_item (user_id, product_id, sku_id, quantity) VALUES (?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE quantity = LEAST(quantity + VALUES(quantity), ?)`,
-        [req.user.id, it.productId, sid, Math.min(qty, cap), cap]
-      )
+      await addToCart(req.user.id, it.productId, sid, Math.min(qty, cap), cap)
     }
     const [rows] = await pool.query(CART_SELECT, [req.user.id])
     ok(res, decorate(rows))

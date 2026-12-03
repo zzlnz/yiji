@@ -20,6 +20,16 @@ if (DB_PATH === CANDIDATE_DBS[2]) {
 let SQL, _db
 let _writeNeedsSave = false
 
+// sql.js 是单进程内存库，这里用 SQLite 原生事务 + 互斥队列模拟 mysql2 的连接事务：
+// - beginTransaction 串行获取事务所有权（等待前一个事务结束），再执行 BEGIN
+// - commit / rollback 结束事务并释放所有权；rollback 恢复事务开始前的落盘标记
+// - release 为 no-op（所有连接共享同一个 sql.js Database，无需归还连接池）
+// 注意：SQLite 无 MySQL 的 FOR UPDATE 行锁语义，并发写通过事务队列整体串行化。
+let _txActive = false
+let _txUnlock = null
+let _txQueue = Promise.resolve()
+let _txFlagBefore = false
+
 async function init() {
   // Node.js 20+ 下 sql.js 自动找 WASM，无需 locateFile
   SQL = await initSqlJs()
@@ -52,11 +62,12 @@ async function init() {
 }
 
 // 定期保存（避免每次写操作都同步 fs.writeFileSync）
+// sql.js 的 Database 没有 data 属性，必须用 export() 导出整个数据库镜像。
+// 事务进行中不落盘，避免把未提交的中间状态写入文件。
 function saveToDisk() {
-  if (!_writeNeedsSave || !_db) return
+  if (!_writeNeedsSave || !_db || _txActive) return
   try {
-    const data = _db.data
-    fs.writeFileSync(DB_PATH, Buffer.from(data))
+    fs.writeFileSync(DB_PATH, Buffer.from(_db.export()))
     _writeNeedsSave = false
   } catch (e) {
     console.warn('[db] saveToDisk failed:', e.message)
@@ -64,18 +75,49 @@ function saveToDisk() {
 }
 setInterval(saveToDisk, 5000).unref()
 
-// MySQL → SQLite 语法适配
+// 退出钩子补一次同步落盘；SIGINT/SIGTERM 先保存再退出，保证写操作不丢失。
+process.once('beforeExit', () => saveToDisk())
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.once(sig, () => {
+    saveToDisk()
+    process.exit(0)
+  })
+}
+
+// MySQL → SQLite 语法适配（集中处理，所有 pool.query / conn.query 均经过此函数）
 function adaptSql(sql, params = []) {
-  let s = sql
+  const DATE_FORMAT_MAP = {
+    '%Y-%m-%d': '%Y-%m-%d',
+    '%Y-%m': '%Y-%m',
+    '%H:%i': '%H:%M',
+    '%i': '%M'
+  }
+  let s = String(sql)
+    .replace(/\bINSERT\s+IGNORE\b/gi, 'INSERT OR IGNORE')
+    .replace(/\s+FOR\s+UPDATE\b/gi, '') // SQLite 无行锁，由事务队列串行化
+    .replace(/\bDATE_SUB\(\s*CURDATE\(\)\s*,\s*INTERVAL\s+([\w?]+)\s+DAY\s*\)/gi,
+      (_m, n) => `date('now', '-' || ${n} || ' day')`)
+    .replace(/\bDATE_ADD\(\s*NOW\(\)\s*,\s*INTERVAL\s+([\w?]+)\s+DAY\s*\)/gi,
+      (_m, n) => `datetime('now', '+' || ${n} || ' day')`)
+    .replace(/\bCURDATE\(\)/gi, "date('now')")
     .replace(/\bNOW\(\)/g, "datetime('now')")
-    .replace(/DATE_FORMAT\((\w+),\s*['"]([^'"]+)['"]\)/g, (_m, col, fmt) => {
-      const map = { '%Y-%m-%d': '%Y-%m-%d', '%Y-%m': '%Y-%m', '%H:%i': '%H:%M', '%i': '%M' }
-      return `strftime('${map[fmt] || fmt.replace(/%/g, '%')}', ${col})`
-    })
-    .replace(/FROM_UNIXTIME\((\w+)\)/g, (_m, col) => `datetime(${col}, 'unixepoch')`)
-    .replace(/UNIX_TIMESTAMP\(\)/g, "strftime('%s')")
+    .replace(/\bDATE_FORMAT\(\s*date\('now'\)\s*,\s*'([^']+)'\s*\)/gi,
+      (_m, fmt) => `strftime('${DATE_FORMAT_MAP[fmt] || fmt}', 'now')`)
+    .replace(/\bDATE_FORMAT\(\s*([\w.]+)\s*,\s*'([^']+)'\s*\)/gi,
+      (_m, col, fmt) => `strftime('${DATE_FORMAT_MAP[fmt] || fmt}', ${col})`)
+    // CAST 保证 month/year 返回数字，与前端 r.month === i + 1 的数字比较一致
+    .replace(/\bMONTH\(\s*([\w.]+)\s*\)/gi, (_m, col) => `CAST(strftime('%m', ${col}) AS INTEGER)`)
+    .replace(/\bYEAR\(\s*([\w.]+)\s*\)/gi, (_m, col) => `CAST(strftime('%Y', ${col}) AS INTEGER)`)
+    .replace(/\bFIELD\(\s*([\w.]+)\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*\)/gi,
+      (_m, col, a, b, c) => `CASE ${col} WHEN '${a}' THEN 0 WHEN '${b}' THEN 1 WHEN '${c}' THEN 2 ELSE 3 END`)
+    .replace(/\bFROM_UNIXTIME\(\s*([\w.]+)\s*\)/gi, (_m, col) => `datetime(${col}, 'unixepoch')`)
+    .replace(/\bUNIX_TIMESTAMP\(\)/gi, "strftime('%s')")
     .replace(/\bIFNULL\b/gi, 'COALESCE')
-    .replace(/FIND_IN_SET\((\w+),\s*(\w+)\)/g, (_m, a, b) => `instr(','||${b}||',', ','||${a}||',')`)
+    .replace(/\bFIND_IN_SET\(\s*([\w.]+)\s*,\s*([\w.]+)\s*\)/gi,
+      (_m, a, b) => `instr(','||${b}||',', ','||${a}||',')`)
+    // SQLite 标量最大/最小值函数是 max()/min()
+    .replace(/\bGREATEST\(/gi, 'MAX(')
+    .replace(/\bLEAST\(/gi, 'MIN(')
 
   const paramArr = Array.isArray(params) ? params : (params == null ? [] : [params])
   let idx = 0
@@ -149,7 +191,57 @@ export const pool = {
   },
 
   async end() { saveToDisk() },
-  async getConnection() { return pool }
+  async getConnection() { return pool },
+
+  // mysql2 兼容的事务接口；并发事务通过 _txQueue 排队，避免 sql.js 单连接重入。
+  async beginTransaction() {
+    if (!_db) await init()
+    const previous = _txQueue
+    let unlock = null
+    _txQueue = new Promise(resolve => { unlock = resolve })
+    await previous
+    try {
+      _db.run('BEGIN TRANSACTION')
+      _txActive = true
+      _txFlagBefore = _writeNeedsSave
+      _txUnlock = unlock
+    } catch (e) {
+      unlock() // 事务未开启也必须释放队列，避免后续请求永久等待
+      throw e
+    }
+  },
+
+  async commit() {
+    if (!_txActive) return
+    try {
+      _db.run('COMMIT')
+      _writeNeedsSave = true
+      _txActive = false // 先解除事务态，让 saveToDisk 可以导出已提交数据
+      // 事务提交后立即落盘，避免提交结果只停留在内存
+      saveToDisk()
+    } finally {
+      _txActive = false
+      const unlock = _txUnlock
+      _txUnlock = null
+      if (unlock) unlock()
+    }
+  },
+
+  async rollback() {
+    if (!_txActive) return
+    try {
+      _db.run('ROLLBACK')
+      _writeNeedsSave = _txFlagBefore // 回滚后不把未提交数据写入磁盘
+    } finally {
+      _txActive = false
+      const unlock = _txUnlock
+      _txUnlock = null
+      if (unlock) unlock()
+    }
+  },
+
+  // sql.js 只有一个共享实例，连接归还无需任何操作（兼容既有 finally 调用）。
+  release() {}
 }
 
 // 立即初始化（模块加载时就启动）
