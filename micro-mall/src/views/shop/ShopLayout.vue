@@ -71,11 +71,10 @@ watch(() => user.isLogin, () => {
 }
 @media (min-width: 768px) {
   .shop-layout {
-    max-width: var(--shop-max-width);
+    max-width: var(--container-max);
     margin: 0 auto;
     min-height: 100vh;
     background: var(--fill-1);
-    box-shadow: var(--shadow-lg);
   }
 }
 </style>

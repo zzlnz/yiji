@@ -66,20 +66,26 @@ body {
   transform: translateX(16px);
 }
 
-/* ===== 响应式：PC 宽屏下商城居中为手机宽度列，固定栏同步收窄 ===== */
+/* ===== 响应式：≥768px 真桌面布局，内容容器拓宽居中，固定栏随容器而非 480px 手机列 ===== */
 @media (min-width: 768px) {
-  body:has(.shop-layout) {
-    background: var(--fill-2);
-  }
-  body .van-tabbar,
   body .van-nav-bar--fixed,
   body .van-submit-bar,
   body .van-action-bar,
+  body .van-tabbar {
+    left: 50%;
+    right: auto;
+    width: 100%;
+    max-width: var(--container-max);
+    transform: translateX(-50%);
+    margin-left: 0;
+  }
+  /* 底部弹层用 margin 居中，避免与 Vant 滑入 transform 冲突 */
   body .van-popup--bottom {
     left: 50%;
     right: auto;
-    width: var(--shop-max-width);
-    margin-left: calc(var(--shop-max-width) / -2);
+    width: 100%;
+    max-width: 640px;
+    margin-left: -320px;
   }
 }
 
@@ -237,5 +243,152 @@ body {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ============================================================
+   A 静页 Quiet Editorial · 全局排版工具类与 Vant 结构覆盖
+   ============================================================ */
+
+/* 衬线展示标题（中文思源宋体 + 拉丁 Playfair） */
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+/* mono 小标签 / eyebrow：大写 + 字距 */
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  line-height: 1.4;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+/* 区块大标题 */
+.section-title {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: var(--fs-28);
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  color: var(--text-1);
+}
+/* 细线文字链接 */
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-12);
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+  border-bottom: 1px solid var(--border-2);
+  padding-bottom: 3px;
+  transition: color var(--duration-base) ease, border-color var(--duration-base) ease;
+}
+.text-link:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+/* 价格统一 tabular 数字 */
+.price-num {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono);
+}
+
+/* ===== Vant 结构覆盖：去促销感，编辑感细线语言 ===== */
+/* 搜索框：细底无促销圆角 */
+.van-search__content {
+  background: var(--fill-2);
+  border-radius: var(--radius-md);
+}
+/* 底部 tabbar：激活态细线 + 字重，不用红块 */
+.van-tabbar-item--active {
+  font-weight: 600;
+}
+.van-tabbar-item__icon {
+  transition: transform var(--duration-base) var(--ease-out);
+}
+/* tabs 下划线改 1px 细线 */
+.van-tabs__line {
+  height: 1px;
+  background: var(--accent);
+}
+.van-tab--active {
+  font-weight: 600;
+}
+/* 详情页底部购买栏：去 warning+danger 双色块，主色实底 + 描边 */
+.van-action-bar-button--danger {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+.van-action-bar-button--warning {
+  background: var(--surface);
+  color: var(--text-1);
+  border: 1px solid var(--border-2);
+}
+/* 角标去红：中性 small-caps 标签 */
+.van-tag--danger {
+  background: var(--fill-2);
+  color: var(--text-3);
+}
+/* 轮播指示点改细方点 */
+.van-swipe__indicator {
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background: var(--text-5);
+  opacity: 0.6;
+}
+.van-swipe__indicator--active {
+  background: var(--accent);
+  opacity: 1;
+}
+/* cell 分组细线 + 留白 */
+.van-cell-group--inset {
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.van-cell {
+  font-size: var(--fs-14);
+  line-height: 1.5;
+}
+/* 主按钮编辑感：小圆角实底，按压回弹保留 */
+.van-button--primary {
+  background: var(--brand);
+  border-color: var(--brand);
+}
+.van-button--round {
+  border-radius: var(--radius-round);
+}
+/* 骨架屏暖调 */
+.van-skeleton__paragraph,
+.van-skeleton__title {
+  background: var(--fill-2);
+}
+
+/* ===== 商品卡 4:5 竖图 helper（重构组件复用） ===== */
+.media-45 {
+  aspect-ratio: 4 / 5;
+  width: 100%;
+  object-fit: cover;
+  background: var(--fill-2);
+}
+/* 图片一次性淡入（加载完成加 .loaded） */
+.fade-img {
+  opacity: 0;
+  transform: scale(1.02);
+  transition: opacity var(--duration-slow) var(--ease-out), transform var(--duration-slow) var(--ease-out);
+}
+.fade-img.loaded {
+  opacity: 1;
+  transform: scale(1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fade-img {
+    opacity: 1;
+    transform: none;
+    transition: none;
   }
 }

@@ -1,70 +1,87 @@
 /**
- * 设计令牌（Design Tokens）
- * C端商城：品牌红体系；B端后台：Element Plus 蓝灰体系。
- * 组件样式统一引用变量，为暗色模式 / 节日皮肤（P2）打基础。
+ * 设计令牌（Design Tokens）· 方向 A 静页 Quiet Editorial
+ * 暖纸白 / 近黑暖墨 / 赤陶单点强调 / 细线语言 / 图片主导。
+ * 策略：保留全部既有令牌名（53 路由 + Vant 内联 prop 深度消费），仅重赋值；
+ *       另增一组视觉令牌（--color-* / --accent / --font-display / --container-max）供新组件使用。
+ * C 端跟随主题；B 端后台仅强调色呼应，表面色保持浅色高密度，不随 C 端主题切换。
  */
+
+/* ===== 本地字体（无 CDN，subset woff2，可变字重） ===== */
+@font-face {
+  font-family: 'Playfair Display';
+  src: url('../fonts/PlayfairDisplay.woff2') format('woff2');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Serif SC';
+  src: url('../fonts/NotoSerifSC-subset.woff2') format('woff2');
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
-  /* ===== 品牌色（C端） ===== */
-  --brand: #ee0a24;
-  --brand-light: #ff5a6e;
-  --brand-soft: #fff1f0;
-  --brand-gradient: linear-gradient(135deg, #ff5a6e, #ee0a24);
+  /* ===== 品牌色（C端）· 赤陶单点强调，零品牌红 ===== */
+  --brand: #a6532f;
+  --brand-light: #c06b45;
+  --brand-soft: #e8d9cd;
+  --brand-gradient: linear-gradient(135deg, #c06b45, #a6532f);
 
-  /* ===== 语义色 ===== */
-  --success: #07c160;
-  --success-light: #2bb673;
-  --success-gradient: linear-gradient(135deg, #2bb673, #07c160);
-  --warning: #ff976a;
-  --warning-deep: #ed6a0c;
-  --warning-gradient: linear-gradient(135deg, #ff976a, #ed6a0c);
-  --info: #1989fa;
-  --danger: #ee0a24;
-  --neutral-gradient: linear-gradient(135deg, #969799, #646566);
+  /* ===== 语义色 · 暖调和谐，危险色与强调色区分 ===== */
+  --success: #4f7a68;
+  --success-light: #5c8877;
+  --success-gradient: linear-gradient(135deg, #5c8877, #4f7a68);
+  --warning: #c8843c;
+  --warning-deep: #a66a28;
+  --warning-gradient: linear-gradient(135deg, #c8843c, #a66a28);
+  --info: #6b8cae;
+  --danger: #b04a3a;
+  --neutral-gradient: linear-gradient(135deg, #9a948a, #6f6a62);
 
-  /* ===== 灰阶 / 表面 ===== */
-  --text-1: #171717;
-  --text-2: #323233;
-  --text-3: #646566;
-  --text-4: #969799;
-  --text-5: #c8c9cc;
-  --border-1: #ebedf0;
-  --border-2: #e5e6eb;
-  --fill-1: #f7f8fa;
-  --fill-2: #f2f3f5;
-  --fill-3: #ededed;
+  /* ===== 灰阶 / 表面 · 暖纸白体系 ===== */
+  --text-1: #1a1815;
+  --text-2: #3a362f;
+  --text-3: #6f6a62;
+  --text-4: #9a948a;
+  --text-5: #c2bcb2;
+  --border-1: #e5dfd5;
+  --border-2: #ded8ce;
+  --fill-1: #f7f5f1;
+  --fill-2: #efebe4;
+  --fill-3: #e5dfd5;
   --surface: #ffffff;
-  --surface-glass: rgba(255, 255, 255, 0.92);
-  --chat-user-bubble: #95ec69;
+  --surface-glass: rgba(247, 245, 241, 0.92);
+  --chat-user-bubble: #e8d9cd;
 
-  /* ===== 后台（B端） ===== */
-  --admin-sidebar: #2b303b;
-  --admin-sidebar-text: #cfd3dc;
+  /* ===== 后台（B端）· 强调色呼应赤陶，表面保持浅色 ===== */
+  --admin-sidebar: #2b2620;
+  --admin-sidebar-text: #d8d2c8;
   --admin-text-1: #303133;
   --admin-text-2: #909399;
   --admin-text-3: #c0c4cc;
-  --admin-primary: #409eff;
-  --admin-success: #67c23a;
-  --admin-warning: #e6a23c;
-  --admin-danger: #f56c6c;
-  /* 后台表面色不随 C 端主题切换，保持蓝灰管理风格 */
+  --admin-primary: #a6532f;
+  --admin-success: #4f7a68;
+  --admin-warning: #c8843c;
+  --admin-danger: #b04a3a;
   --admin-surface: #ffffff;
-  --admin-fill: #f5f7fa;
-  --admin-border: #e5e6eb;
-  /* 品牌色背景上的前景色（任何主题下均为白） */
+  --admin-fill: #f7f5f1;
+  --admin-border: #e5dfd5;
   --on-brand: #ffffff;
 
-  /* ===== 圆角 ===== */
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  /* ===== 圆角 · 编辑感锐利，细线主导 ===== */
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
   --radius-round: 999px;
 
-  /* ===== 阴影 ===== */
-  --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.06);
-  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.15);
-  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.12);
+  /* ===== 阴影 · 极克制，层级靠留白 + 细线 ===== */
+  --shadow-sm: 0 1px 3px rgba(26, 24, 21, 0.04);
+  --shadow-md: 0 2px 8px rgba(26, 24, 21, 0.08);
+  --shadow-lg: 0 8px 24px rgba(26, 24, 21, 0.1);
 
   /* ===== 间距 ===== */
   --space-1: 4px;
@@ -73,31 +90,53 @@
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
 
   /* ===== 动效 ===== */
   --duration-fast: 0.15s;
   --duration-base: 0.22s;
   --duration-slow: 0.35s;
+  --duration-slower: 0.6s;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
-  /* ===== 布局 ===== */
-  --shop-max-width: 480px;
+  /* ===== 布局 · 真响应式容器（≥768px 多列商品墙） ===== */
+  --container-max: 1440px;
+  --shop-max-width: 1440px;
+  --gutter: 20px;
   --admin-sidebar-width: 200px;
 
-  /* ===== 排版（DESIGN.md §3） ===== */
+  /* ===== 排版 ===== */
   --font-sans: 'PingFang SC', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-serif: 'Playfair Display', 'Noto Serif SC', 'Songti SC', Georgia, 'Times New Roman', serif;
+  --font-display: var(--font-serif);
+  --font-mono: 'SFMono-Regular', Consolas, 'Menlo', 'Liberation Mono', monospace;
+  --fs-10: 10px;
   --fs-11: 11px;
   --fs-12: 12px;
   --fs-14: 14px;
   --fs-16: 16px;
   --fs-20: 20px;
+  --fs-24: 24px;
+  --fs-28: 28px;
+  --fs-32: 32px;
+
+  /* ===== 新增视觉令牌（供重构组件引用） ===== */
+  --color-bg: var(--fill-1);
+  --color-surface: var(--surface);
+  --color-text: var(--text-1);
+  --color-text-secondary: var(--text-3);
+  --color-border: var(--border-1);
+  --accent: var(--brand);
+  --accent-soft: var(--brand-soft);
+  --hairline: 1px solid var(--border-1);
 }
 
-/* ===== Vant 主题映射：C端组件跟随品牌色 ===== */
+/* ===== Vant 主题映射：C端组件跟随令牌（保留全部既有映射 + 补充编辑感项） ===== */
 :root {
   --van-primary-color: var(--brand);
-  --van-danger-color: var(--brand);
+  --van-danger-color: var(--danger);
   --van-success-color: var(--success);
   --van-warning-color: var(--warning-deep);
   --van-text-color: var(--text-1);
@@ -107,18 +146,39 @@
   --van-background: var(--fill-1);
   --van-background-2: var(--surface);
   --van-active-color: var(--fill-2);
-  /* Airbnb 圆角 / 宫格透明底 / 导航与激活态统一 */
+  /* 编辑感锐利圆角 / 宫格透明底 / 导航与激活态统一 */
   --van-radius-sm: var(--radius-sm);
-  --van-radius-md: var(--radius-lg);
-  --van-radius-lg: var(--radius-xl);
+  --van-radius-md: var(--radius-md);
+  --van-radius-lg: var(--radius-lg);
   --van-grid-item-content-background: transparent;
   --van-search-background: var(--surface);
   --van-nav-bar-background: var(--surface);
   --van-tabbar-item-active-color: var(--brand);
   --van-tabs-bottom-bar-color: var(--brand);
+  /* 补充：cell / button / switch / field / stepper / action-bar / tab / tabbar */
+  --van-cell-background: var(--surface);
+  --van-cell-font-size: var(--fs-14);
+  --van-cell-border-color: var(--border-1);
+  --van-button-primary-background: var(--brand);
+  --van-button-primary-border-color: var(--brand);
+  --van-button-danger-background: var(--danger);
+  --van-button-danger-border-color: var(--danger);
+  --van-button-default-background: var(--surface);
+  --van-button-default-border-color: var(--border-2);
+  --van-switch-on-background: var(--brand);
+  --van-field-input-text-color: var(--text-1);
+  --van-field-placeholder-text-color: var(--text-4);
+  --van-stepper-background: var(--fill-2);
+  --van-action-bar-background: var(--surface);
+  --van-action-bar-button-height: 44px;
+  --van-tab-font-size: var(--fs-14);
+  --van-tabbar-height: 56px;
+  --van-tabbar-background: var(--surface);
+  --van-popup-background: var(--surface);
+  --van-skeleton-paragraph-background: var(--fill-2);
 }
 
-/* ===== Element Plus 主题映射：B端保持蓝灰管理风格 ===== */
+/* ===== Element Plus 主题映射：B端强调色呼应赤陶 ===== */
 :root {
   --el-color-primary: var(--admin-primary);
   --el-color-success: var(--admin-success);
@@ -130,59 +190,59 @@
   --el-text-color-secondary: var(--admin-text-2);
   --el-text-color-placeholder: var(--admin-text-3);
   --el-bg-color: var(--admin-surface);
+  --el-border-radius-base: var(--radius-md);
 }
 
-/* ===== 深色模式：仅 C 端令牌反转，后台与 Element 弹层保持浅色 ===== */
+/* ===== 深色模式：A 暖墨夜读（暖黑底 + 米白字 + 赤陶降亮），后台与 Element 弹层保持浅色 ===== */
 [data-theme='dark'] {
-  --brand: #ff4d5e;
-  --brand-light: #ff7a5c;
-  --brand-soft: #3d1a1f;
-  --brand-gradient: linear-gradient(135deg, #ff7a5c, #ff4d5e);
-  --success: #34d377;
-  --success-light: #4ade80;
-  --success-gradient: linear-gradient(135deg, #4ade80, #34d377);
-  --warning: #ffb08a;
-  --warning-deep: #ff976a;
-  --warning-gradient: linear-gradient(135deg, #ffb08a, #ff976a);
-  --info: #4da3ff;
-  --danger: #ff4d5e;
-  --neutral-gradient: linear-gradient(135deg, #636366, #48484a);
+  --brand: #cf8a63;
+  --brand-light: #e0a37e;
+  --brand-soft: #3a2c22;
+  --brand-gradient: linear-gradient(135deg, #e0a37e, #cf8a63);
+  --success: #6fa08c;
+  --success-light: #82b39e;
+  --success-gradient: linear-gradient(135deg, #82b39e, #6fa08c);
+  --warning: #d99a55;
+  --warning-deep: #c8843c;
+  --warning-gradient: linear-gradient(135deg, #d99a55, #c8843c);
+  --info: #8aa6c4;
+  --danger: #cf6a58;
+  --neutral-gradient: linear-gradient(135deg, #6f6a62, #4a453d);
 
-  --text-1: #f2f2f7;
-  --text-2: #e5e5ea;
-  --text-3: #aeaeb2;
-  --text-4: #8e8e93;
-  --text-5: #636366;
-  --border-1: #2c2c2e;
-  --border-2: #3a3a3c;
-  --fill-1: #121212;
-  --fill-2: #1c1c1e;
-  --fill-3: #2c2c2e;
-  --surface: #1c1c1e;
-  --surface-glass: rgba(28, 28, 30, 0.92);
-  --chat-user-bubble: #2f5d3a;
+  --text-1: #f2efe9;
+  --text-2: #e3ded5;
+  --text-3: #b0a99d;
+  --text-4: #8a8378;
+  --text-5: #6f6a62;
+  --border-1: #332e27;
+  --border-2: #3f3931;
+  --fill-1: #17150f;
+  --fill-2: #211e17;
+  --fill-3: #2c2820;
+  --surface: #211e17;
+  --surface-glass: rgba(23, 21, 15, 0.92);
+  --chat-user-bubble: #4a3a2c;
 
-  --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.4);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.5);
   --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.6);
 
-  /* Vant 灰阶同步反转（部分组件直接引用 gray 系列） */
-  --van-gray-1: #2c2c2e;
-  --van-gray-2: #3a3a3c;
-  --van-gray-3: #48484a;
-  --van-gray-4: #636366;
-  --van-gray-5: #8e8e93;
-  --van-gray-6: #aeaeb2;
-  --van-gray-7: #d1d1d6;
-  --van-gray-8: #f2f2f7;
+  --van-gray-1: #2c2820;
+  --van-gray-2: #3f3931;
+  --van-gray-3: #4a453d;
+  --van-gray-4: #6f6a62;
+  --van-gray-5: #8a8378;
+  --van-gray-6: #b0a99d;
+  --van-gray-7: #d8d2c8;
+  --van-gray-8: #f2efe9;
 }
 
-/* ===== 新春限定皮肤：红金暖色节日氛围 ===== */
+/* ===== 新春限定：暖橙金节日氛围（绝不大红、不做角标轰炸） ===== */
 [data-theme='festival'] {
-  --brand: #c8102e;
-  --brand-light: #e6b422;
-  --brand-soft: #fdf0d5;
-  --brand-gradient: linear-gradient(135deg, #e6b422, #c8102e);
+  --brand: #c26a35;
+  --brand-light: #d99a55;
+  --brand-soft: #f5e6d0;
+  --brand-gradient: linear-gradient(135deg, #d99a55, #c26a35);
   --neutral-gradient: linear-gradient(135deg, #b0a088, #8a7a60);
 
   --text-1: #2b2118;
@@ -200,71 +260,71 @@
   --chat-user-bubble: #f0e6c8;
 }
 
-/* ===== 海洋蓝：清爽商务蓝调 ===== */
+/* ===== 海洋：低饱和雾青 ===== */
 [data-theme='ocean'] {
-  --brand: #1989fa;
-  --brand-light: #4da3ff;
-  --brand-soft: #e6f4ff;
-  --brand-gradient: linear-gradient(135deg, #4da3ff, #1989fa);
-  --neutral-gradient: linear-gradient(135deg, #4da3ff, #1e5fc0);
+  --brand: #5a7d9a;
+  --brand-light: #7a9cb8;
+  --brand-soft: #e2eaf0;
+  --brand-gradient: linear-gradient(135deg, #7a9cb8, #5a7d9a);
+  --neutral-gradient: linear-gradient(135deg, #7a9cb8, #4a6884);
 
-  --text-1: #0f1d2d;
-  --text-2: #1e3a5f;
-  --text-3: #4a6889;
+  --text-1: #16222d;
+  --text-2: #2a3a48;
+  --text-3: #56708a;
   --text-4: #8a9bb0;
   --text-5: #c0cbdb;
   --border-1: #e1ecf7;
   --border-2: #d4e1ee;
-  --fill-1: #f2f7fc;
+  --fill-1: #f2f6fa;
   --fill-2: #e8eff7;
   --fill-3: #dde6f0;
   --surface: #ffffff;
   --surface-glass: rgba(255, 255, 255, 0.92);
-  --chat-user-bubble: #1989fa;
+  --chat-user-bubble: #5a7d9a;
 }
 
-/* ===== 森林绿：自然活力绿调 ===== */
+/* ===== 森林：苔绿 ===== */
 [data-theme='forest'] {
-  --brand: #07c160;
-  --brand-light: #2bb673;
-  --brand-soft: #e8faf0;
-  --brand-gradient: linear-gradient(135deg, #2bb673, #07c160);
-  --neutral-gradient: linear-gradient(135deg, #2bb673, #05984f);
+  --brand: #5c7a5e;
+  --brand-light: #7a9a7c;
+  --brand-soft: #e6efe6;
+  --brand-gradient: linear-gradient(135deg, #7a9a7c, #5c7a5e);
+  --neutral-gradient: linear-gradient(135deg, #7a9a7c, #4a684c);
 
-  --text-1: #0d2818;
-  --text-2: #1a4a2a;
-  --text-3: #3d7a50;
-  --text-4: #7aa085;
-  --text-5: #b8cfbf;
+  --text-1: #14241a;
+  --text-2: #2a4030;
+  --text-3: #567058;
+  --text-4: #8aa08c;
+  --text-5: #c0d0c2;
   --border-1: #e1f2e7;
   --border-2: #d4e8dc;
-  --fill-1: #f2faf5;
+  --fill-1: #f2f8f4;
   --fill-2: #e8f5ec;
   --fill-3: #ddefd4;
   --surface: #ffffff;
   --surface-glass: rgba(255, 255, 255, 0.92);
-  --chat-user-bubble: #07c160;
+  --chat-user-bubble: #5c7a5e;
 }
 
-/* ===== 极简灰：中性克制灰调 ===== */
+/* ===== 极简：纯黑白，强调归零为墨 ===== */
 [data-theme='minimal'] {
-  --brand: #323233;
-  --brand-light: #646566;
-  --brand-soft: #f2f3f5;
-  --brand-gradient: linear-gradient(135deg, #646566, #323233);
-  --neutral-gradient: linear-gradient(135deg, #8a8b8d, #48494a);
+  --brand: #1a1815;
+  --brand-light: #4a453d;
+  --brand-soft: #efebe4;
+  --brand-gradient: linear-gradient(135deg, #4a453d, #1a1815);
+  --neutral-gradient: linear-gradient(135deg, #8a8378, #4a453d);
 
-  --text-1: #171717;
-  --text-2: #323233;
-  --text-3: #646566;
-  --text-4: #969799;
-  --text-5: #c8c9cc;
-  --border-1: #ebedf0;
-  --border-2: #e5e6eb;
-  --fill-1: #f7f8fa;
-  --fill-2: #f2f3f5;
-  --fill-3: #ededed;
+  --text-1: #1a1815;
+  --text-2: #3a362f;
+  --text-3: #6f6a62;
+  --text-4: #9a948a;
+  --text-5: #c2bcb2;
+  --border-1: #e5dfd5;
+  --border-2: #ded8ce;
+  --fill-1: #f7f5f1;
+  --fill-2: #efebe4;
+  --fill-3: #e5dfd5;
   --surface: #ffffff;
-  --surface-glass: rgba(255, 255, 255, 0.92);
-  --chat-user-bubble: #323233;
+  --surface-glass: rgba(247, 245, 241, 0.92);
+  --chat-user-bubble: #1a1815;
 }

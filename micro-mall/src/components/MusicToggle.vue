@@ -120,17 +120,25 @@ onBeforeUnmount(stopLoop)
   height: 40px;
   border-radius: 50%;
   background: var(--surface-glass);
-  box-shadow: var(--shadow-md);
+  border: 1px solid var(--border-2);
+  box-shadow: var(--shadow-sm);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--brand);
+  color: var(--text-2);
   cursor: pointer;
   z-index: 99;
-  transition: box-shadow var(--duration-base) ease;
+  transition: box-shadow var(--duration-base) ease, color var(--duration-base) ease,
+    border-color var(--duration-base) ease;
+}
+.music-toggle:hover {
+  color: var(--accent);
+  border-color: var(--accent);
 }
 .music-toggle.playing {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 35%, transparent), var(--shadow-md);
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent), var(--shadow-sm);
 }
 .music-toggle .van-icon {
   position: relative;
@@ -144,7 +152,7 @@ onBeforeUnmount(stopLoop)
 }
 @media (min-width: 768px) {
   .music-toggle {
-    right: calc(50% - var(--shop-max-width) / 2 + 12px);
+    right: max(12px, calc((100vw - var(--container-max)) / 2 + 12px));
   }
 }
 </style>
