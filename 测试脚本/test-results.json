@@ -1,0 +1,170 @@
+[
+  {
+    "id": "F01",
+    "name": "首页轮播加载",
+    "pass": true,
+    "detail": "3 张轮播"
+  },
+  {
+    "id": "F02",
+    "name": "分类树(7一级+21二级)",
+    "pass": true,
+    "detail": "7 一级 / 21 二级"
+  },
+  {
+    "id": "F03",
+    "name": "商品列表分页",
+    "pass": true,
+    "detail": "本页 10 条"
+  },
+  {
+    "id": "F04",
+    "name": "价格区间筛选(300-600)",
+    "pass": true,
+    "detail": "22 件均在 ¥300-600"
+  },
+  {
+    "id": "F05",
+    "name": "商品详情SKU规格",
+    "pass": true,
+    "detail": "规格 颜色/尺码，9 SKU"
+  },
+  {
+    "id": "F06",
+    "name": "SKU库存差异(缺货置灰依据)",
+    "pass": true,
+    "detail": "库存范围 0-37，缺货SKU 1"
+  },
+  {
+    "id": "F07",
+    "name": "买家登录",
+    "pass": true,
+    "detail": "test 登录成功，role=user"
+  },
+  {
+    "id": "F08",
+    "name": "加入购物车",
+    "pass": true,
+    "detail": "加购成功"
+  },
+  {
+    "id": "F09",
+    "name": "购物车列表与小计",
+    "pass": true,
+    "detail": "1 条目"
+  },
+  {
+    "id": "F10",
+    "name": "提交订单金额一致",
+    "pass": true,
+    "detail": "订单#101 总额¥780=明细¥780"
+  },
+  {
+    "id": "F11",
+    "name": "商品评价加载",
+    "pass": true,
+    "detail": "1 条评价"
+  },
+  {
+    "id": "F12",
+    "name": "关键词搜索(大衣)",
+    "pass": true,
+    "detail": "4 件含\"大衣\""
+  },
+  {
+    "id": "F13",
+    "name": "收货地址列表",
+    "pass": true,
+    "detail": "2 个地址"
+  },
+  {
+    "id": "F14",
+    "name": "优惠券中心",
+    "pass": true,
+    "detail": "6 张可领"
+  },
+  {
+    "id": "B01",
+    "name": "管理员登录",
+    "pass": true,
+    "detail": "admin 登录，role=admin"
+  },
+  {
+    "id": "B02",
+    "name": "仪表盘概览",
+    "pass": true,
+    "detail": "商品40 分类28 订单95 访问2796"
+  },
+  {
+    "id": "B03",
+    "name": "商品管理列表",
+    "pass": true,
+    "detail": "共 40 商品"
+  },
+  {
+    "id": "B04",
+    "name": "新增商品",
+    "pass": true,
+    "detail": "新增商品#42"
+  },
+  {
+    "id": "B05",
+    "name": "编辑商品改价",
+    "pass": true,
+    "detail": "价格改为 ¥359，库存 60"
+  },
+  {
+    "id": "B06",
+    "name": "商品上下架",
+    "pass": true,
+    "detail": "批量下架成功"
+  },
+  {
+    "id": "B07",
+    "name": "分类管理树",
+    "pass": true,
+    "detail": "28 个分类节点"
+  },
+  {
+    "id": "B08",
+    "name": "订单管理列表",
+    "pass": true,
+    "detail": "共 95 订单"
+  },
+  {
+    "id": "B09",
+    "name": "订单详情",
+    "pass": true,
+    "detail": "订单#99 状态pending_payment 总额¥3870"
+  },
+  {
+    "id": "B10",
+    "name": "优惠券管理",
+    "pass": true,
+    "detail": "9 张券"
+  },
+  {
+    "id": "B11",
+    "name": "用户管理",
+    "pass": true,
+    "detail": "1 用户，含 test"
+  },
+  {
+    "id": "B12",
+    "name": "评价审核列表",
+    "pass": true,
+    "detail": "12 条评价"
+  },
+  {
+    "id": "B13",
+    "name": "只读角色权限拦截",
+    "pass": true,
+    "detail": "readonly 新增商品被拒(403)"
+  },
+  {
+    "id": "B14",
+    "name": "删除测试商品(清理)",
+    "pass": true,
+    "detail": "已删除#42"
+  }
+]
