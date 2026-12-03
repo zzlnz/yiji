@@ -52,3 +52,8 @@ Desktop.ini
 
 # 本地智能体工作记忆（非交付物）
 .workbuddy-ai/
+
+# 数据备份（大体积二进制，可恢复产物，保留磁盘用于回滚）
+server/backup/
+# 提案中间截图（可重新渲染）
+micro-mall/design-proposals/screenshots/
