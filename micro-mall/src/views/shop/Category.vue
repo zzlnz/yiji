@@ -167,7 +167,11 @@ onMounted(async () => {
       </template>
       <template v-else>
         <div v-for="(top, i) in blocks" :key="top.id" class="cat-block">
-          <div class="top-name">{{ top.name }}</div>
+          <div v-if="top.image" class="cat-banner">
+            <img :src="top.image" :alt="top.name" loading="lazy" />
+            <span class="cat-banner-name">{{ top.name }}</span>
+          </div>
+          <div v-else class="top-name">{{ top.name }}</div>
           <div v-for="sub in top.children" :key="sub.id" class="sub-block">
             <div class="sub-name">{{ sub.name }}</div>
             <div v-if="sub.products.length" class="grid stagger">
@@ -202,19 +206,38 @@ onMounted(async () => {
   padding: 0 10px 16px;
 }
 .top-name {
-  font-size: 15px;
-  font-weight: 600;
-  padding: 12px 0 6px;
+  font-family: var(--font-display);
+  font-size: var(--fs-20);
+  font-weight: 500;
+  padding: 16px 0 8px;
+}
+.cat-banner {
+  position: relative;
+  margin: 12px 0 4px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  aspect-ratio: 3 / 1;
+}
+.cat-banner img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cat-banner-name {
+  position: absolute;
+  left: 14px; bottom: 10px;
+  font-family: var(--font-display);
+  font-size: var(--fs-18);
+  color: #fff;
+  text-shadow: 0 1px 8px rgba(0,0,0,0.4);
 }
 .sub-name {
-  font-size: 13px;
-  color: var(--text-3);
-  padding: 8px 0 6px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  letter-spacing: 0.12em;
+  color: var(--text-4);
+  padding: 12px 0 8px;
 }
 .grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 16px 10px;
 }
 .right-head {
   position: sticky;

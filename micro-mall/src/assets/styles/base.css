@@ -328,6 +328,18 @@ body {
   color: var(--text-1);
   border: 1px solid var(--border-2);
 }
+/* 结算栏主按钮：去红橙渐变 → 赤陶实底 */
+.van-submit-bar__button,
+.van-submit-bar__button--danger {
+  background: var(--brand) !important;
+  border: none !important;
+}
+/* 所有角标/徽标去红 → 赤陶 */
+.van-badge,
+.van-info,
+.van-tabbar-item__badge {
+  background: var(--brand) !important;
+}
 /* 角标去红：中性 small-caps 标签 */
 .van-tag--danger {
   background: var(--fill-2);

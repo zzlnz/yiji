@@ -45,10 +45,10 @@ const toggle = (arr, val) => {
 }
 
 const PRICE_BANDS = [
-  { label: '¥50 以下', min: '', max: 50 },
-  { label: '¥50-100', min: 50, max: 100 },
-  { label: '¥100-300', min: 100, max: 300 },
-  { label: '¥300 以上', min: 300, max: '' }
+  { label: '¥300 以下', min: '', max: 300 },
+  { label: '¥300-600', min: 300, max: 600 },
+  { label: '¥600-1000', min: 600, max: 1000 },
+  { label: '¥1000 以上', min: 1000, max: '' }
 ]
 const bandActive = b => String(draft.value.priceMin) === String(b.min) && String(draft.value.priceMax) === String(b.max)
 const applyBand = b => { draft.value.priceMin = b.min; draft.value.priceMax = b.max }

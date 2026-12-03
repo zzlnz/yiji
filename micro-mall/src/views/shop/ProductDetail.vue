@@ -13,6 +13,11 @@ import { useHistoryStore } from '@/stores/history'
 import PageState from '@/components/PageState.vue'
 import { flyToCart, vtActive } from '@/utils/motion'
 import { hapticLight, hapticMedium } from '@/utils/haptics'
+import { COLOR_HEX, splitName } from '@/constants/fashion'
+
+const isColorGroup = name => name === '颜色'
+const colorHex = v => COLOR_HEX[v] || '#C9C9C7'
+const nameParts = computed(() => splitName(product.value?.name || ''))
 
 const route = useRoute()
 const router = useRouter()
@@ -329,12 +334,11 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
 
       <div class="price-block">
         <div v-if="buySeckill" class="seckill-banner">
-          <span class="sk-tag">秒杀</span>
+          <span class="sk-tag">限时秒杀</span>
           <span class="sk-price">¥{{ Number(seckill.seckill_price).toFixed(2) }}</span>
           <span class="sk-origin">¥{{ formatPrice(product.original_price || product.price) }}</span>
-          <span class="sk-countdown">距结束 {{ fmtCd(seckill.countdown) }}</span>
-          <div class="sk-bar"><div class="sk-bar-inner" :style="{ width: seckill.progress + '%' }"></div></div>
-          <span class="sk-sold">已抢{{ seckill.progress }}% · 剩余{{ seckill.remain }}件 · 每人限购{{ seckill.limit_per_user > 0 ? seckill.limit_per_user : '不限' }}</span>
+          <span class="sk-countdown">{{ fmtCd(seckill.countdown) }}</span>
+          <span class="sk-sold">剩余{{ seckill.remain }}件 · 每人限购{{ seckill.limit_per_user > 0 ? seckill.limit_per_user : '不限' }}</span>
         </div>
         <div v-else class="price-row">
           <span class="price">{{ formatPrice(currentPrice) }}</span>
@@ -487,9 +491,9 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
                 v-for="v in g.values"
                 :key="v"
                 class="spec-tag"
-                :class="{ active: selectedSpecs[g.name] === v, disabled: isValueDisabled(g.name, v) }"
+                :class="{ active: selectedSpecs[g.name] === v, disabled: isValueDisabled(g.name, v), 'is-color': isColorGroup(g.name) }"
                 @click="selectSpec(g.name, v)"
-              >{{ v }}</span>
+              ><span v-if="isColorGroup(g.name)" class="swatch" :style="{ background: colorHex(v) }"></span>{{ v }}</span>
             </div>
           </div>
         </div>
@@ -523,7 +527,7 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
 }
 .album img {
   width: 100%;
-  aspect-ratio: 1;
+  aspect-ratio: 4 / 5;
   object-fit: cover;
   display: block;
   background: var(--fill-2);
@@ -541,13 +545,29 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
   display: block;
 }
 .rich-detail {
-  padding: 12px;
+  padding: 16px;
   font-size: 14px;
-  line-height: 1.75;
-  color: #333;
+  line-height: 1.8;
+  color: var(--text-2);
 }
-.rich-detail :deep(img) { max-width: 100%; border-radius: 8px; margin: 10px 0; }
-.rich-detail :deep(table) { width: 100%; font-size: 13px; }
+.rich-detail :deep(h3) {
+  font-family: var(--font-display);
+  font-size: var(--fs-16);
+  font-weight: 500;
+  color: var(--text-1);
+  margin: 20px 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-1);
+}
+.rich-detail :deep(h3:first-child) { margin-top: 0; }
+.rich-detail :deep(p) { margin: 6px 0; }
+.rich-detail :deep(img) { max-width: 100%; border-radius: var(--radius-md); margin: 12px 0; }
+.rich-detail :deep(table) { width: 100%; font-size: 13px; border-collapse: collapse; margin: 8px 0; font-variant-numeric: tabular-nums; }
+.rich-detail :deep(th) { background: var(--fill-2); color: var(--text-2); font-weight: 600; padding: 8px 10px; border: 1px solid var(--border-1); text-align: left; }
+.rich-detail :deep(td) { padding: 7px 10px; border: 1px solid var(--border-1); color: var(--text-2); }
+/* 颜色色卡 */
+.spec-tag.is-color { display: inline-flex; align-items: center; gap: 7px; }
+.swatch { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.12); flex: 0 0 auto; }
 .price-block {
   background: var(--surface);
   padding: 12px;

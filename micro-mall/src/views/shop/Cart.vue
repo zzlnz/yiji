@@ -146,9 +146,10 @@ const onCheckout = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px;
-  font-size: 16px;
-  font-weight: 600;
+  padding: 14px 16px;
+  font-family: var(--font-display);
+  font-size: var(--fs-20);
+  font-weight: 500;
   background: var(--surface);
 }
 .cart-skeleton {
@@ -163,16 +164,16 @@ const onCheckout = () => {
 .cart-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   background: var(--surface);
-  border-radius: var(--radius-lg);
-  padding: 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-1);
+  padding: 12px;
   margin-bottom: var(--space-3);
-  box-shadow: var(--shadow-sm);
 }
 .cart-item img {
-  width: 80px;
-  height: 80px;
+  width: 72px;
+  height: 90px;
   border-radius: var(--radius-sm);
   object-fit: cover;
   background: var(--fill-2);
@@ -203,8 +204,10 @@ const onCheckout = () => {
   margin-top: 6px;
 }
 .price {
-  color: var(--brand);
-  font-weight: 600;
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 .del-btn {
   height: 100%;
