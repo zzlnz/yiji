@@ -84,21 +84,13 @@ check_node() {
   log "npm $(npm -v)"
 }
 
-check_mysql() {
-  step "检查 MySQL 连接"
-  if ! command -v mysql &>/dev/null; then
-    warn "未安装 mysql 命令行工具，跳过数据库检查"
-    return
-  fi
-  local db_host="${DB_HOST:-127.0.0.1}"
-  local db_port="${DB_PORT:-3306}"
-  local db_user="${DB_USER:-root}"
-  local db_pass="${DB_PASSWORD:-123456}"
-
-  if mysql -h"$db_host" -P"$db_port" -u"$db_user" -p"$db_pass" -e "SELECT 1" &>/dev/null; then
-    log "MySQL 连接成功 ($db_user@$db_host:$db_port)"
+check_db() {
+  step "检查数据库 (SQLite)"
+  local db_file="$SERVER_DIR/data/micro-mall.db"
+  if [ -f "$db_file" ]; then
+    log "数据文件就绪 $(du -h "$db_file" | cut -f1 | tr -d ' ') ($db_file)"
   else
-    err "MySQL 连接失败，检查 DB_HOST/DB_PORT/DB_USER/DB_PASSWORD 环境变量或 server/src/config.js"
+    warn "未找到 $db_file，后端首次启动会自动建表（仅表结构，无种子数据）"
   fi
 }
 
@@ -117,25 +109,6 @@ install_deps() {
   else
     log "前端依赖已存在"
   fi
-}
-
-# ---------- 初始化数据库 ----------
-init_db() {
-  local db_host="${DB_HOST:-127.0.0.1}"
-  local db_port="${DB_PORT:-3306}"
-  local db_user="${DB_USER:-root}"
-  local db_pass="${DB_PASSWORD:-123456}"
-  local db_name="${DB_NAME:-micro_mall}"
-
-  # 库已存在且有 product 表 → 跳过
-  if mysql -h"$db_host" -P"$db_port" -u"$db_user" -p"$db_pass" -e "USE $db_name; SHOW TABLES LIKE 'product';" 2>/dev/null | grep -q product; then
-    log "数据库已初始化，跳过"
-    return
-  fi
-
-  step "初始化数据库 $db_name"
-  cd "$SERVER_DIR" && node scripts/init-db.js
-  log "数据库初始化完成"
 }
 
 # ---------- 启动后端 ----------
@@ -204,7 +177,7 @@ banner() {
  前端 (Vite)  : http://localhost:5173
  后台管理      : http://localhost:5173/admin/login
  后端 (API)   : http://localhost:3000/api
- MySQL        : localhost:3306/micro_mall
+ 数据库       : SQLite server/data/micro-mall.db
 
  测试账号:
    admin   / 123456  超级管理员
@@ -229,9 +202,8 @@ case "${1:-start}" in
   start|"")
     cd "$ROOT"
     check_node
-    check_mysql
+    check_db
     install_deps
-    init_db
     do_stop 2>/dev/null || true
     start_server
     start_client

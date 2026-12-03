@@ -44,3 +44,11 @@ Desktop.ini
 .vite.pid
 .server.log
 .vite.log
+
+# SQLite 运行时副文件（数据文件 server/data/micro-mall.db 需随仓库分发，勿忽略）
+*.db-shm
+*.db-wal
+*.db-journal
+
+# 本地智能体工作记忆（非交付物）
+.workbuddy-ai/

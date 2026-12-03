@@ -429,16 +429,23 @@ app.use('/uploads', express.static(config.uploadRoot))
 
 // ===== 前后端合并：serve 前端 dist =====
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const distDir = path.resolve(__dirname, '../../micro-mall/dist')
-if (fs.existsSync(distDir)) {
+// 找前端静态目录：开发模式下是项目根的 micro-mall/dist，部署模式下前端直接在 cwd
+const candidateDirs = [
+  path.resolve(process.cwd()),                          // FunctionWeb：cwd 就是打包后的 dist/ 根
+  path.resolve(__dirname, '../../micro-mall/dist'),     // 开发：server/src → micro-mall/dist
+  path.resolve(__dirname, '../../micro-mall-dist'),     // 旧部署：server/src → micro-mall-dist
+  path.resolve(process.cwd(), 'micro-mall-dist'),       // 旧部署：cwd/micro-mall-dist
+].filter(d => fs.existsSync(d) && fs.existsSync(path.join(d, 'index.html')))
+const distDir = candidateDirs.find(d => fs.existsSync(d))
+if (distDir) {
   app.use(express.static(distDir))
-  // SPA fallback：所有非 API/文件路径都返回 index.html
-  app.get(/^\/(?!api|uploads|$).*/, (req, res) => {
+  // SPA fallback
+  app.get(/^\/(?!api|uploads|$|assets|images|audio|videos|manifest|sw\.js|icon\.svg|favicon).*/, (req, res) => {
     res.sendFile(path.join(distDir, 'index.html'))
   })
   console.log(`[server] 前端静态托管: ${distDir}`)
 } else {
-  console.warn('[server] micro-mall/dist 不存在，跳过前端托管')
+  console.warn('[server] 未找到前端 dist，跳过静态托管')
 }
 // ===== 结束前后端合并 =====
 

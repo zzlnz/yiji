@@ -1,64 +1,82 @@
-// SQLite 兼容层：保持 pool.query(sql, params) 的调用签名不变
-// SQLite 是单进程文件数据库，用 better-sqlite3 同步 API 包装成 async
-import Database from 'better-sqlite3'
+// SQLite 兼容层 — 用 sql.js（纯 WASM，零 native binary）
+// 保持 pool.query(sql, params) 的调用签名完全不变
+import initSqlJs from 'sql.js'
 import path from 'node:path'
 import fs from 'node:fs'
 
-// db 文件路径：优先用 data/micro-mall.db（打包好的完整种子），否则放 TMPDIR
-const PROD_DB = path.resolve(process.cwd(), 'data', 'micro-mall.db')
-const FALLBACK_DB = path.resolve(
-  process.env.TMPDIR ? process.env.TMPDIR.replace(/\/$/, '') : '/tmp',
-  'micro-mall.db'
-)
-
-let DB_PATH = PROD_DB
-if (!fs.existsSync(DB_PATH)) {
-  DB_PATH = FALLBACK_DB
+// db 文件路径（按优先级找）
+const CWD = process.cwd()
+const CANDIDATE_DBS = [
+  path.resolve(CWD, 'server', 'data', 'micro-mall.db'),
+  path.resolve(CWD, 'data', 'micro-mall.db'),
+  path.resolve((process.env.TMPDIR || '/tmp').replace(/\/$/, ''), 'micro-mall.db'),
+]
+let DB_PATH = CANDIDATE_DBS.find(p => fs.existsSync(p)) || CANDIDATE_DBS[2]
+if (DB_PATH === CANDIDATE_DBS[2]) {
   const dbDir = path.dirname(DB_PATH)
   if (!fs.existsSync(dbDir)) fs.mkdirSync(dbDir, { recursive: true })
 }
 
-const _db = new Database(DB_PATH)
-_db.pragma('journal_mode = WAL')
-_db.pragma('foreign_keys = ON')
+let SQL, _db
+let _writeNeedsSave = false
 
-// 启动时检查表是否存在，不存在就从 schema-sqlite.sql 建表
-const tableCount = _db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().length
-if (tableCount === 0) {
-  const schemaPath = path.resolve(process.cwd(), 'sql', 'schema-sqlite.sql')
-  if (fs.existsSync(schemaPath)) {
-    console.log('[db] 首次启动：执行 schema-sqlite.sql ...')
-    const schema = fs.readFileSync(schemaPath, 'utf8')
-    for (const stmt of schema.split(';').map(s => s.trim()).filter(Boolean)) {
-      _db.exec(stmt + ';')
-    }
-    console.log('[db] schema 建表完成')
+async function init() {
+  // Node.js 20+ 下 sql.js 自动找 WASM，无需 locateFile
+  SQL = await initSqlJs()
+
+  let initialData = null
+  if (fs.existsSync(DB_PATH)) {
+    initialData = new Uint8Array(fs.readFileSync(DB_PATH))
   }
+
+  _db = new SQL.Database(initialData)
+
+  // 检查是否空库 → 从 schema 建表
+  const tables = _db.exec("SELECT name FROM sqlite_master WHERE type='table'")
+  const tableCount = tables.length ? tables[0].values.length : 0
+  if (tableCount === 0) {
+    const schemaPath = [
+      path.resolve(CWD, 'server', 'sql', 'schema-sqlite.sql'),
+      path.resolve(CWD, 'sql', 'schema-sqlite.sql'),
+    ].find(p => fs.existsSync(p))
+    if (schemaPath) {
+      console.log('[db] 首次启动：执行 schema-sqlite.sql ...')
+      const schema = fs.readFileSync(schemaPath, 'utf8')
+      _db.run(schema)
+      console.log('[db] schema 建表完成')
+    }
+    _writeNeedsSave = true
+  }
+
+  console.log(`[db] SQLite (sql.js WASM): ${DB_PATH} (${tableCount} tables)`)
 }
 
-console.log(`[db] SQLite: ${DB_PATH} (${_db.prepare("SELECT COUNT(*) FROM sqlite_master WHERE type='table'").get()['COUNT(*)']} tables)`)
+// 定期保存（避免每次写操作都同步 fs.writeFileSync）
+function saveToDisk() {
+  if (!_writeNeedsSave || !_db) return
+  try {
+    const data = _db.data
+    fs.writeFileSync(DB_PATH, Buffer.from(data))
+    _writeNeedsSave = false
+  } catch (e) {
+    console.warn('[db] saveToDisk failed:', e.message)
+  }
+}
+setInterval(saveToDisk, 5000).unref()
 
 // MySQL → SQLite 语法适配
 function adaptSql(sql, params = []) {
   let s = sql
-    // NOW() → datetime('now')
     .replace(/\bNOW\(\)/g, "datetime('now')")
-    // DATE_FORMAT(col, '%Y-%m-%d') → strftime(...)
     .replace(/DATE_FORMAT\((\w+),\s*['"]([^'"]+)['"]\)/g, (_m, col, fmt) => {
       const map = { '%Y-%m-%d': '%Y-%m-%d', '%Y-%m': '%Y-%m', '%H:%i': '%H:%M', '%i': '%M' }
       return `strftime('${map[fmt] || fmt.replace(/%/g, '%')}', ${col})`
     })
-    // FROM_UNIXTIME → datetime
     .replace(/FROM_UNIXTIME\((\w+)\)/g, (_m, col) => `datetime(${col}, 'unixepoch')`)
-    // UNIX_TIMESTAMP → strftime('%s')
     .replace(/UNIX_TIMESTAMP\(\)/g, "strftime('%s')")
-    // IFNULL(a,b) → COALESCE(a,b)
     .replace(/\bIFNULL\b/gi, 'COALESCE')
-    // FIND_IN_SET(a,b) → instr(','||b||',', ','||a||',')
     .replace(/FIND_IN_SET\((\w+),\s*(\w+)\)/g, (_m, a, b) => `instr(','||${b}||',', ','||${a}||',')`)
 
-  // mysql2 的 IN (?) 自动展开数组 → SQLite 需要显式 IN (?, ?, ?)
-  // 策略：一次扫描替换所有 ?，遇到数组就展开成 IN (?,?,?) + flatParams.push(...v)
   const paramArr = Array.isArray(params) ? params : (params == null ? [] : [params])
   let idx = 0
   const flatParams = []
@@ -76,43 +94,65 @@ function adaptSql(sql, params = []) {
   return { sql: resultSql, params: flatParams }
 }
 
-// 兼容 mysql2 的 pool.query(sql, params) → Promise<[rows]>
+// sql.js 执行查询（带参数）→ 返回 rows 数组
+function _select(sql, params) {
+  const stmt = _db.prepare(sql)
+  if (params && params.length) stmt.bind(params)
+  const columns = stmt.getColumnNames()
+  const rows = []
+  while (stmt.step()) {
+    const obj = {}
+    for (let i = 0; i < columns.length; i++) {
+      obj[columns[i]] = stmt.getAsObject()[columns[i]]
+    }
+    rows.push(obj)
+  }
+  stmt.free()
+  return rows
+}
+
+// sql.js 执行写操作 → 返回 {affectedRows, insertId}
+function _write(sql, params) {
+  // 带参数的写：用 prepare + step
+  if (params && params.length) {
+    const stmt = _db.prepare(sql)
+    stmt.bind(params)
+    stmt.step()
+    stmt.free()
+  } else {
+    // 不带参数的写：直接 run（支持多条语句）
+    _db.run(sql)
+  }
+  _writeNeedsSave = true
+  return { affectedRows: _db.getRowsModified(), insertId: _db.exec('SELECT last_insert_rowid()')[0]?.values[0][0] || null }
+}
+
+// 导出 pool：mysql2 兼容层
 export const pool = {
   async query(rawSql, params = []) {
+    if (!_db) await init()
     const { sql, params: paramArr } = adaptSql(String(rawSql), params)
-
-    // 多行 CREATE TABLE 分号拆分
-    if (sql.includes(';') && sql.trim().toUpperCase().startsWith('CREATE')) {
-      for (const s of sql.split(';')) {
-        if (s.trim()) _db.exec(s)
-      }
-      return [[]]
-    }
 
     try {
       const trimmed = sql.trim().toUpperCase()
       if (trimmed.startsWith('SELECT')) {
-        // 检查是否只有聚合 → 单行
-        const singleRow = /\bCOUNT\s*\(|\bSUM\s*\(|\bAVG\s*\(|\bMIN\s*\(|\bMAX\s*\(/.test(trimmed)
-        if (singleRow && !/\bFROM\b.*\bUNION\b|\bGROUP\b/.test(trimmed)) {
-          const row = _db.prepare(sql).get(...paramArr)
-          return [[row]]  // mysql2 [[{cnt:3}]] 格式
-        }
-        const rows = _db.prepare(sql).all(...paramArr)
-        return [rows]
+        const rows = _select(sql, paramArr)
+        return [rows]  // mysql2 [rows[]]
       } else {
-        const info = _db.prepare(sql).run(...paramArr)
-        return [{ affectedRows: info.changes, insertId: info.lastInsertRowid }]
+        const info = _write(sql, paramArr)
+        return [info]  // mysql2 [{affectedRows, insertId}]
       }
     } catch (e) {
-      console.error(`[SQLite] ${e.message}\n  SQL: ${sql.slice(0, 200)}\n  params:`, paramArr.slice(0, 5))
+      console.error(`[sql.js] ${e.message}\n  SQL: ${sql.slice(0, 200)}\n  params:`, paramArr.slice(0, 5))
       throw e
     }
   },
 
-  async end() { },
+  async end() { saveToDisk() },
   async getConnection() { return pool }
 }
 
-export const _sqlite = _db  // 导出底层实例供 init-db 使用
+// 立即初始化（模块加载时就启动）
+init().catch(e => { console.error('[db] init failed:', e) })
+
 export const DB_PATH_EXPORT = DB_PATH
