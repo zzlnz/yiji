@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getAdminAfterSales, getAdminAfterSale, approveAfterSale, rejectAfterSale } from '@/api/admin'
 import { formatPrice, formatTime, afterSaleStatusText, afterSaleTypeText } from '@/utils/format'
@@ -46,12 +46,39 @@ const onSizeChange = () => { page.value = 1; load() }
 
 /* ---------- 详情抽屉 ---------- */
 const drawerVisible = ref(false)
-const drawerSize = ref('480px')
+const drawerSize = ref('560px')
 const detail = ref(null)
+const proofImages = computed(() => {
+  const raw = detail.value?.images
+  if (Array.isArray(raw)) return raw.filter(Boolean)
+  if (!raw) return []
+  try {
+    const arr = JSON.parse(raw)
+    return Array.isArray(arr) ? arr.filter(Boolean) : []
+  } catch {
+    return [String(raw)].filter(Boolean)
+  }
+})
+
+const timelineSteps = computed(() => {
+  const d = detail.value
+  if (!d) return []
+  const steps = [{ label: '提交售后申请', time: d.created_at, note: afterSaleTypeText[d.type] || d.type }]
+  if (d.status === 'processing') steps.push({ label: '等待审核', time: '', note: '客服/运营处理中' })
+  if (d.handled_at) {
+    steps.push({
+      label: d.status === 'rejected' ? '审核拒绝' : '退款完成',
+      time: d.handled_at,
+      note: d.status === 'rejected' ? (d.reject_reason || '') : (d.admin_remark || '')
+    })
+  }
+  return steps
+})
+
 const openDetail = async row => {
   try {
     detail.value = await getAdminAfterSale(row.id)
-    drawerSize.value = window.innerWidth < 768 ? '100%' : '480px'
+    drawerSize.value = window.innerWidth < 768 ? '100%' : '560px'
     drawerVisible.value = true
   } catch (e) {
     ElMessage.error(e.message)
@@ -121,6 +148,14 @@ onMounted(load)
 
 <template>
   <div class="page">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow">SERVICE / 04</div>
+        <h2>售后管理</h2>
+        <p class="sub">查看用户凭证，完成退款或拒绝；拒绝原因会同步给用户。</p>
+      </div>
+    </div>
+
     <div class="toolbar">
       <div class="filters">
         <el-select v-model="filterStatus" placeholder="全部状态" clearable style="width: 150px" @change="onSearch">
@@ -181,6 +216,24 @@ onMounted(load)
     <!-- 详情抽屉 -->
     <el-drawer v-model="drawerVisible" title="售后详情" :size="drawerSize">
       <template v-if="detail">
+        <div class="detail-top">
+          <div>
+            <div class="detail-no">售后单 #{{ detail.id }}</div>
+            <div class="detail-sub">{{ formatTime(detail.created_at) }}</div>
+          </div>
+          <el-tag :type="tagType[detail.status]" effect="light">{{ afterSaleStatusText[detail.status] }}</el-tag>
+        </div>
+
+        <div class="timeline">
+          <div v-for="(step, i) in timelineSteps" :key="i" class="timeline-item">
+            <span class="timeline-dot"></span>
+            <div class="timeline-copy">
+              <strong>{{ step.label }}</strong>
+              <span>{{ step.time ? formatTime(step.time) : '—' }}{{ step.note ? ` · ${step.note}` : '' }}</span>
+            </div>
+          </div>
+        </div>
+
         <el-descriptions :column="1" border>
           <el-descriptions-item label="售后单号">#{{ detail.id }}</el-descriptions-item>
           <el-descriptions-item label="用户">
@@ -205,9 +258,24 @@ onMounted(load)
           <el-descriptions-item v-if="detail.reject_reason" label="拒绝原因">{{ detail.reject_reason }}</el-descriptions-item>
         </el-descriptions>
 
+        <div v-if="proofImages.length" class="proof-block">
+          <div class="d-title">用户凭证</div>
+          <div class="proof-grid">
+            <el-image
+              v-for="(img, i) in proofImages"
+              :key="i"
+              :src="img"
+              :preview-src-list="proofImages"
+              :initial-index="i"
+              fit="cover"
+              class="proof-img"
+            />
+          </div>
+        </div>
+
         <div v-if="detail.items?.length" class="detail-goods">
           <div class="d-title">订单商品</div>
-          <div v-for="it in detail.items" :key="it.product_id" class="g-row">
+          <div v-for="it in detail.items" :key="it.id" class="g-row">
             <img :src="it.image" />
             <span class="g-name">{{ it.product_name }}</span>
             <span class="g-qty">x{{ it.quantity }}</span>
@@ -249,6 +317,30 @@ onMounted(load)
 </template>
 
 <style scoped>
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.eyebrow {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--admin-text-2);
+  margin-bottom: 6px;
+}
+.page-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 500;
+  color: var(--admin-text-1);
+}
+.page-head .sub {
+  margin: 6px 0 0;
+  color: var(--admin-text-2);
+  font-size: 13px;
+}
 .toolbar {
   margin-bottom: 12px;
 }
@@ -265,6 +357,60 @@ onMounted(load)
 .amount {
   color: var(--brand);
   font-weight: 600;
+}
+.detail-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--admin-border);
+}
+.detail-no { font-family: var(--font-display); font-size: 20px; color: var(--admin-text-1); }
+.detail-sub { margin-top: 4px; font-size: 12px; color: var(--admin-text-2); }
+.timeline {
+  padding: 16px 0 8px;
+  border-bottom: 1px solid var(--admin-border);
+  margin-bottom: 16px;
+}
+.timeline-item {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  padding-bottom: 12px;
+}
+.timeline-item:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 10px;
+  bottom: 0;
+  width: 1px;
+  background: var(--admin-border);
+}
+.timeline-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--admin-primary);
+  flex-shrink: 0;
+  z-index: 1;
+}
+.timeline-copy { display: flex; flex-direction: column; gap: 3px; }
+.timeline-copy strong { font-size: 13px; font-weight: 600; color: var(--admin-text-1); }
+.timeline-copy span { font-size: 12px; color: var(--admin-text-2); }
+.proof-block { margin-top: 18px; }
+.proof-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.proof-img {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--admin-border);
+  cursor: pointer;
 }
 .detail-goods {
   margin-top: 16px;

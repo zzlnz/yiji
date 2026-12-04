@@ -65,143 +65,245 @@ onMounted(load)
     <van-skeleton v-else-if="loading" title :row="6" class="skel" />
 
     <template v-else-if="detail">
-      <div class="status-card" :class="detail.status">
-        <div class="s-title">{{ afterSaleStatusText[detail.status] || detail.status }}</div>
-        <div class="s-desc" v-if="detail.status === 'processing'">商家正在审核，请耐心等待处理结果</div>
-        <div class="s-desc" v-else-if="detail.status === 'completed'">退款已完成，金额将原路退回支付账户</div>
-        <div class="s-desc" v-else-if="detail.status === 'rejected'">申请已被拒绝，订单状态已恢复</div>
-      </div>
+      <header class="status-card" :class="detail.status">
+        <p class="eyebrow">AFTER SALES / 售后</p>
+        <h1 class="s-title">{{ afterSaleStatusText[detail.status] || detail.status }}</h1>
+        <p class="s-desc" v-if="detail.status === 'processing'">商家正在审核，请耐心等待处理结果</p>
+        <p class="s-desc" v-else-if="detail.status === 'completed'">退款已完成，金额将原路退回支付账户</p>
+        <p class="s-desc" v-else-if="detail.status === 'rejected'">申请已被拒绝，订单状态已恢复</p>
+      </header>
 
-      <div class="block">
-        <van-steps :active="activeStep" active-color="var(--brand)">
-          <van-step v-for="(s, i) in steps" :key="i">
-            <div class="step-title">{{ s.label }}</div>
-            <div class="step-desc">{{ s.desc }}</div>
-            <div v-if="s.time" class="step-time">{{ formatTime(s.time) }}</div>
-          </van-step>
-        </van-steps>
-      </div>
+      <section class="block">
+        <p class="block-title">处理进度</p>
+        <div class="steps">
+          <div v-for="(s, i) in steps" :key="i" class="step" :class="{ done: s.done }">
+            <span class="dot" />
+            <div class="step-body">
+              <p class="step-title">{{ s.label }}</p>
+              <p class="step-desc">{{ s.desc }}</p>
+              <p v-if="s.time" class="step-time">{{ formatTime(s.time) }}</p>
+            </div>
+          </div>
+        </div>
+      </section>
 
-      <div class="block">
-        <div class="block-title">退款信息</div>
-        <van-cell-group inset>
-          <van-cell title="售后类型" :value="afterSaleTypeText[detail.type] || '—'" />
-          <van-cell title="退款金额" :value="formatPrice(detail.refund_amount)" value-class="amount" />
-          <van-cell title="原订单号" :value="detail.order?.order_no || '—'" />
-          <van-cell title="原订单金额" :value="detail.order ? formatPrice(detail.order.total_amount) : '—'" />
-        </van-cell-group>
-      </div>
+      <section class="block">
+        <p class="block-title">退款信息</p>
+        <dl class="info-list">
+          <div><dt>售后类型</dt><dd>{{ afterSaleTypeText[detail.type] || '—' }}</dd></div>
+          <div><dt>退款金额</dt><dd class="amount">{{ formatPrice(detail.refund_amount) }}</dd></div>
+          <div><dt>原订单号</dt><dd class="mono">{{ detail.order?.order_no || '—' }}</dd></div>
+          <div><dt>原订单金额</dt><dd>{{ detail.order ? formatPrice(detail.order.total_amount) : '—' }}</dd></div>
+        </dl>
+      </section>
 
-      <div class="block">
-        <div class="block-title">售后原因</div>
-        <div class="reason">{{ detail.reason }}</div>
+      <section class="block">
+        <p class="block-title">售后原因</p>
+        <p class="reason">{{ detail.reason }}</p>
         <div v-if="images.length" class="imgs">
           <img v-for="(img, i) in images" :key="i" :src="img" @click="preview(i)" />
         </div>
-      </div>
+      </section>
 
-      <div v-if="detail.admin_remark" class="block">
-        <div class="block-title">商家备注</div>
-        <div class="reason">{{ detail.admin_remark }}</div>
-      </div>
-      <div v-if="detail.reject_reason" class="block">
-        <div class="block-title">拒绝原因</div>
-        <div class="reason reject">{{ detail.reject_reason }}</div>
-      </div>
+      <section v-if="detail.admin_remark" class="block">
+        <p class="block-title">商家备注</p>
+        <p class="reason">{{ detail.admin_remark }}</p>
+      </section>
+      <section v-if="detail.reject_reason" class="block">
+        <p class="block-title">拒绝原因</p>
+        <p class="reason reject">{{ detail.reject_reason }}</p>
+      </section>
 
-      <div class="block" v-if="detail.items?.length">
-        <div class="block-title">订单商品</div>
-        <van-cell-group inset>
-          <van-cell v-for="it in detail.items" :key="it.product_id" :title="it.product_name" :label="`x${it.quantity}`" :value="formatPrice(it.price)">
-            <template #icon>
-              <img :src="it.image" class="cell-img" />
-            </template>
-          </van-cell>
-        </van-cell-group>
-      </div>
+      <section class="block" v-if="detail.items?.length">
+        <p class="block-title">订单商品</p>
+        <div class="goods-list">
+          <div v-for="it in detail.items" :key="it.product_id" class="goods-row">
+            <img :src="it.image" class="cell-img" />
+            <div class="goods-info">
+              <p class="goods-name">{{ it.product_name }}</p>
+              <p class="goods-qty">× {{ it.quantity }}</p>
+            </div>
+            <span class="goods-price">{{ formatPrice(it.price) }}</span>
+          </div>
+        </div>
+      </section>
     </template>
   </div>
 </template>
 
 <style scoped>
-.skel {
-  padding: 12px;
+.as-detail {
+  min-height: 100vh;
+  background: var(--bg);
+  padding-bottom: 40px;
 }
+.skel { padding: 16px var(--gutter); }
 .status-card {
-  margin: 12px;
-  padding: 20px 16px;
-  border-radius: var(--radius-lg);
-  color: #fff;
-  background: var(--warning-gradient);
+  padding: 26px var(--gutter) 24px;
+  border-bottom: 1px solid var(--border-1);
 }
-.status-card.completed { background: linear-gradient(135deg, #07c160, #10b981); }
-.status-card.rejected { background: linear-gradient(135deg, #909399, #606266); }
+.eyebrow {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: .24em;
+  color: var(--text-4);
+}
 .s-title {
-  font-size: 20px;
-  font-weight: 600;
+  margin: 10px 0 0;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 400;
+  color: var(--brand-deep);
 }
+.status-card.completed .s-title { color: var(--brand-deep); }
+.status-card.rejected .s-title { color: var(--text-3); }
 .s-desc {
-  font-size: 13px;
-  opacity: 0.9;
-  margin-top: 6px;
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-4);
 }
 .block {
-  margin: 12px;
+  margin: 0 var(--gutter);
+  padding: 22px 0;
+  border-bottom: 1px solid var(--border-1);
 }
 .block-title {
-  font-size: 15px;
-  font-weight: 600;
-  margin: 8px 4px;
+  margin: 0 0 16px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: .16em;
+  color: var(--text-4);
+}
+
+.steps { display: flex; flex-direction: column; }
+.step {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  padding-bottom: 22px;
+}
+.step:last-child { padding-bottom: 0; }
+.step::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 10px;
+  bottom: 0;
+  width: 1px;
+  background: var(--border-1);
+}
+.step:last-child::before { display: none; }
+.dot {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-top: 5px;
+  border-radius: 50%;
+  border: 1px solid var(--border-3);
+  background: var(--bg);
+}
+.step.done .dot { background: var(--brand); border-color: var(--brand); }
+.step-title {
+  margin: 0;
+  font-size: 14px;
   color: var(--text-1);
 }
-.amount {
-  color: var(--brand) !important;
-  font-weight: 600;
+.step-desc {
+  margin: 5px 0 0;
+  font-size: 11px;
+  color: var(--text-4);
+}
+.step-time {
+  margin: 5px 0 0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text-4);
+}
+
+.info-list { margin: 0; }
+.info-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 11px 0;
+}
+.info-list dt {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-4);
+}
+.info-list dd {
+  margin: 0;
+  font-size: 13px;
+  text-align: right;
+  color: var(--text-1);
+}
+.info-list dd.amount {
+  font-family: var(--font-display);
+  font-size: 17px;
+  color: var(--brand-deep);
+}
+.info-list dd.mono {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-3);
 }
 .reason {
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  padding: 12px;
-  font-size: 14px;
-  line-height: 1.6;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.8;
   color: var(--text-2);
 }
-.reason.reject {
-  color: var(--danger);
-}
+.reason.reject { color: var(--brand-deep); }
 .imgs {
   display: flex;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 14px;
   flex-wrap: wrap;
 }
 .imgs img {
-  width: 80px;
-  height: 80px;
-  border-radius: var(--radius-sm);
+  width: 76px;
+  height: 96px;
   object-fit: cover;
   cursor: pointer;
   background: var(--fill-2);
 }
+.goods-list { display: flex; flex-direction: column; }
+.goods-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border-1);
+}
+.goods-row:first-child { border-top: 0; padding-top: 0; }
 .cell-img {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-sm);
+  width: 56px;
+  height: 70px;
+  flex: none;
   object-fit: cover;
-  margin-right: 10px;
+  background: var(--fill-2);
 }
-.step-title {
-  font-size: 14px;
-  font-weight: 500;
+.goods-info { flex: 1; min-width: 0; }
+.goods-name {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-1);
 }
-.step-desc {
-  font-size: 12px;
+.goods-qty {
+  margin: 6px 0 0;
+  font-family: var(--font-mono);
+  font-size: 9px;
   color: var(--text-4);
-  margin-top: 2px;
 }
-.step-time {
-  font-size: 11px;
-  color: var(--text-5);
-  margin-top: 2px;
+.goods-price {
+  font-family: var(--font-display);
+  font-size: 15px;
+  color: var(--text-1);
 }
 </style>

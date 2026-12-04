@@ -133,25 +133,26 @@ const onSpinEnd = e => {
     <van-skeleton v-if="loading" title :row="4" class="skeleton" />
     <PageState v-else-if="error" type="error" action-text="重试" @action="load" />
     <template v-else>
-      <div class="hero">
-        <div class="streak"><span class="num">{{ status.streak }}</span><span class="unit">天</span></div>
-        <div class="streak-label">连续签到 · 累计 {{ status.totalDays }} 天</div>
-        <van-button
-          round
-          block
-          :type="status.checkedToday ? 'default' : 'danger'"
-          :disabled="status.checkedToday"
-          :loading="checking"
-          class="check-btn"
+      <header class="c-head">
+        <p class="eyebrow">CHECK IN / 签到</p>
+        <h1 class="c-title">连续 <em>{{ status.streak }}</em> 天</h1>
+        <p class="c-sub">累计签到 {{ status.totalDays }} 天 · 每日签到得积分与优惠券</p>
+        <button
+          class="c-btn"
+          :class="{ done: status.checkedToday }"
+          :disabled="status.checkedToday || checking"
           @click="onCheckin"
         >
-          {{ status.checkedToday ? '今日已签到' : '立即签到 · 领满29减3券' }}
-        </van-button>
-        <div class="hero-tip">连签每满 7 天额外得满99减10券 · 每次签到 +1 抽奖机会</div>
-      </div>
+          {{ checking ? '签到中…' : status.checkedToday ? '今日已签到' : '立即签到 · 领满29减3券' }}
+        </button>
+        <p class="c-tip">连签每满 7 天额外得满99减10券 · 每次签到 +1 抽奖机会</p>
+      </header>
 
-      <div class="card">
-        <div class="card-title">{{ year }}年{{ month + 1 }}月</div>
+      <section class="calendar">
+        <div class="cal-head">
+          <h2 class="sec-title">{{ year }}年{{ month + 1 }}月</h2>
+          <span class="cal-legend"><i /> 已签到</span>
+        </div>
         <div class="weekdays"><span v-for="w in ['日', '一', '二', '三', '四', '五', '六']" :key="w">{{ w }}</span></div>
         <div class="days">
           <span
@@ -159,12 +160,15 @@ const onSpinEnd = e => {
             :key="i"
             class="day"
             :class="{ checked: c?.checked, today: c?.today, blank: !c }"
-          >{{ c ? (c.checked ? '✓' : c.day) : '' }}</span>
+          >{{ c ? c.day : '' }}<i v-if="c?.checked" class="dot" /></span>
         </div>
-      </div>
+      </section>
 
-      <div class="card">
-        <div class="card-title">幸运转盘<span class="chances">剩余 {{ status.lotteryLeft }} 次</span></div>
+      <section class="lottery">
+        <div class="lot-head">
+          <h2 class="sec-title">幸运转盘</h2>
+          <span class="chances">剩余 {{ status.lotteryLeft }} 次</span>
+        </div>
         <div class="wheel-wrap">
           <div class="pointer" />
           <div class="wheel" :style="{ transform: `rotate(${rotation}deg)` }" @transitionend="onSpinEnd">
@@ -174,19 +178,19 @@ const onSpinEnd = e => {
           </div>
           <button class="hub" :disabled="spinning" @click="onDraw">{{ spinning ? '抽奖中' : '抽奖' }}</button>
         </div>
-        <div class="tip">奖品为真实优惠券，中奖后自动放入账户</div>
-      </div>
+        <p class="tip">奖品为真实优惠券，中奖后自动放入账户</p>
+      </section>
     </template>
 
-    <van-popup v-model:show="showResult" round class="result-popup">
-      <van-icon :name="result?.coupon ? 'coupon-o' : 'smile-o'" size="44" :color="result?.coupon ? 'var(--brand)' : 'var(--text-4)'" />
+    <van-popup v-model:show="showResult" class="result-popup">
+      <p class="r-eyebrow">RESULT / 结果</p>
       <div class="result-title">{{ result?.title }}</div>
       <div v-for="(l, i) in result?.lines || []" :key="i" class="result-line">{{ l }}</div>
       <div class="result-actions">
-        <van-button v-if="result?.coupon" block round type="danger" @click="goCoupons">去查看优惠券</van-button>
-        <van-button block round :plain="!!result?.coupon" @click="showResult = false">
+        <button v-if="result?.coupon" class="c-btn block" @click="goCoupons">去查看优惠券</button>
+        <button class="ghost-btn block" @click="showResult = false">
           {{ result?.coupon ? '继续逛逛' : '知道了' }}
-        </van-button>
+        </button>
       </div>
     </van-popup>
   </div>
@@ -194,133 +198,176 @@ const onSpinEnd = e => {
 
 <style scoped>
 .checkin {
-  padding-bottom: 24px;
+  min-height: 100vh;
+  background: var(--bg);
+  padding-bottom: 40px;
 }
 .skeleton {
-  margin: 12px;
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  padding: 16px 12px;
+  margin: 16px var(--gutter);
+  background: transparent;
 }
-.hero {
-  margin: 12px;
-  padding: 20px 16px;
-  border-radius: var(--radius-lg);
-  background: var(--brand-gradient);
-  color: var(--on-brand);
-  text-align: center;
+
+.c-head {
+  padding: 26px var(--gutter) 22px;
+  border-bottom: 1px solid var(--border-1);
 }
-.streak {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 4px;
+.eyebrow,
+.r-eyebrow {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: .24em;
+  color: var(--text-4);
 }
-.num {
-  font-size: 44px;
-  font-weight: 700;
-  line-height: 1;
+.c-title {
+  margin: 10px 0 0;
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--text-1);
 }
-.unit {
-  font-size: 14px;
-  opacity: 0.9;
+.c-title em {
+  font-style: normal;
+  color: var(--brand-deep);
 }
-.streak-label {
+.c-sub {
+  margin: 10px 0 0;
   font-size: 12px;
-  opacity: 0.9;
-  margin: 6px 0 14px;
+  color: var(--text-4);
 }
-.check-btn {
-  font-weight: 600;
+.c-btn {
+  width: 100%;
+  height: 50px;
+  margin-top: 22px;
+  border: 1px solid var(--action-solid-bg);
+  border-radius: 0;
+  background: var(--action-solid-bg);
+  color: var(--action-solid-fg);
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: .08em;
+  cursor: pointer;
 }
-.hero-tip {
-  font-size: 11px;
-  opacity: 0.85;
-  margin-top: 10px;
+.c-btn.done {
+  background: transparent;
+  color: var(--text-4);
+  border-color: var(--border-2);
+  cursor: default;
 }
-.card {
-  margin: 12px;
-  padding: 14px;
-  background: var(--surface);
-  border-radius: var(--radius-lg);
+.c-btn:disabled { opacity: .6; }
+.c-btn.block { margin-top: 20px; }
+.c-tip {
+  margin: 12px 0 0;
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--text-4);
 }
-.card-title {
-  font-size: 15px;
-  font-weight: 600;
+
+.sec-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 400;
+  color: var(--text-1);
+}
+.calendar {
+  margin: 0 var(--gutter);
+  padding: 26px 0 28px;
+  border-bottom: 1px solid var(--border-1);
+}
+.cal-head,
+.lot-head {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
+  align-items: baseline;
+  margin-bottom: 18px;
 }
-.chances {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--brand);
+.cal-legend {
+  font-size: 10px;
+  color: var(--text-4);
+}
+.cal-legend i {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--brand);
+  vertical-align: 2px;
 }
 .weekdays,
 .days {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 4px 0;
+  gap: 6px 0;
   text-align: center;
 }
 .weekdays span {
-  font-size: 12px;
+  font-size: 10px;
+  letter-spacing: .06em;
   color: var(--text-4);
-  padding-bottom: 6px;
+  padding-bottom: 10px;
 }
 .day {
-  aspect-ratio: 1;
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
+  height: 42px;
   font-size: 13px;
   color: var(--text-2);
-  border-radius: 50%;
-  margin: 2px auto;
-  width: 86%;
+  font-variant-numeric: tabular-nums;
 }
-.day.blank {
-  visibility: hidden;
-}
+.day.blank { visibility: hidden; }
 .day.today {
-  box-shadow: inset 0 0 0 1px var(--brand);
-  color: var(--brand);
+  color: var(--text-1);
   font-weight: 600;
 }
-.day.checked {
+.day.today::before {
+  content: '';
+  position: absolute;
+  inset: 4px 6px;
+  border: 1px solid var(--border-2);
+}
+.day.checked { color: var(--brand-deep); }
+.dot {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
   background: var(--brand);
-  color: var(--on-brand);
-  font-weight: 600;
-  box-shadow: none;
-}
-.tip {
-  font-size: 11px;
-  color: var(--text-4);
-  text-align: center;
-  margin-top: 10px;
+  transform: translateX(-50%);
 }
 
-/* ===== 转盘 ===== */
+.lottery {
+  margin: 0 var(--gutter);
+  padding: 26px 0 0;
+}
+.chances {
+  font-size: 11px;
+  color: var(--text-4);
+}
 .wheel-wrap {
   position: relative;
-  width: 260px;
-  height: 260px;
-  margin: 6px auto 0;
+  width: 246px;
+  height: 246px;
+  margin: 4px auto 0;
 }
 .wheel {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  border: 6px solid var(--brand);
-  box-shadow: var(--shadow-md), inset 0 0 0 4px var(--surface);
+  border: 1px solid var(--border-2);
   background: conic-gradient(
-    var(--brand-soft) 0deg 60deg,
+    var(--brand-soft-2) 0deg 60deg,
     var(--fill-1) 60deg 120deg,
-    var(--brand-soft) 120deg 180deg,
+    var(--brand-soft-2) 120deg 180deg,
     var(--fill-1) 180deg 240deg,
-    var(--brand-soft) 240deg 300deg,
-    color-mix(in srgb, var(--warning) 22%, var(--surface)) 300deg 360deg
+    var(--brand-soft-2) 240deg 300deg,
+    var(--fill-1) 300deg 360deg
   );
   transition: transform 4.2s cubic-bezier(0.12, 0.8, 0.2, 1);
 }
@@ -338,78 +385,93 @@ const onSpinEnd = e => {
 }
 .sector-text b {
   display: block;
-  font-size: 15px;
-  color: var(--brand);
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 16px;
+  color: var(--brand-deep);
 }
 .sector-text i {
   display: block;
   font-style: normal;
-  font-size: 9px;
-  color: var(--text-3);
+  font-size: 8px;
+  color: var(--text-4);
   margin-top: 2px;
 }
 .sector-text.miss b {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--text-4);
 }
 .pointer {
   position: absolute;
-  top: -8px;
+  top: -1px;
   left: 50%;
   transform: translateX(-50%);
   width: 0;
   height: 0;
-  border-left: 10px solid transparent;
-  border-right: 10px solid transparent;
-  border-top: 18px solid var(--brand);
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 10px solid var(--text-1);
   z-index: 2;
-  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.2));
 }
 .hub {
   position: absolute;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: 64px;
-  height: 64px;
+  width: 62px;
+  height: 62px;
   border-radius: 50%;
-  border: 4px solid var(--surface);
-  background: var(--brand-gradient);
-  color: var(--on-brand);
-  font-size: 14px;
-  font-weight: 700;
-  box-shadow: var(--shadow-md);
+  border: 1px solid var(--action-solid-bg);
+  background: var(--action-solid-bg);
+  color: var(--action-solid-fg);
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: .06em;
   cursor: pointer;
   z-index: 2;
 }
-.hub:disabled {
-  opacity: 0.7;
-  cursor: default;
-}
-.hub:not(:disabled):active {
-  transform: translate(-50%, -50%) scale(0.94);
+.hub:disabled { opacity: .7; cursor: default; }
+.tip {
+  font-size: 10px;
+  color: var(--text-4);
+  text-align: center;
+  margin: 14px 0 0;
 }
 
-/* ===== 结果弹窗 ===== */
 .result-popup {
-  width: 300px;
-  padding: 24px 20px;
-  text-align: center;
+  width: min(320px, 86vw);
+  padding: 26px 22px 22px;
+  background: var(--bg);
+  border: 1px solid var(--border-1);
+  text-align: left;
 }
 .result-title {
-  font-size: 18px;
-  font-weight: 700;
-  margin: 10px 0 8px;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 400;
+  margin: 10px 0 10px;
+  color: var(--text-1);
 }
 .result-line {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--text-3);
-  line-height: 1.8;
+  line-height: 1.9;
 }
 .result-actions {
-  margin-top: 16px;
+  margin-top: 22px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
+.ghost-btn {
+  height: 48px;
+  border: 1px solid var(--border-2);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.ghost-btn.block { width: 100%; }
 </style>

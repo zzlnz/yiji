@@ -1,7 +1,11 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getAdminCategories, addCategory, updateCategory, deleteCategory, uploadImage } from '@/api/admin'
+import { getAdminCategories, addCategory, updateCategory, deleteCategory } from '@/api/admin'
+import MediaPicker from '@/components/admin/MediaPicker.vue'
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
+import AdminTableCard from '@/components/admin/AdminTableCard.vue'
+import AdminMobileList from '@/components/admin/AdminMobileList.vue'
 
 const loading = ref(false)
 const rows = ref([])
@@ -15,6 +19,7 @@ const tree = computed(() =>
     })
 )
 const topCategories = computed(() => rows.value.filter(r => r.level === 1))
+const mobileRows = computed(() => tree.value.flatMap(r => [r, ...(r.children || [])]))
 
 const load = async () => {
   loading.value = true
@@ -53,27 +58,8 @@ const openEdit = row => {
   dialogVisible.value = true
 }
 
-const beforeUpload = file => {
-  if (!/\.(jpe?g|png|gif|webp)$/i.test(file.name)) {
-    ElMessage.error('仅支持 jpg/jpeg/png/gif/webp 格式')
-    return false
-  }
-  if (file.size > 500 * 1024) {
-    ElMessage.error('图片不能超过 500KB')
-    return false
-  }
-  return true
-}
-
-const doUpload = async ({ file }) => {
-  try {
-    const data = await uploadImage(file)
-    form.image = data.url
-    ElMessage.success('上传成功')
-  } catch (e) {
-    ElMessage.error(e.message)
-  }
-}
+const mediaVisible = ref(false)
+const onMediaConfirm = url => { form.image = Array.isArray(url) ? url[0] : url }
 
 const save = async () => {
   if (!form.name.trim()) return ElMessage.warning('请输入分类名称')
@@ -147,12 +133,18 @@ const move = async (row, dir) => {
 
 <template>
   <div class="page">
-    <div class="toolbar">
-      <span class="page-title">分类管理（二级树形）</span>
-      <el-button type="primary" @click="openAdd">新增分类</el-button>
-    </div>
+    <AdminPageHeader
+      eyebrow="CATALOG / 02"
+      title="分类管理"
+      subtitle="两级树形、分类图与排序，在同一个页面里维护。"
+    >
+      <template #actions>
+        <el-button type="primary" @click="openAdd">新增分类</el-button>
+      </template>
+    </AdminPageHeader>
 
-    <el-table v-loading="loading" :data="tree" row-key="id" default-expand-all :tree-props="{ children: 'children' }" border>
+    <AdminTableCard :loading="loading">
+      <el-table :data="tree" row-key="id" default-expand-all :tree-props="{ children: 'children' }" class="admin-desktop-table">
       <el-table-column prop="name" label="分类名称" min-width="180" />
       <el-table-column label="级别" width="100">
         <template #default="{ row }">
@@ -183,10 +175,38 @@ const move = async (row, dir) => {
           <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
           <el-button link type="danger" @click="remove(row)">删除</el-button>
         </template>
-      </el-table-column>
-    </el-table>
+        </el-table-column>
+      </el-table>
 
-    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑分类' : '新增分类'" width="480px" destroy-on-close>
+
+      <AdminMobileList :loading="loading" :empty="!rows.length" empty-text="暂无分类">
+        <article v-for="row in mobileRows" :key="row.id" class="admin-mobile-card">
+          <div class="amc-head">
+            <div class="amc-prod">
+              <el-image v-if="row.image" :src="row.image" :preview-src-list="[row.image]" preview-teleported fit="cover" class="amc-prod-img" />
+              <div class="amc-prod-body">
+                <div class="amc-title">{{ row.name }}</div>
+                <div class="amc-sub">编号 {{ row.code }} · 排序 {{ row.sort }}</div>
+              </div>
+            </div>
+            <el-tag :type="row.level === 1 ? 'primary' : 'success'" size="small">
+              {{ row.level === 1 ? '一级' : '二级' }}
+            </el-tag>
+          </div>
+          <div class="amc-foot">
+            <span class="amc-sub">{{ row.level === 1 ? '一级分类' : '二级分类' }}</span>
+            <div class="amc-actions">
+              <el-button size="small" :disabled="siblingsOf(row)[0]?.id === row.id" @click="move(row, -1)">上移</el-button>
+              <el-button size="small" :disabled="siblingsOf(row).at(-1)?.id === row.id" @click="move(row, 1)">下移</el-button>
+              <el-button size="small" @click="openEdit(row)">编辑</el-button>
+              <el-button size="small" type="danger" @click="remove(row)">删除</el-button>
+            </div>
+          </div>
+        </article>
+      </AdminMobileList>
+    </AdminTableCard>
+
+    <el-dialog v-model="dialogVisible" class="admin-scroll-dialog" :title="isEdit ? '编辑分类' : '新增分类'" width="480px" top="6vh" destroy-on-close>
       <el-form label-width="90px">
         <el-form-item label="分类名称" required>
           <el-input v-model="form.name" maxlength="50" placeholder="请输入分类名称" />
@@ -204,18 +224,11 @@ const move = async (row, dir) => {
         </el-form-item>
         <el-form-item label="分类图片">
           <div class="upload-row">
-            <el-upload
-              :show-file-list="false"
-              :before-upload="beforeUpload"
-              :http-request="doUpload"
-              accept=".jpg,.jpeg,.png,.gif,.webp"
-            >
-              <el-button>选择图片</el-button>
-            </el-upload>
+            <el-button @click="mediaVisible = true">{{ form.image ? '更换图片' : '从媒体库选择' }}</el-button>
             <el-image v-if="form.image" :src="form.image" fit="cover" class="preview-img" />
             <el-button v-if="form.image" link type="danger" @click="form.image = ''">移除</el-button>
           </div>
-          <div class="upload-tip">支持 jpg/jpeg/png/gif/webp，不超过 500KB</div>
+          <div class="upload-tip">来自站内媒体库，或直接上传新图；单张不超过 500KB。</div>
         </el-form-item>
         <el-form-item v-if="isEdit" label="排序">
           <el-input-number v-model="form.sort" :min="0" />
@@ -226,21 +239,12 @@ const move = async (row, dir) => {
         <el-button type="primary" :loading="saving" @click="save">保存</el-button>
       </template>
     </el-dialog>
+
+    <MediaPicker v-model="mediaVisible" title="选择分类图片" :initial="form.image" @confirm="onMediaConfirm" />
   </div>
 </template>
 
 <style scoped>
-.toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 14px;
-}
-.page-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--admin-text-1);
-}
 .cell-img {
   width: 40px;
   height: 40px;

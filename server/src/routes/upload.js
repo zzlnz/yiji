@@ -3,7 +3,7 @@ import multer from 'multer'
 import path from 'node:path'
 import fs from 'node:fs'
 import { config } from '../config.js'
-import { authRequired } from '../middleware/auth.js'
+import { authRequired, requireRole } from '../middleware/auth.js'
 
 const ALLOWED = ['.jpg', '.jpeg', '.png', '.gif', '.webp']
 
@@ -40,7 +40,7 @@ const handle = (upload, req, res) => {
 }
 
 // 分类/商品图片：≤500KB，仅管理员
-router.post('/image', authRequired('admin'), (req, res) => handle(makeUpload(500 * 1024), req, res))
+router.post('/image', authRequired('admin'), requireRole(['admin', 'operator']), (req, res) => handle(makeUpload(500 * 1024), req, res))
 
 // 头像：≤2MB、限 1 个文件，双端可用
 router.post('/avatar', authRequired(), (req, res) => handle(makeUpload(2 * 1024 * 1024), req, res))

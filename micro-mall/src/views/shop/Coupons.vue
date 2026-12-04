@@ -43,7 +43,7 @@ const dateOnly = t => String(t || '').replace('T', ' ').slice(0, 10)
 
 <template>
   <div class="coupons">
-    <van-nav-bar title="我的优惠券" left-arrow fixed placeholder @click-left="router.back()" />
+    <van-nav-bar title="优惠券" left-arrow fixed placeholder @click-left="router.back()" />
     <van-tabs v-model:active="active" sticky>
       <van-tab v-for="t in tabs" :key="t.status" :title="t.label" />
     </van-tabs>
@@ -53,7 +53,7 @@ const dateOnly = t => String(t || '').replace('T', ' ').slice(0, 10)
     <PageState v-else-if="!filtered.length" scene="coupons" :description="`暂无${tabs[active].label}的优惠券`" />
 
     <div v-else class="list stagger">
-      <div v-for="(c, i) in filtered" :key="c.id" class="coupon" :class="c.status" :style="{ '--i': i }">
+      <div v-for="(c, i) in filtered" :key="c.id" class="coupon ed-ticket" :class="c.status" :style="{ '--i': i }">
         <div class="left">
           <div v-if="c.type === 'discount'" class="amount">{{ (Number(c.discount) * 10).toFixed(1) }}<span class="symbol">折</span></div>
           <div v-else class="amount"><span class="symbol">¥</span>{{ Number(c.amount) }}</div>
@@ -77,83 +77,82 @@ const dateOnly = t => String(t || '').replace('T', ' ').slice(0, 10)
 
 <style scoped>
 .coupons {
-  padding-bottom: 24px;
+  padding-bottom: 32px;
+  background: var(--bg);
+  min-height: 100vh;
+}
+.coupons :deep(.van-tabs__wrap) {
+  border-bottom: 1px solid var(--border-1);
+}
+.coupons :deep(.van-tab) {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--text-4);
+}
+.coupons :deep(.van-tab--active) { color: var(--text-1); }
+.coupons :deep(.van-tabs__line) {
+  width: 18px;
+  height: 1.5px;
+  border-radius: 0;
+  background: var(--text-1);
 }
 .skeleton {
-  margin: 12px;
+  margin: 16px var(--gutter);
   background: var(--surface);
-  border-radius: var(--radius-md);
   padding: 16px 12px;
 }
-.list {
-  margin: 12px;
-}
+.list { margin: 0 var(--gutter); }
 .coupon {
   position: relative;
   display: flex;
-  align-items: center;
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  margin-bottom: 10px;
-  overflow: hidden;
+  align-items: stretch;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-1);
+  padding: 20px 0;
+  gap: 16px;
 }
 .left {
-  width: 110px;
+  width: 96px;
   flex-shrink: 0;
-  text-align: center;
-  padding: 18px 8px;
-  color: var(--on-brand);
-  background: var(--brand-gradient);
+  text-align: left;
+  padding: 2px 14px 2px 0;
+  color: var(--brand-deep);
+  background: transparent;
+  border-right: 1px dashed var(--border-2);
 }
 .amount {
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1.1;
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--brand-deep);
+  font-variant-numeric: lining-nums tabular-nums;
 }
-.symbol {
-  font-size: 14px;
-  margin-right: 2px;
-}
-.cond {
-  font-size: 11px;
-  opacity: 0.9;
-  margin-top: 4px;
-}
+.symbol { font-size: 13px; margin-right: 2px; }
+.cond { font-size: 10px; color: var(--text-4); margin-top: 8px; letter-spacing: 0.04em; }
 .right {
   flex: 1;
   min-width: 0;
-  padding: 14px 12px;
-}
-.name-row {
+  padding: 2px 0;
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
 }
-.name {
-  font-size: 15px;
-  font-weight: 600;
-}
-.desc {
-  font-size: 11px;
-  color: var(--text-4);
-  margin-top: 2px;
-}
-.expire {
-  font-size: 12px;
-  color: var(--text-4);
-  margin-top: 6px;
-}
+.name-row { display: flex; align-items: center; gap: 6px; }
+.name { font-size: 14px; letter-spacing: 0.02em; color: var(--text-1); }
+.desc { font-size: 11px; color: var(--text-4); margin-top: 4px; line-height: 1.55; }
+.expire { font-size: 10px; color: var(--text-5); margin-top: auto; padding-top: 8px; letter-spacing: 0.04em; }
 .coupon.used .left,
-.coupon.expired .left {
-  background: var(--neutral-gradient);
-}
+.coupon.expired .left { border-right-color: var(--border-1); }
+.coupon.used .amount,
+.coupon.expired .amount { color: var(--text-5); }
 .coupon.used .name,
-.coupon.expired .name {
-  color: var(--text-4);
-}
-.status-tag {
-  position: absolute;
-  top: 10px;
-  right: 10px;
+.coupon.expired .name { color: var(--text-4); }
+.status-tag { position: absolute; top: 18px; right: 0; }
+.coupon :deep(.van-tag) {
+  border-radius: 0;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  padding: 1px 4px;
 }
 </style>

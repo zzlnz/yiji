@@ -1,6 +1,10 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
+import AdminFilterBar from '@/components/admin/AdminFilterBar.vue'
+import AdminTableCard from '@/components/admin/AdminTableCard.vue'
+import AdminMobileList from '@/components/admin/AdminMobileList.vue'
 import {
   getAdminCoupons, addCoupon, updateCoupon, updateCouponStatus, deleteCoupon, grantCoupon, getAdminCategories
 } from '@/api/admin'
@@ -135,20 +139,32 @@ const doGrant = async () => {
 
 <template>
   <div class="coupon-manage">
-    <div class="page-head">
-      <h2>优惠券管理</h2>
-      <el-button type="primary" @click="openCreate">+ 新增优惠券</el-button>
-    </div>
+    <AdminPageHeader
+      eyebrow="MARKETING / 05"
+      title="优惠券管理"
+      subtitle="券类型、门槛、有效期与领取进度，在一张表里看全。"
+    >
+      <template #actions>
+        <el-button type="primary" @click="openCreate">+ 新增优惠券</el-button>
+      </template>
+    </AdminPageHeader>
 
-    <div class="toolbar">
-      <el-select v-model="query.type" placeholder="券类型" clearable style="width:140px" @change="query.page=1;load()">
-        <el-option v-for="t in TYPE_OPTIONS" :key="t.value" :label="t.label" :value="t.value" />
-      </el-select>
-      <el-input v-model="query.keyword" placeholder="搜索券名称" clearable style="width:220px" @keyup.enter="query.page=1;load()" />
-      <el-button @click="query.page=1;load()">查询</el-button>
-    </div>
+    <AdminFilterBar :more-count="1">
+      <template #primary>
+        <el-input v-model="query.keyword" aria-label="搜索券名称" placeholder="搜索券名称" clearable style="width:220px" @keyup.enter="query.page=1;load()" />
+      </template>
+      <template #more>
+        <el-select v-model="query.type" placeholder="券类型" clearable style="width:140px" @change="query.page=1;load()">
+          <el-option v-for="t in TYPE_OPTIONS" :key="t.value" :label="t.label" :value="t.value" />
+        </el-select>
+      </template>
+      <template #actions>
+        <el-button type="primary" @click="query.page=1;load()">查询</el-button>
+      </template>
+    </AdminFilterBar>
 
-    <el-table v-loading="loading" :data="list" border stripe>
+    <AdminTableCard :loading="loading">
+      <el-table :data="list" stripe class="admin-desktop-table">
       <el-table-column prop="id" label="ID" width="60" />
       <el-table-column label="名称" min-width="160">
         <template #default="{ row }">
@@ -184,25 +200,74 @@ const doGrant = async () => {
       </el-table-column>
       <el-table-column label="状态" width="80">
         <template #default="{ row }">
-          <el-switch :model-value="row.status === 1" @change="val => onStatusChange(row, val)" />
+          <el-switch :model-value="row.status === 1" :aria-label="`启用优惠券 ${row.name}`" @change="val => onStatusChange(row, val)" />
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="190" fixed="right">
+      <el-table-column label="操作" width="210" fixed="right">
         <template #default="{ row }">
           <el-button size="small" @click="openEdit(row)">编辑</el-button>
           <el-button size="small" type="success" @click="openGrant(row)">发放</el-button>
           <el-button size="small" type="danger" @click="onDelete(row)">删除</el-button>
         </template>
       </el-table-column>
-    </el-table>
+      </el-table>
 
-    <el-pagination
-      class="pager" background layout="total, prev, pager, next"
-      :total="total" :current-page="query.page" :page-size="query.pageSize"
-      @current-change="p => { query.page = p; load() }" />
+
+      <AdminMobileList :loading="loading" :empty="!list.length" empty-text="暂无优惠券">
+        <article v-for="row in list" :key="row.id" class="admin-mobile-card">
+          <div class="amc-head">
+            <div>
+              <div class="amc-title">{{ row.name }}</div>
+              <div v-if="row.description" class="amc-sub">{{ row.description }}</div>
+            </div>
+            <el-tag :type="typeTagType(row.type)" size="small">{{ typeLabel(row.type) }}</el-tag>
+          </div>
+          <div class="amc-grid">
+            <div class="amc-field">
+              <span class="amc-label">优惠</span>
+              <span class="amc-value">{{ row.type === 'discount' ? (Number(row.discount) * 10).toFixed(1) + '折' : '¥' + Number(row.amount).toFixed(0) }}</span>
+            </div>
+            <div class="amc-field">
+              <span class="amc-label">门槛</span>
+              <span class="amc-value">{{ Number(row.min_amount) > 0 ? `满${Number(row.min_amount)}` : '无门槛' }}</span>
+            </div>
+            <div class="amc-field">
+              <span class="amc-label">有效期</span>
+              <span class="amc-value">{{ row.valid_days }} 天</span>
+            </div>
+            <div class="amc-field">
+              <span class="amc-label">限用分类</span>
+              <span class="amc-value">{{ row.type === 'category' ? catName(row.category_id) : '全场' }}</span>
+            </div>
+            <div class="amc-field amc-field--wide">
+              <span class="amc-label">领取 / 使用</span>
+              <span class="amc-value">已领 {{ row.received_total }} / {{ row.total_count > 0 ? row.total_count : '∞' }} · 已用 {{ row.used_total }}</span>
+            </div>
+          </div>
+          <div class="amc-foot">
+            <div class="amc-status-row">
+              <el-switch :model-value="row.status === 1" :aria-label="`启用优惠券 ${row.name}`" @change="val => onStatusChange(row, val)" />
+              <span class="amc-sub">{{ row.status === 1 ? '已启用' : '已停用' }}</span>
+            </div>
+            <div class="amc-actions">
+              <el-button size="small" @click="openEdit(row)">编辑</el-button>
+              <el-button size="small" type="success" @click="openGrant(row)">发放</el-button>
+              <el-button size="small" type="danger" @click="onDelete(row)">删除</el-button>
+            </div>
+          </div>
+        </article>
+      </AdminMobileList>
+
+      <template #footer>
+        <el-pagination
+          background layout="total, prev, pager, next"
+          :total="total" :current-page="query.page" :page-size="query.pageSize"
+          @current-change="p => { query.page = p; load() }" />
+      </template>
+    </AdminTableCard>
 
     <!-- 新增/编辑弹窗 -->
-    <el-dialog v-model="showForm" :title="editing ? '编辑优惠券' : '新增优惠券'" width="560px">
+    <el-dialog v-model="showForm" class="admin-scroll-dialog" :title="editing ? '编辑优惠券' : '新增优惠券'" width="560px" top="6vh">
       <el-form :model="form" label-width="100px">
         <el-form-item label="券名称"><el-input v-model="form.name" placeholder="如：满99减10" /></el-form-item>
         <el-form-item label="券类型">
@@ -252,7 +317,7 @@ const doGrant = async () => {
     </el-dialog>
 
     <!-- 发放弹窗 -->
-    <el-dialog v-model="showGrant" title="发放优惠券" width="420px">
+    <el-dialog v-model="showGrant" class="admin-scroll-dialog" title="发放优惠券" width="420px" top="6vh">
       <p v-if="grantRow" class="grant-info">发放「{{ grantRow.name }}」</p>
       <el-form label-width="100px">
         <el-form-item label="发放给用户">
@@ -272,13 +337,9 @@ const doGrant = async () => {
 
 <style scoped>
 .coupon-manage { padding: 4px; }
-.page-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.page-head h2 { margin: 0; font-size: 18px; }
-.toolbar { display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
 .c-name { font-weight: 600; }
-.c-desc { font-size: 12px; color: #999; margin-top: 2px; }
-.muted { color: #999; font-size: 12px; }
-.pager { margin-top: 16px; justify-content: flex-end; display: flex; }
-.form-tip { font-size: 12px; color: #999; margin-left: 8px; }
-.grant-info { background: #f5f7fa; padding: 8px 12px; border-radius: 4px; }
+.c-desc { font-size: 12px; color: var(--admin-text-3); margin-top: 2px; }
+.muted { color: var(--admin-text-3); font-size: 12px; }
+.form-tip { font-size: 12px; color: var(--admin-text-3); margin-left: 8px; }
+.grant-info { background: var(--admin-fill); padding: 8px 12px; border-radius: var(--radius-xs); }
 </style>

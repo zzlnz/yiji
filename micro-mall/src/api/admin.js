@@ -16,8 +16,12 @@ export const batchProducts = data => request.post('/admin/products/batch', data)
 
 // 订单管理
 export const getAdminOrders = params => request.get('/admin/orders', { params })
+export const getAdminOrderStats = params => request.get('/admin/orders/stats', { params })
 export const getAdminOrder = id => request.get(`/admin/orders/${id}`)
 export const refundOrder = id => request.post(`/admin/orders/${id}/refund`)
+export const closeOrder = id => request.post(`/admin/orders/${id}/close`)
+export const updateOrderTracking = (id, data) => request.put(`/admin/orders/${id}/tracking`, data)
+export const exportOrders = params => request.get('/admin/orders/export', { params, responseType: 'blob' })
 
 // 售后管理
 export const getAdminAfterSales = params => request.get('/admin/after-sales', { params })
@@ -78,7 +82,9 @@ export const getCategoryDistribution = () => request.get('/stats/category-distri
 export const updateProfile = data => request.put('/admin/profile', data)
 export const updatePassword = data => request.put('/admin/password', data)
 
-// 分类/商品图片上传（≤500KB）
+// 媒体库 / 分类商品图片上传（≤500KB）
+export const getAdminMedia = params => request.get('/admin/media', { params })
+export const checkMedia = urls => request.post('/admin/media/check', { urls })
 export const uploadImage = file => {
   const fd = new FormData()
   fd.append('file', file)
@@ -110,5 +116,6 @@ export const issueInvoice = (id, data) => request.put(`/admin/invoices/${id}`, d
 
 // 操作日志 / 多角色管理（t25）
 export const getAdminLogs = params => request.get('/admin/logs', { params })
+export const exportAdminLogs = params => request.get('/admin/logs/export', { params })
 export const getAdminAdmins = () => request.get('/admin/admins')
 export const updateAdminRole = (id, role) => request.patch(`/admin/admins/${id}/role`, { role })

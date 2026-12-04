@@ -1,36 +1,38 @@
 <template>
   <div class="points-mall">
     <van-nav-bar title="积分兑换" left-arrow @click-left="$router.back()" />
-    <div class="points-banner">
-      <div class="pb-label">我的积分</div>
-      <div class="pb-value">{{ wallet?.points || 0 }}</div>
-      <div class="pb-link" @click="$router.push('/wallet')">积分明细 ›</div>
-    </div>
+
+    <header class="p-head">
+      <p class="eyebrow">POINTS / 积分</p>
+      <div class="p-row">
+        <div>
+          <h1 class="p-value">{{ wallet?.points || 0 }}</h1>
+          <p class="p-label">我的积分</p>
+        </div>
+        <button class="p-link" @click="$router.push('/wallet')">积分明细 <span>›</span></button>
+      </div>
+      <p class="p-note">100 积分可抵 1 元 · 兑换后自动放入「我的优惠券」</p>
+    </header>
 
     <van-pull-refresh v-model="refreshing" @refresh="load">
       <div class="coupon-list">
-        <div v-for="c in coupons" :key="c.id" class="coupon-card">
+        <article v-for="c in coupons" :key="c.id" class="coupon-card">
           <div class="cc-left">
-            <div class="cc-amount">¥{{ Number(c.amount).toFixed(0) }}</div>
-            <div class="cc-min">满{{ Number(c.minAmount).toFixed(0) }}可用</div>
+            <p class="cc-amount"><i>¥</i>{{ Number(c.amount).toFixed(0) }}</p>
+            <p class="cc-min">满{{ Number(c.minAmount).toFixed(0) }}可用</p>
           </div>
           <div class="cc-mid">
-            <div class="cc-name">{{ c.name }}</div>
-            <div class="cc-desc">有效期 {{ c.validDays }} 天 · 积分兑换</div>
+            <p class="cc-name">{{ c.name }}</p>
+            <p class="cc-desc">有效期 {{ c.validDays }} 天 · 积分兑换</p>
+            <p class="cc-cost">{{ c.pointsCost }} 积分</p>
           </div>
-          <div class="cc-right">
-            <div class="cc-cost">{{ c.pointsCost }} 积分</div>
-            <van-button
-              size="small"
-              type="danger"
-              round
-              :disabled="(wallet?.points || 0) < c.pointsCost"
-              :loading="loadingId === c.id"
-              @click="onExchange(c)"
-            >立即兑换</van-button>
-          </div>
-        </div>
-        <van-empty v-if="!coupons.length" description="暂无可兑换优惠券" />
+          <button
+            class="cc-btn"
+            :disabled="(wallet?.points || 0) < c.pointsCost || loadingId === c.id"
+            @click="onExchange(c)"
+          >{{ loadingId === c.id ? '兑换中' : '兑换' }}</button>
+        </article>
+        <p v-if="!coupons.length" class="empty">暂无可兑换优惠券</p>
       </div>
     </van-pull-refresh>
   </div>
@@ -74,28 +76,150 @@ onMounted(load)
 </script>
 
 <style scoped>
-.points-mall { min-height: 100vh; background: var(--bg); }
-.points-banner {
-  margin: 12px; padding: 20px; border-radius: var(--radius-lg);
-  background: linear-gradient(135deg, var(--brand-light), var(--brand)); color: #fff; text-align: center;
+.points-mall {
+  min-height: 100vh;
+  background: var(--bg);
+  padding-bottom: 32px;
 }
-.pb-label { font-size: 12px; opacity: .9; }
-.pb-value { font-size: 34px; font-weight: 700; margin: 6px 0; }
-.pb-link { font-size: 12px; opacity: .9; }
-.coupon-list { padding: 0 12px 24px; display: flex; flex-direction: column; gap: 12px; }
+.p-head {
+  padding: 24px var(--gutter) 22px;
+  border-bottom: 1px solid var(--border-1);
+}
+.eyebrow {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: .24em;
+  color: var(--text-4);
+}
+.p-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  margin-top: 10px;
+}
+.p-value {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 52px;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+.p-label {
+  margin: 8px 0 0;
+  font-size: 11px;
+  letter-spacing: .08em;
+  color: var(--text-4);
+}
+.p-link {
+  border: 0;
+  border-bottom: 1px solid var(--brand-deep);
+  background: none;
+  padding: 0 0 2px;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--brand-deep);
+  cursor: pointer;
+}
+.p-link span { font-size: 13px; }
+.p-note {
+  margin: 18px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-1);
+  font-size: 10px;
+  color: var(--text-4);
+}
+
+.coupon-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0 var(--gutter);
+}
 .coupon-card {
-  display: flex; align-items: center; background: var(--surface);
-  border-radius: var(--radius-lg); overflow: hidden;
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--border-1);
+  padding: 20px 0;
 }
 .cc-left {
-  width: 88px; padding: 16px 0; text-align: center; color: #fff;
-  background: linear-gradient(135deg, var(--brand-light), var(--brand));
+  width: 92px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-right: 16px;
+  border-right: 1px dashed var(--border-2);
 }
-.cc-amount { font-size: 24px; font-weight: 700; }
-.cc-min { font-size: 11px; margin-top: 2px; opacity: .9; }
-.cc-mid { flex: 1; padding: 0 12px; }
-.cc-name { font-size: 15px; font-weight: 600; }
-.cc-desc { font-size: 11px; color: var(--text-4); margin-top: 4px; }
-.cc-right { width: 96px; text-align: center; padding-right: 10px; }
-.cc-cost { font-size: 13px; color: var(--brand); font-weight: 600; margin-bottom: 8px; }
+.cc-amount {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--brand-deep);
+  font-variant-numeric: tabular-nums;
+}
+.cc-amount i {
+  font-style: normal;
+  font-size: 13px;
+  margin-right: 2px;
+}
+.cc-min {
+  margin: 6px 0 0;
+  font-size: 10px;
+  color: var(--text-4);
+}
+.cc-mid {
+  flex: 1;
+  min-width: 0;
+  padding: 0 16px;
+}
+.cc-name {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text-1);
+}
+.cc-desc {
+  margin: 6px 0 0;
+  font-size: 10px;
+  color: var(--text-4);
+}
+.cc-cost {
+  margin: 10px 0 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: .08em;
+  color: var(--brand-deep);
+}
+.cc-btn {
+  align-self: center;
+  flex: none;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--text-1);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: .06em;
+  cursor: pointer;
+}
+.cc-btn:disabled {
+  border-color: var(--border-2);
+  color: var(--text-4);
+  cursor: not-allowed;
+}
+.empty {
+  padding: 80px 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-4);
+}
 </style>

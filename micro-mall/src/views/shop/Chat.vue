@@ -1,9 +1,10 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, nextTick } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { getChat, sendMessage } from '@/api/shop'
 import { useMessageStore } from '@/stores/message'
+import { useKeyboardInset } from '@/composables/useKeyboardInset'
 import { formatTime } from '@/utils/format'
 
 const route = useRoute()
@@ -16,6 +17,7 @@ const text = ref('')
 const sending = ref(false)
 const loading = ref(true)
 const listRef = ref(null)
+const keyboardInset = useKeyboardInset()
 
 // 从 ProductDetail 携带的商品上下文
 const ctx = computed(() => ({
@@ -41,17 +43,34 @@ const scrollBottom = () => nextTick(() => {
   if (el) el.scrollTop = el.scrollHeight
 })
 
-onMounted(async () => {
+// 键盘弹起后可视高度变矮，保持最新一条消息贴着输入区
+watch(keyboardInset, () => scrollBottom())
+
+let pollTimer = null
+const loadChat = async (silent = false) => {
+  if (!silent) loading.value = true
+  const previousCount = records.value.length
   try {
     const data = await getChat(route.params.id)
     group.value = data.group
-    records.value = data.records
-    scrollBottom()
+    records.value = data.records || []
+    // 打开/刷新会话后同步全局未读角标；具体会话已在服务端标记已读
+    msg.refresh()
+    if (!silent || records.value.length > previousCount) scrollBottom()
   } catch (e) {
-    showToast(e.message)
+    if (!silent) showToast(e.message)
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
   }
+}
+
+onMounted(() => {
+  loadChat()
+  // 客服从后台回复没有推送通道，停留在聊天页时轮询拉取新消息
+  pollTimer = window.setInterval(() => {
+    // 页面在后台时不轮询，避免把用户没看到的客服回复直接标记已读
+    if (document.visibilityState !== 'hidden' && !typingTimer && !sending.value) loadChat(true)
+  }, 5000)
 })
 
 // 客服回复打字机效果：逐字显示，新消息到来时先补全上一条
@@ -78,7 +97,10 @@ const typeReply = reply => {
     if (i >= typingFull.length) finishTyping()
   }, 35)
 }
-onBeforeUnmount(finishTyping)
+onBeforeUnmount(() => {
+  if (pollTimer) clearInterval(pollTimer)
+  finishTyping()
+})
 
 const sendText = async content => {
   if (!content || sending.value) return
@@ -105,8 +127,17 @@ const onSend = async () => {
 </script>
 
 <template>
-  <div class="chat-page">
-    <van-nav-bar :title="group?.name || '客服聊天'" left-arrow fixed placeholder @click-left="router.back()" />
+  <div class="chat-page" :style="{ '--chat-kb': `${keyboardInset}px` }">
+    <div class="chat-bar">
+      <button type="button" class="chat-bar__back" aria-label="返回" @click="router.back()">
+        <EditorialIcon name="arrow-left" :size="18" />
+      </button>
+      <div class="chat-bar__info">
+        <span class="chat-bar__name">{{ group?.name || '客服' }}</span>
+        <span class="chat-bar__status">在线 · 通常几分钟内回复</span>
+      </div>
+      <span class="chat-bar__mark">JINGWU</span>
+    </div>
 
     <!-- 关联商品上下文卡片（从商品详情跳转过来时显示） -->
     <div v-if="hasProductCtx" class="ctx-card" @click="router.push(`/product/${ctx.productId}`)">
@@ -135,7 +166,7 @@ const onSend = async () => {
       <span v-for="q in quickReplies" :key="q" class="chip" @click="sendText(q)">{{ q }}</span>
     </div>
 
-    <div class="chat-input">
+    <div class="chat-input" data-keyboard-region>
       <van-field
         v-model="text"
         placeholder="请输入消息…"
@@ -143,7 +174,7 @@ const onSend = async () => {
         class="input"
         @keyup.enter="onSend"
       />
-      <van-button type="danger" round size="small" :loading="sending" @click="onSend">发送</van-button>
+      <van-button class="send-btn" type="primary" size="small" :loading="sending" @click="onSend">发送</van-button>
     </div>
   </div>
 </template>
@@ -152,20 +183,44 @@ const onSend = async () => {
 .chat-page {
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  background: var(--fill-3);
+  height: calc(100vh - var(--header-h) - 1px - var(--chat-kb, 0px));
+  height: calc(100svh - var(--header-h) - 1px - var(--chat-kb, 0px));
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
 }
+.chat-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px var(--gutter);
+  border-bottom: 1px solid var(--border-1);
+  background: var(--bg);
+  flex-shrink: 0;
+}
+.chat-bar__back {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  padding: 4px 0;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.chat-bar__info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.chat-bar__name { font-size: 13px; color: var(--text-1); letter-spacing: 0.03em; }
+.chat-bar__status { font-size: 9px; letter-spacing: 0.08em; color: var(--text-4); }
+.chat-bar__mark { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.18em; color: var(--text-5); }
 .ctx-card {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  margin: 8px 12px 4px;
-  background: linear-gradient(135deg, rgba(255,255,255,0.95), rgba(255,255,255,0.85));
-  border: 1px solid var(--border-2);
-  border-radius: 12px;
+  gap: 12px;
+  padding: 12px var(--gutter);
+  margin: 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-1);
+  border-radius: 0;
   cursor: pointer;
-  transition: transform var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
 }
 .ctx-card:active { transform: scale(0.98); box-shadow: var(--shadow-md); }
 .ctx-img {
@@ -174,27 +229,28 @@ const onSend = async () => {
 }
 .ctx-info { flex: 1; min-width: 0; }
 .ctx-label {
-  font-size: 11px; color: var(--text-4); margin-bottom: 2px;
-  display: inline-block; padding: 1px 6px;
-  background: var(--brand); color: #fff; border-radius: 4px;
+  font-size: 9px; letter-spacing: 0.1em; margin-bottom: 4px;
+  display: inline-block; padding: 1px 5px;
+  background: var(--brand-deep); color: var(--bg); border-radius: 0;
 }
 .ctx-name {
-  font-size: 13px; font-weight: 600; color: var(--text-1);
+  font-size: 13px; color: var(--text-1);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .ctx-arrow { color: var(--text-5); font-size: 14px; flex-shrink: 0; }
 .chat-list {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 12px 0;
+  padding: 18px 0;
 }
 .loading {
   margin: 40px auto;
 }
 .msg {
   display: flex;
-  margin: 10px 12px;
-  gap: 8px;
+  margin: 12px var(--gutter);
+  gap: 10px;
 }
 .msg.user {
   justify-content: flex-end;
@@ -211,17 +267,19 @@ const onSend = async () => {
   max-width: 72%;
 }
 .bubble {
-  padding: 8px 12px;
-  border-radius: 10px;
-  font-size: 14px;
-  line-height: 1.5;
+  padding: 10px 13px;
+  border-radius: 2px;
+  font-size: 13px;
+  line-height: 1.65;
   word-break: break-word;
 }
 .msg.service .bubble {
-  background: var(--surface);
+  background: var(--fill-2);
+  color: var(--text-1);
 }
 .msg.user .bubble {
-  background: var(--chat-user-bubble);
+  background: var(--action-solid-bg);
+  color: var(--action-solid-fg);
 }
 .msg-time {
   font-size: 11px;
@@ -234,9 +292,9 @@ const onSend = async () => {
 .quick-replies {
   display: flex;
   gap: 8px;
-  padding: 8px 12px 0;
+  padding: 10px var(--gutter);
   overflow-x: auto;
-  background: var(--fill-1);
+  background: var(--bg);
   scrollbar-width: none;
 }
 .quick-replies::-webkit-scrollbar {
@@ -244,32 +302,52 @@ const onSend = async () => {
 }
 .chip {
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: 10px;
   color: var(--text-2);
-  background: var(--surface);
+  background: transparent;
   border: 1px solid var(--border-2);
-  border-radius: 999px;
-  padding: 5px 12px;
+  border-radius: 0;
+  padding: 5px 8px;
   cursor: pointer;
-  transition: transform var(--duration-fast) var(--ease-out);
+  transition: border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
 }
 .chip:active {
   transform: scale(0.95);
   color: var(--brand);
   border-color: var(--brand);
 }
+.send-btn {
+  flex: none;
+  border-radius: 0 !important;
+  height: 38px;
+  padding: 0 18px;
+}
 .chat-input {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
-  background: var(--fill-1);
-  border-top: 1px solid var(--border-2);
+  gap: 10px;
+  padding: 8px var(--gutter) max(8px, env(safe-area-inset-bottom, 0px));
+  background: var(--bg);
+  border-top: 1px solid var(--border-1);
+  transition: padding-bottom var(--duration-fast) var(--ease-out);
+}
+/* 键盘弹起时安全区已被键盘占据，去掉额外留白，输入条贴近键盘 */
+.chat-input:focus-within {
+  padding-bottom: 8px;
 }
 .input {
   flex: 1;
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  padding: 6px 10px;
+  background: transparent;
+  border-bottom: 1px solid var(--border-2);
+  border-radius: 0;
+  padding: 4px 0;
+}
+.chat-input :deep(.van-button) {
+  border-radius: 0;
+  background: var(--action-solid-bg);
+  border-color: var(--action-solid-bg);
+  color: var(--action-solid-fg);
+  font-size: 11px;
+  letter-spacing: 0.1em;
 }
 </style>

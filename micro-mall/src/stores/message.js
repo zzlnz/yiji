@@ -4,7 +4,7 @@ import { getMessageGroups } from '@/api/shop'
 export const useMessageStore = defineStore('message', {
   state: () => ({ unread: 0 }),
   actions: {
-    // 角标：群组摘要时间晚于上次阅读时间的数量
+    // 角标：当前用户所有群组中未读客服消息总数（后端按 chat_record.is_read 统计）
     async refresh() {
       const token = localStorage.getItem('token')
       let role = ''
@@ -19,14 +19,16 @@ export const useMessageStore = defineStore('message', {
       }
       try {
         const groups = await getMessageGroups()
-        const readTime = localStorage.getItem('msgReadTime') || ''
-        this.unread = groups.filter(g => g.last_time && String(g.last_time) > readTime).length
+        this.unread = groups.reduce((sum, g) => sum + (Number(g.unread) || 0), 0)
       } catch {
-        this.unread = 0
+        // 网络抖动时保留上一次角标，不把未读误清空
       }
     },
+    // 让消息列表页用自己刚拉到的 groups 直接同步角标，避免重复请求
+    setUnread(count) {
+      this.unread = Math.max(0, Number(count) || 0)
+    },
     markRead() {
-      localStorage.setItem('msgReadTime', new Date().toISOString())
       this.unread = 0
     }
   }

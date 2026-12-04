@@ -5,8 +5,10 @@ import {
   ElEmpty,
   ElForm, ElFormItem, ElHeader, ElImage, ElInput, ElInputNumber, ElMain, ElMenu, ElMenuItem,
   ElOption, ElOptionGroup, ElPagination, ElRadio, ElRadioGroup, ElRow, ElSelect, ElSwitch,
-  ElTable, ElTableColumn, ElTag, ElUpload, ElLoading, ElCheckbox
+  ElTable, ElTableColumn, ElTag, ElTooltip, ElUpload, ElLoading, ElCheckbox,
+  provideGlobalConfig
 } from 'element-plus'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
 
 import 'element-plus/es/components/base/style/css'
 import 'element-plus/es/components/aside/style/css'
@@ -45,6 +47,7 @@ import 'element-plus/es/components/switch/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
 import 'element-plus/es/components/tag/style/css'
+import 'element-plus/es/components/tooltip/style/css'
 import 'element-plus/es/components/upload/style/css'
 // 函数式组件与指令样式（ElMessage / ElMessageBox / v-loading）
 import 'element-plus/es/components/loading/style/css'
@@ -60,11 +63,12 @@ const components = [
   ElEmpty,
   ElForm, ElFormItem, ElHeader, ElImage, ElInput, ElInputNumber, ElMain, ElMenu, ElMenuItem,
   ElOption, ElOptionGroup, ElPagination, ElRadio, ElRadioGroup, ElRow, ElSelect, ElSwitch,
-  ElTable, ElTableColumn, ElTag, ElUpload, ElLoading, ElCheckbox
+  ElTable, ElTableColumn, ElTag, ElTooltip, ElUpload, ElLoading, ElCheckbox
 ]
 
 export default {
   install(app) {
     components.forEach(c => app.use(c))
+    provideGlobalConfig({ locale: zhCn }, app, true)
   }
 }

@@ -66,13 +66,24 @@ const pointsValue = computed(() => {
 const afterPoints = computed(() => payableBase.value - pointsValue.value)
 const balanceValue = computed(() => (useBalance.value ? Math.min(walletBalance.value, afterPoints.value) : 0))
 const total = computed(() => Math.max(afterPoints.value - balanceValue.value, 0))
-const totalDeduction = computed(() => discount.value + pointsValue.value + balanceValue.value)
 const couponText = computed(() => {
-  if (coupon.value) return `-¥${discount.value.toFixed(2)}`
-  return coupons.value.length ? `${coupons.value.length} 张可用` : '无可用优惠券'
+  if (coupon.value) return `-${formatPrice(discount.value)}`
+  return coupons.value.length ? `${coupons.value.length} 张可用` : '暂无可用'
+})
+const totalQuantity = computed(() => lines.value.reduce((s, l) => s + Number(l.quantity || 0), 0))
+// 「全部」只取本单真正用得上的积分，避免输入一个永远抵不完的大数字
+const maxUsablePoints = computed(() => {
+  const cap = Math.min(walletPoints.value, Math.floor(payableBase.value) * POINTS_PER_YUAN)
+  return Math.floor(cap / POINTS_PER_YUAN) * POINTS_PER_YUAN
 })
 
-const useAllPoints = () => { pointsToUse.value = String(walletPoints.value) }
+const useAllPoints = () => {
+  pointsToUse.value = maxUsablePoints.value > 0 ? String(maxUsablePoints.value) : ''
+}
+const normalizePoints = () => {
+  const n = Math.floor(Math.min(wantPoints.value, maxUsablePoints.value) / POINTS_PER_YUAN) * POINTS_PER_YUAN
+  pointsToUse.value = n > 0 ? String(n) : ''
+}
 
 const pickAddress = a => {
   selected.value = a
@@ -86,9 +97,18 @@ const pickCoupon = c => {
 
 const onSubmit = async () => {
   if (submitting.value) return
+  if (!lines.value.length) {
+    showToast('订单商品已失效，请重新选择')
+    return
+  }
   let payload
   if (addresses.value.length) {
-    const a = selected.value
+    const a = selected.value || addresses.value.find(x => x.is_default) || addresses.value[0]
+    if (!a) {
+      showToast('请选择收货地址')
+      return
+    }
+    selected.value = a
     payload = { receiver: a.receiver, address: a.phone ? `${a.phone} ${a.detail}` : a.detail }
   } else {
     if (!receiver.value.trim() || !address.value.trim()) {
@@ -97,31 +117,38 @@ const onSubmit = async () => {
     }
     payload = { receiver: receiver.value.trim(), address: address.value.trim() }
   }
+
+  payload.remark = remark.value.trim()
+  if (coupon.value) payload.couponId = coupon.value.id
+  payload.useBalance = useBalance.value
+  payload.pointsToUse = pointsValue.value * POINTS_PER_YUAN
+  if (seckill.value) payload.seckillId = seckill.value.id
+
+  if (needInvoice.value) {
+    const title = invoiceTitle.value.trim()
+    if (!title) {
+      showToast('请填写发票抬头')
+      return
+    }
+    payload.invoice = { needInvoice: true, title, taxNo: invoiceTaxNo.value.trim(), type: 'electronic' }
+  }
+
+  if (isDirect.value) {
+    payload.items = [{
+      productId: Number(route.query.productId),
+      quantity: Number(route.query.quantity || 1),
+      skuId: Number(route.query.skuId) || 0,
+      seckillId: seckill.value ? seckill.value.id : 0
+    }]
+  }
+
   submitting.value = true
   try {
-    payload.remark = remark.value.trim()
-    if (coupon.value) payload.couponId = coupon.value.id
-    payload.useBalance = useBalance.value
-    payload.pointsToUse = Number(pointsToUse.value) || 0
-    if (seckill.value) payload.seckillId = seckill.value.id
-    if (needInvoice.value) {
-      const title = invoiceTitle.value.trim()
-      if (!title) { showToast('请填写发票抬头'); submitting.value = false; return }
-      payload.invoice = { needInvoice: true, title, taxNo: invoiceTaxNo.value.trim(), type: 'electronic' }
-    }
-    if (isDirect.value) {
-      payload.items = [{
-        productId: Number(route.query.productId),
-        quantity: Number(route.query.quantity || 1),
-        skuId: Number(route.query.skuId) || 0,
-        seckillId: seckill.value ? seckill.value.id : 0
-      }]
-    }
     const order = await createOrder(payload)
     if (!addresses.value.length) {
       localStorage.setItem('lastAddress', JSON.stringify({ receiver: receiver.value, address: address.value }))
     }
-    if (!isDirect.value) await cart.init()
+    if (!isDirect.value) cart.init().catch(() => {})
     router.replace(`/pay/${order.id}`)
   } catch (e) {
     showToast(e.message)
@@ -166,15 +193,19 @@ onMounted(async () => {
       getAvailableCoupons(goods.value, lines.value.map(l => l.category_id).filter(Boolean)),
       getWallet().catch(() => null)
     ])
-    addresses.value = addrs
-    selected.value = addrs.find(a => a.is_default) || addrs[0] || null
-    coupons.value = avail
+    addresses.value = Array.isArray(addrs) ? addrs : []
+    selected.value = addresses.value.find(a => a.is_default) || addresses.value[0] || null
+    coupons.value = Array.isArray(avail) ? avail : []
     wallet.value = w
-    if (!addrs.length) {
-      const saved = JSON.parse(localStorage.getItem('lastAddress') || 'null')
-      if (saved) {
-        receiver.value = saved.receiver
-        address.value = saved.address
+    if (!addresses.value.length) {
+      try {
+        const saved = JSON.parse(localStorage.getItem('lastAddress') || 'null')
+        if (saved) {
+          receiver.value = saved.receiver || ''
+          address.value = saved.address || ''
+        }
+      } catch {
+        // 本地缓存损坏时保持手填为空，不影响结算
       }
     }
   } catch (e) {
@@ -185,92 +216,245 @@ onMounted(async () => {
 })
 </script>
 
+
 <template>
   <div class="checkout">
-    <van-nav-bar title="订单结算" left-arrow fixed placeholder @click-left="router.back()" />
+    <van-nav-bar title="结算" left-arrow fixed placeholder @click-left="router.back()" />
 
     <van-loading v-if="loading" class="loading" />
     <template v-else>
-      <div v-if="addresses.length" class="address-card" @click="showAddress = true">
-        <van-icon name="location-o" class="addr-icon" />
-        <div class="addr-info">
-          <div class="addr-line1">
-            <span class="addr-receiver">{{ selected.receiver }}</span>
-            <span class="addr-phone">{{ selected.phone }}</span>
-            <van-tag v-if="selected.is_default" type="danger">默认</van-tag>
-          </div>
-          <div class="addr-detail">{{ selected.detail }}</div>
-        </div>
-        <van-icon name="arrow" class="addr-arrow" />
-      </div>
-      <van-cell-group v-else inset class="address-manual">
-        <van-field v-model="receiver" label="收货人" placeholder="请输入收货人姓名" />
-        <van-field v-model="address" label="收货地址" type="textarea" rows="2" autosize placeholder="请输入收货地址" />
-        <van-cell title="维护地址簿" icon="add-o" is-link @click="router.push('/addresses?add=1')" />
-      </van-cell-group>
+      <div class="checkout-shell">
+        <div class="checkout-main">
+          <header class="checkout-head">
+            <div>
+              <p class="checkout-eyebrow">CHECKOUT / 结算</p>
+              <h1 class="checkout-title">确认订单</h1>
+            </div>
+            <span class="checkout-count">{{ totalQuantity }} 件</span>
+          </header>
 
-      <div class="goods-card">
-        <div v-for="l in lines" :key="l.id" class="goods-item">
-          <img :src="l.image" :alt="l.name" loading="lazy" />
-          <div class="info">
-            <div class="name">{{ l.name }}</div>
-            <div v-if="l.skuSpecsText" class="sku">{{ l.skuSpecsText }}</div>
-            <div class="sub">{{ formatPrice(l.price) }} × {{ l.quantity }}</div>
+          <section class="co-section co-address">
+            <div class="section-head">
+              <div class="section-head__left">
+                <span class="section-index">01</span>
+                <span class="section-label">收货信息</span>
+              </div>
+              <button
+                v-if="addresses.length"
+                type="button"
+                class="section-action"
+                @click="showAddress = true"
+              >更换</button>
+              <button
+                v-else
+                type="button"
+                class="section-action"
+                @click="router.push('/addresses?add=1')"
+              >地址簿</button>
+            </div>
+
+            <div v-if="selected" class="address-card" @click="showAddress = true">
+              <van-icon name="location-o" class="addr-icon" />
+              <div class="addr-info">
+                <div class="addr-line1">
+                  <span class="addr-receiver">{{ selected.receiver }}</span>
+                  <span class="addr-phone">{{ selected.phone }}</span>
+                  <span v-if="selected.is_default" class="addr-default">默认</span>
+                </div>
+                <div class="addr-detail">{{ selected.detail }}</div>
+              </div>
+              <van-icon name="arrow" class="addr-arrow" />
+            </div>
+
+            <div v-else class="manual-address">
+              <van-field v-model="receiver" label="收货人" placeholder="请输入收货人姓名" />
+              <van-field
+                v-model="address"
+                label="收货地址"
+                type="textarea"
+                rows="2"
+                autosize
+                placeholder="请输入收货地址"
+              />
+            </div>
+          </section>
+
+          <section class="co-section co-goods">
+            <div class="section-head">
+              <div class="section-head__left">
+                <span class="section-index">02</span>
+                <span class="section-label">商品清单</span>
+              </div>
+              <span class="section-meta">{{ totalQuantity }} 件</span>
+            </div>
+
+            <div class="goods-list">
+              <div v-for="l in lines" :key="l.id" class="goods-item">
+                <img :src="l.image" :alt="l.name" />
+                <div class="goods-info">
+                  <div class="goods-name">{{ l.name }}</div>
+                  <div v-if="l.skuSpecsText" class="goods-sku">{{ l.skuSpecsText }}</div>
+                  <div class="goods-meta">
+                    <span>{{ formatPrice(l.price) }} × {{ l.quantity }}</span>
+                    <span class="goods-line">{{ formatPrice(Number(l.price) * l.quantity) }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="fee-block">
+              <div class="fee-row">
+                <span>商品金额</span>
+                <span>{{ formatPrice(goods) }}</span>
+              </div>
+              <div class="fee-row">
+                <span>运费</span>
+                <span>{{ freight > 0 ? formatPrice(freight) : '包邮' }}</span>
+              </div>
+              <button type="button" class="fee-row fee-row--link" @click="showCoupon = true">
+                <span>优惠券</span>
+                <span class="fee-value" :class="{ 'is-deduct': discount > 0 }">
+                  {{ couponText }}
+                  <van-icon name="arrow" />
+                </span>
+              </button>
+            </div>
+
+            <label class="remark-field">
+              <span class="remark-label">订单备注</span>
+              <input
+                v-model="remark"
+                type="text"
+                maxlength="100"
+                placeholder="选填，给商家留言"
+              />
+            </label>
+          </section>
+
+          <section class="co-section co-deduct">
+            <div class="section-head">
+              <div class="section-head__left">
+                <span class="section-index">03</span>
+                <span class="section-label">账户抵扣</span>
+              </div>
+              <span class="section-meta">可选</span>
+            </div>
+
+            <div class="wd-row">
+              <div class="wd-info">
+                <div class="wd-name">余额抵扣 <span class="wd-avail">可用 ¥{{ walletBalance.toFixed(2) }}</span></div>
+                <div class="wd-sub">本次可抵 ¥{{ (useBalance ? balanceValue : 0).toFixed(2) }}</div>
+              </div>
+              <van-switch v-model="useBalance" size="20" :disabled="walletBalance <= 0" />
+            </div>
+
+            <div class="wd-row">
+              <div class="wd-info">
+                <div class="wd-name">积分抵扣 <span class="wd-avail">{{ walletPoints }} 积分</span></div>
+                <div class="wd-sub">100 积分抵 1 元，本次抵 ¥{{ pointsValue.toFixed(2) }}</div>
+              </div>
+              <div class="points-input">
+                <input
+                  v-model="pointsToUse"
+                  type="number"
+                  min="0"
+                  placeholder="0"
+                  :disabled="walletPoints <= 0"
+                  @blur="normalizePoints"
+                />
+                <button
+                  type="button"
+                  class="use-all"
+                  :disabled="walletPoints <= 0"
+                  @click="useAllPoints"
+                >全部</button>
+              </div>
+            </div>
+
+            <div v-if="pointsValue > 0 || balanceValue > 0" class="wd-summary">
+              <span v-if="pointsValue > 0">积分 -¥{{ pointsValue.toFixed(2) }}</span>
+              <span v-if="balanceValue > 0">余额 -¥{{ balanceValue.toFixed(2) }}</span>
+            </div>
+          </section>
+
+          <section class="co-section co-invoice">
+            <div class="inv-head">
+              <div class="section-head__left">
+                <span class="section-index">04</span>
+                <span class="section-label">发票</span>
+              </div>
+              <van-switch v-model="needInvoice" size="20" />
+            </div>
+
+            <div v-if="needInvoice" class="inv-body">
+              <van-field v-model="invoiceTitle" label="发票抬头" placeholder="个人或公司全称" maxlength="100" />
+              <van-field v-model="invoiceTaxNo" label="税号" placeholder="选填，企业请填纳税人识别号" maxlength="30" />
+              <p class="inv-tip">电子普通发票，下单后可在订单详情查看进度</p>
+            </div>
+          </section>
+
+          <div class="checkout-note">
+            <span>{{ freight > 0 ? '运费按实际收取' : '本单包邮' }}</span>
+            <span>48 小时内发出</span>
+            <span>7 天无理由退换</span>
           </div>
         </div>
-        <van-cell title="商品金额" :value="formatPrice(goods)" />
-        <van-cell title="运费" :value="freight > 0 ? formatPrice(freight) : '包邮'" />
-        <van-cell title="优惠券" :value="couponText" is-link @click="showCoupon = true" />
-        <van-field v-model="remark" label="订单备注" placeholder="选填，给商家留言" maxlength="100" />
+
+        <aside class="checkout-aside">
+          <div class="summary-card">
+            <div class="summary-head">
+              <p class="summary-eyebrow">ORDER SUMMARY</p>
+              <h2 class="summary-title">订单摘要</h2>
+            </div>
+            <div class="summary-rows">
+              <div class="summary-row">
+                <span>商品金额</span>
+                <span>{{ formatPrice(goods) }}</span>
+              </div>
+              <div class="summary-row">
+                <span>运费</span>
+                <span>{{ freight > 0 ? formatPrice(freight) : '包邮' }}</span>
+              </div>
+              <button type="button" class="summary-row summary-row--link" @click="showCoupon = true">
+                <span>优惠券</span>
+                <span class="summary-value" :class="{ 'is-deduct': discount > 0 }">
+                  {{ couponText }}
+                  <van-icon name="arrow" class="summary-arrow" />
+                </span>
+              </button>
+              <div v-if="pointsValue > 0" class="summary-row">
+                <span>积分抵扣</span>
+                <span class="is-deduct">-{{ formatPrice(pointsValue) }}</span>
+              </div>
+              <div v-if="balanceValue > 0" class="summary-row">
+                <span>余额抵扣</span>
+                <span class="is-deduct">-{{ formatPrice(balanceValue) }}</span>
+              </div>
+            </div>
+            <div class="summary-total">
+              <span>应付合计</span>
+              <strong>{{ formatPrice(total) }}</strong>
+            </div>
+            <button type="button" class="summary-submit" :disabled="submitting" @click="onSubmit">
+              {{ submitting ? '提交中...' : '提交订单' }}
+            </button>
+          </div>
+        </aside>
       </div>
 
-      <div class="wallet-deduct">
-        <div class="wd-row">
-          <div class="wd-info">
-            <div class="wd-name">余额抵扣 <span class="wd-avail">可用 ¥{{ walletBalance.toFixed(2) }}</span></div>
-            <div class="wd-sub">本次可抵 ¥{{ (useBalance ? balanceValue : 0).toFixed(2) }}</div>
-          </div>
-          <van-switch v-model="useBalance" size="20" />
-        </div>
-        <div class="wd-row">
-          <div class="wd-info">
-            <div class="wd-name">积分抵扣 <span class="wd-avail">{{ walletPoints }} 积分</span></div>
-            <div class="wd-sub">100 积分抵 1 元，本次抵 ¥{{ pointsValue.toFixed(2) }}</div>
-          </div>
-          <div class="points-input">
-            <input v-model="pointsToUse" type="number" min="0" placeholder="0" />
-            <span class="use-all" @click="useAllPoints">全部</span>
-          </div>
-        </div>
-        <div v-if="pointsValue > 0 || balanceValue > 0" class="wd-summary">
-          <span v-if="pointsValue > 0">积分 -¥{{ pointsValue.toFixed(2) }}</span>
-          <span v-if="balanceValue > 0">余额 -¥{{ balanceValue.toFixed(2) }}</span>
-        </div>
-      </div>
-
-      <div class="invoice-card">
-        <div class="inv-head">
-          <span class="inv-name">开具发票</span>
-          <van-switch v-model="needInvoice" size="20" />
-        </div>
-        <div v-if="needInvoice" class="inv-body">
-          <van-field v-model="invoiceTitle" label="发票抬头" placeholder="个人或公司全称" maxlength="100" />
-          <van-field v-model="invoiceTaxNo" label="税号" placeholder="选填，企业请填纳税人识别号" maxlength="30" />
-          <div class="inv-tip">电子普通发票，下单后可在订单详情查看进度</div>
-        </div>
-      </div>
-
-      <van-submit-bar
-        :price="Math.round(total * 100)"
-        button-text="提交订单"
-        :loading="submitting"
-        @submit="onSubmit"
-      >
-        <template v-if="totalDeduction > 0" #tip>已优惠 ¥{{ totalDeduction.toFixed(2) }}</template>
-      </van-submit-bar>
+      <Teleport to="body">
+        <van-submit-bar
+          v-show="!showAddress && !showCoupon"
+          class="checkout-submit-bar"
+          :price="Math.round(total * 100)"
+          button-text="提交订单"
+          :loading="submitting"
+          @submit="onSubmit"
+        />
+      </Teleport>
     </template>
 
-    <van-popup v-model:show="showAddress" position="bottom" round class="pick-popup">
+    <van-popup v-model:show="showAddress" position="bottom" class="pick-popup">
       <div class="pick-title">选择收货地址</div>
       <div class="pick-list">
         <div v-for="a in addresses" :key="a.id" class="pick-item" @click="pickAddress(a)">
@@ -278,7 +462,7 @@ onMounted(async () => {
             <div class="addr-line1">
               <span class="addr-receiver">{{ a.receiver }}</span>
               <span class="addr-phone">{{ a.phone }}</span>
-              <van-tag v-if="a.is_default" type="danger">默认</van-tag>
+              <span v-if="a.is_default" class="addr-default">默认</span>
             </div>
             <div class="addr-detail">{{ a.detail }}</div>
           </div>
@@ -286,11 +470,11 @@ onMounted(async () => {
         </div>
       </div>
       <div class="pick-actions">
-        <van-button round block plain type="danger" @click="router.push('/addresses')">管理地址</van-button>
+        <van-button block plain class="pick-manage" @click="router.push('/addresses')">管理地址</van-button>
       </div>
     </van-popup>
 
-    <van-popup v-model:show="showCoupon" position="bottom" round class="pick-popup">
+    <van-popup v-model:show="showCoupon" position="bottom" class="pick-popup">
       <div class="pick-title">选择优惠券</div>
       <div class="pick-list">
         <div class="pick-item" @click="pickCoupon(null)">
@@ -314,187 +498,571 @@ onMounted(async () => {
 
 <style scoped>
 .checkout {
-  padding-bottom: 60px;
+  background: var(--bg);
+  min-height: 100vh;
+  color: var(--text-1);
 }
-.loading {
-  margin: 60px auto;
+.checkout-shell {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 0 calc(104px + env(safe-area-inset-bottom, 0px));
 }
+.checkout-main { min-width: 0; }
+.checkout-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 20px var(--gutter) 14px;
+}
+.checkout-eyebrow {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: var(--text-4);
+}
+.checkout-title {
+  margin: 8px 0 0;
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 300;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  color: var(--text-1);
+}
+.checkout-count {
+  flex: none;
+  padding-bottom: 4px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--text-4);
+}
+.loading { margin: 60px auto; }
+
+/* 连续纸面：不再给每个模块套一张厚卡片，改用发丝线和留白分组 */
+.co-section {
+  padding: 0 var(--gutter);
+  border-top: 1px solid var(--border-1);
+}
+.co-invoice { border-bottom: 1px solid var(--border-1); }
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 0 9px;
+}
+.section-head__left {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.section-index {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: var(--text-5);
+}
+.section-label {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--text-2);
+}
+.section-meta {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: var(--text-4);
+}
+.section-action {
+  flex: none;
+  border: 0;
+  border-bottom: 1px solid var(--border-2);
+  background: transparent;
+  padding: 0 0 2px;
+  font-family: inherit;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.section-action:hover {
+  color: var(--brand-deep);
+  border-color: var(--brand-deep);
+}
+
+/* 收货信息 */
 .address-card {
   display: flex;
   align-items: center;
-  gap: 10px;
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  margin: 12px;
-  padding: 14px 12px;
+  gap: 12px;
+  padding: 2px 0 14px;
   cursor: pointer;
 }
 .addr-icon {
-  font-size: 20px;
-  color: var(--brand);
+  flex: none;
+  font-size: 17px;
+  color: var(--text-3);
 }
-.addr-info {
-  flex: 1;
-  min-width: 0;
-}
+.addr-info { flex: 1; min-width: 0; }
 .addr-line1 {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 7px;
 }
 .addr-receiver {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  color: var(--text-1);
 }
 .addr-phone {
-  font-size: 13px;
-  color: var(--text-3);
+  font-size: 11px;
+  color: var(--text-4);
+  font-variant-numeric: tabular-nums;
+}
+.addr-default {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border: 1px solid var(--border-2);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  color: var(--brand-deep);
 }
 .addr-detail {
-  font-size: 13px;
-  color: var(--text-2);
-  line-height: 1.5;
-  margin-top: 4px;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--text-3);
 }
-.addr-arrow {
+.addr-arrow { flex: none; color: var(--text-5); }
+.manual-address { padding-bottom: 8px; }
+
+/* Vant 输入行统一成纸面细线，不用圆角白卡 */
+.checkout :deep(.van-cell) {
+  background: transparent;
+  padding: 12px 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.checkout :deep(.van-cell::after) {
+  left: 0;
+  right: 0;
+  border-color: var(--border-1);
+}
+.checkout :deep(.van-field__label) {
+  width: 74px;
+  color: var(--text-4);
+  font-size: 11px;
+}
+.checkout :deep(.van-field__control) {
+  color: var(--text-1);
+  font-size: 12px;
+}
+.checkout :deep(.van-field__control::placeholder) {
   color: var(--text-5);
 }
-.address-manual {
-  margin-top: 12px;
-}
-.goods-card {
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  margin: 12px;
-  overflow: hidden;
-}
+
+/* 商品 */
+.goods-list { margin-top: 2px; }
 .goods-item {
   display: flex;
-  gap: 10px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--fill-2);
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border-1);
 }
+.goods-item:first-child { border-top: 0; padding-top: 4px; }
 .goods-item img {
-  width: 64px;
-  height: 64px;
-  border-radius: var(--radius-sm);
+  width: 72px;
+  height: 92px;
+  flex: 0 0 72px;
+  display: block;
   object-fit: cover;
   background: var(--fill-2);
 }
-.info {
+.goods-info {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
-.info .name {
-  font-size: 14px;
-  line-height: 1.4;
+.goods-name {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-1);
 }
-.info .sku {
-  font-size: 12px;
-  color: var(--text-4);
-  margin-top: 2px;
-}
-.info .sub {
-  font-size: 12px;
-  color: var(--text-4);
+.goods-sku {
   margin-top: 4px;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: var(--text-4);
 }
+.goods-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 10px;
+  font-size: 11px;
+  color: var(--text-4);
+  font-variant-numeric: tabular-nums;
+}
+.goods-line {
+  font-family: var(--font-display);
+  font-size: 14px;
+  color: var(--text-1);
+}
+
+/* 金额行 */
+.fee-block { border-top: 1px solid var(--border-1); }
+.fee-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--text-3);
+  text-align: left;
+}
+.fee-row + .fee-row { border-top: 1px solid var(--border-1); }
+.fee-row > span:last-child { color: var(--text-1); }
+.fee-row--link { cursor: pointer; }
+.fee-row--link:hover > span:first-child { color: var(--text-1); }
+.fee-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2) !important;
+}
+.fee-value .van-icon { color: var(--text-5); }
+.is-deduct { color: var(--brand-deep) !important; }
+
+/* 备注 */
+.remark-field {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 0 16px;
+  border-top: 1px solid var(--border-1);
+  cursor: text;
+}
+.remark-label {
+  flex: 0 0 74px;
+  font-size: 11px;
+  color: var(--text-4);
+}
+.remark-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  padding: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-1);
+}
+.remark-field input::placeholder { color: var(--text-5); }
+
+/* 抵扣 */
+.wd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border-1);
+}
+.wd-row:first-of-type { border-top: 0; }
+.wd-info { flex: 1; min-width: 0; }
+.wd-name { font-size: 12px; color: var(--text-1); }
+.wd-avail {
+  margin-left: 6px;
+  font-size: 9px;
+  letter-spacing: 0.02em;
+  color: var(--text-4);
+}
+.wd-sub {
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--text-4);
+  letter-spacing: 0.02em;
+}
+.points-input { display: flex; align-items: center; gap: 6px; flex: none; }
+.points-input input {
+  width: 64px;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--border-2);
+  border-radius: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  text-align: center;
+  color: var(--text-1);
+  outline: none;
+}
+.points-input input:focus { border-color: var(--text-2); }
+.points-input input:disabled { opacity: 0.45; }
+.use-all {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border-2);
+  border-radius: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.use-all:hover { color: var(--text-1); border-color: var(--text-2); }
+.use-all:disabled { opacity: 0.45; cursor: default; }
+.wd-summary {
+  display: flex;
+  gap: 14px;
+  padding: 10px 0 14px;
+  border-top: 1px solid var(--border-1);
+  font-size: 10px;
+  color: var(--brand-deep);
+}
+
+/* 发票 */
+.inv-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 0 10px;
+}
+.inv-body { padding-bottom: 6px; }
+.inv-body :deep(.van-cell) { border-top: 1px solid var(--border-1); }
+.inv-tip {
+  margin: 8px 0 14px;
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--text-5);
+}
+.checkout-note { display: none; }
+
+/* 桌面摘要 */
+.checkout-aside { display: none; }
+.summary-card { background: transparent; }
+.summary-head {
+  padding: 8px 0 16px;
+  border-bottom: 1px solid var(--border-1);
+}
+.summary-eyebrow {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: var(--text-4);
+}
+.summary-title {
+  margin: 8px 0 0;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 300;
+  line-height: 1.15;
+  color: var(--text-1);
+}
+.summary-rows { padding: 4px 0 0; }
+.summary-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--text-3);
+  text-align: left;
+}
+.summary-row + .summary-row { border-top: 1px solid var(--border-1); }
+.summary-row > span:last-child {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.summary-row--link { cursor: pointer; }
+.summary-row--link:hover > span:first-child { color: var(--text-1); }
+.summary-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.summary-arrow { font-size: 11px; color: var(--text-5); }
+.summary-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 8px;
+  padding: 18px 0 16px;
+  border-top: 1px solid var(--border-1);
+}
+.summary-total span { font-size: 11px; color: var(--text-3); }
+.summary-total strong {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 300;
+  line-height: 1;
+  color: var(--text-1);
+}
+.summary-submit {
+  width: 100%;
+  height: 48px;
+  margin-top: 8px;
+  border: 0;
+  background: var(--action-solid-bg);
+  color: var(--action-solid-fg);
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  cursor: pointer;
+}
+.summary-submit:disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* 移动端底栏 */
+:global(.checkout-submit-bar) {
+  background: var(--bg);
+  border-top: 1px solid var(--border-1);
+  padding: 0 0 env(safe-area-inset-bottom) 0;
+  z-index: 200;
+}
+:global(.checkout-submit-bar .van-submit-bar__bar) {
+  height: 58px;
+  padding: 0 var(--gutter);
+}
+:global(.checkout-submit-bar .van-submit-bar__price) {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 300;
+  color: var(--text-1) !important;
+}
+:global(.checkout-submit-bar .van-submit-bar__button) {
+  width: 46%;
+  max-width: 220px;
+  height: 44px;
+  border: 0;
+  border-radius: 0;
+  background: var(--action-solid-bg) !important;
+  color: var(--action-solid-fg) !important;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+}
+:global(.checkout-submit-bar .van-submit-bar__button--disabled) {
+  background: var(--fill-3);
+  color: var(--text-5);
+}
+
+/* 弹层 */
 .pick-popup {
+  background: var(--bg);
   padding-bottom: env(safe-area-inset-bottom);
 }
 .pick-title {
-  text-align: center;
-  font-size: 16px;
-  font-weight: 600;
-  padding: 16px 0 8px;
+  padding: 20px var(--gutter) 10px;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 300;
+  letter-spacing: 0.02em;
+  color: var(--text-1);
 }
 .pick-list {
   max-height: 50vh;
   overflow-y: auto;
-  padding: 4px 16px;
+  padding: 0 var(--gutter);
 }
 .pick-item {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 12px 4px;
-  border-bottom: 1px solid var(--fill-2);
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border-1);
   cursor: pointer;
 }
 .pick-main {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
-}
-.pick-check {
-  color: var(--brand);
-  font-size: 18px;
-}
-.pick-actions {
-  margin: 12px 16px 16px;
-}
-.coupon-name {
-  font-size: 14px;
-  font-weight: 600;
-}
-.coupon-amount {
-  color: var(--brand);
-  margin-left: 6px;
-}
-.coupon-cond {
   font-size: 12px;
-  color: var(--text-4);
-  margin-top: 4px;
+  color: var(--text-2);
 }
-.coupon-empty {
-  text-align: center;
-  font-size: 13px;
-  color: var(--text-4);
-  padding: 20px 0;
+.pick-check { flex: none; color: var(--brand-deep); font-size: 16px; }
+.pick-actions { margin: 16px var(--gutter) 20px; }
+.pick-actions :deep(.van-button) {
+  height: 44px;
+  border-color: var(--border-2);
+  border-radius: 0;
+  color: var(--text-2);
+  font-size: 11px;
+  letter-spacing: 0.1em;
 }
-.wallet-deduct {
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  margin: 12px;
-  padding: 4px 12px;
+.pick-actions :deep(.pick-manage) {
+  border-color: var(--border-2);
+  color: var(--text-2) !important;
 }
-.wd-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--fill-2);
+.coupon-name { font-size: 12px; color: var(--text-1); }
+.coupon-amount { margin-left: 8px; color: var(--brand-deep); }
+.coupon-cond { margin-top: 4px; font-size: 10px; color: var(--text-4); }
+.coupon-empty { padding: 24px 0; text-align: center; font-size: 11px; color: var(--text-4); }
+
+@media (min-width: 768px) and (max-width: 899px) {
+  .checkout-shell {
+    max-width: 720px;
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .checkout-head { padding-left: 0; padding-right: 0; }
+  .co-section { padding-left: 0; padding-right: 0; }
 }
-.wd-row:last-of-type { border-bottom: none; }
-.wd-info { flex: 1; min-width: 0; }
-.wd-name { font-size: 14px; font-weight: 500; }
-.wd-avail { font-size: 11px; color: var(--text-4); font-weight: 400; margin-left: 6px; }
-.wd-sub { font-size: 11px; color: var(--text-4); margin-top: 3px; }
-.points-input {
-  display: flex; align-items: center; gap: 6px;
+
+@media (min-width: 900px) {
+  .checkout-shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 48px;
+    align-items: start;
+    padding: 0 24px 64px;
+  }
+  .checkout-head { padding: 22px 0 20px; }
+  .checkout-title { font-size: 34px; }
+  .co-section { padding: 0; }
+  .checkout-aside {
+    display: block;
+    position: sticky;
+    top: 56px;
+    padding-top: 10px;
+  }
+  .fee-block { display: none; }
+  .remark-field { border-bottom: 0; }
+  .checkout-note {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--border-1);
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    color: var(--text-5);
+  }
+  :global(.checkout-submit-bar) { display: none; }
 }
-.points-input input {
-  width: 72px; height: 30px; border: 1px solid var(--border-2); border-radius: 6px;
-  text-align: center; font-size: 13px; background: var(--bg);
-}
-.use-all {
-  font-size: 12px; color: var(--brand); padding: 4px 8px;
-  border: 1px solid var(--brand); border-radius: 12px; cursor: pointer;
-}
-.wd-summary {
-  padding: 8px 0 12px; font-size: 12px; color: var(--brand);
-  display: flex; gap: 12px;
-}
-.invoice-card {
-  margin: 0 12px 10px;
-  background: var(--surface);
-  border-radius: var(--radius-lg);
-  padding: 4px 12px;
-}
-.inv-head {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 12px 0;
-}
-.inv-name { font-size: 14px; font-weight: 600; }
-.inv-tip { font-size: 11px; color: var(--text-light); padding: 2px 4px 10px; }
 </style>

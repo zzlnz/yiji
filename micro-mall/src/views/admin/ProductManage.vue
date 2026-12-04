@@ -3,8 +3,9 @@ import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  getAdminCategories, getAdminProducts, getAdminProduct, addProduct, updateProduct, deleteProduct, batchProducts, uploadImage
+  getAdminCategories, getAdminProducts, getAdminProduct, addProduct, updateProduct, deleteProduct, batchProducts, checkMedia
 } from '@/api/admin'
+import MediaPicker from '@/components/admin/MediaPicker.vue'
 import { formatPrice, formatSku } from '@/utils/format'
 
 const route = useRoute()
@@ -211,38 +212,56 @@ const openEdit = async row => {
   }
 }
 
-const beforeUpload = file => {
-  if (!/\.(jpe?g|png|gif|webp)$/i.test(file.name)) {
-    ElMessage.error('仅支持 jpg/jpeg/png/gif/webp 格式')
-    return false
-  }
-  if (file.size > 500 * 1024) {
-    ElMessage.error('图片不能超过 500KB')
-    return false
-  }
-  return true
+/* ---------- 媒体库选图 ---------- */
+const mediaVisible = ref(false)
+const mediaMode = ref('main')
+const mediaSkuIndex = ref(-1)
+const mediaInitial = computed(() => {
+  if (mediaMode.value === 'main') return form.image
+  if (mediaMode.value === 'album') return form.album
+  return form.skus[mediaSkuIndex.value]?.image || ''
+})
+const mediaTitle = computed(() => {
+  if (mediaMode.value === 'main') return '选择商品主图'
+  if (mediaMode.value === 'album') return '管理商品相册'
+  return `选择 SKU 图片${form.skus[mediaSkuIndex.value] ? ` · ${formatSku(form.skus[mediaSkuIndex.value].specs)}` : ''}`
+})
+const openMedia = (mode, index = -1) => {
+  mediaMode.value = mode
+  mediaSkuIndex.value = index
+  mediaVisible.value = true
 }
-
-const uploadMain = async ({ file }) => {
-  try {
-    const data = await uploadImage(file)
-    form.image = data.url
-    ElMessage.success('主图上传成功')
-  } catch (e) {
-    ElMessage.error(e.message)
-  }
-}
-
-const uploadAlbum = async ({ file }) => {
-  try {
-    const data = await uploadImage(file)
-    form.album.push(data.url)
-  } catch (e) {
-    ElMessage.error(e.message)
+const onMediaConfirm = urls => {
+  if (mediaMode.value === 'main') {
+    form.image = Array.isArray(urls) ? urls[0] : urls
+  } else if (mediaMode.value === 'album') {
+    form.album = Array.isArray(urls) ? [...new Set(urls)] : [urls]
+  } else if (mediaSkuIndex.value >= 0 && form.skus[mediaSkuIndex.value]) {
+    form.skus[mediaSkuIndex.value].image = Array.isArray(urls) ? urls[0] : urls
   }
 }
 
 const removeAlbum = i => form.album.splice(i, 1)
+const setAlbumCover = i => {
+  const url = form.album[i]
+  if (!url) return
+  // 第一张相册图也应能同步为主图；只有非首图才需要调整相册顺序
+  if (i > 0) {
+    form.album.splice(i, 1)
+    form.album.unshift(url)
+  }
+  form.image = url
+  ElMessage.success('已设为商品封面')
+}
+const albumDragIndex = ref(-1)
+const onAlbumDragStart = i => { albumDragIndex.value = i }
+const onAlbumDrop = i => {
+  const from = albumDragIndex.value
+  albumDragIndex.value = -1
+  if (from < 0 || from === i) return
+  const [url] = form.album.splice(from, 1)
+  form.album.splice(i, 0, url)
+}
 
 const save = async () => {
   if (!form.name.trim()) return ElMessage.warning('请输入商品名称')
@@ -255,6 +274,20 @@ const save = async () => {
       if (!g.values.length) return ElMessage.warning(`规格组「${g.name}」请至少添加一个规格值`)
     }
     if (!form.skus.length) return ElMessage.warning('未生成 SKU，请检查规格组')
+  }
+  const imageUrls = [...new Set([
+    form.image,
+    ...(form.album || []),
+    ...(form.skus || []).map(k => k.image)
+  ].filter(Boolean))]
+  const localUrls = imageUrls.filter(url => String(url).startsWith('/images/') || String(url).startsWith('/uploads/'))
+  if (localUrls.length) {
+    try {
+      const { missing } = await checkMedia(localUrls)
+      if (missing?.length) return ElMessage.warning(`有 ${missing.length} 张图片已失效，请重新选择`)
+    } catch {
+      // 校验服务异常时不阻断保存，后端仍会保存 URL
+    }
   }
   saving.value = true
   try {
@@ -435,7 +468,7 @@ const batchAction = async action => {
       @size-change="onSizeChange"
     />
 
-    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑商品' : '新增商品'" width="680px" destroy-on-close>
+    <el-dialog v-model="dialogVisible" class="product-dialog" :title="isEdit ? '编辑商品' : '新增商品'" width="780px" top="6vh" destroy-on-close>
       <el-form label-width="90px">
         <el-form-item label="商品名称" required>
           <el-input v-model="form.name" maxlength="100" placeholder="请输入商品名称" />
@@ -520,9 +553,14 @@ const batchAction = async action => {
                   <el-input-number v-model="row.stock" :min="0" controls-position="right" size="small" style="width: 100%" />
                 </template>
               </el-table-column>
-              <el-table-column label="图片" min-width="140">
-                <template #default="{ row }">
-                  <el-input v-model="row.image" placeholder="留空则用主图" size="small" />
+              <el-table-column label="图片" min-width="170">
+                <template #default="{ row, $index }">
+                  <div class="sku-image-cell">
+                    <el-image v-if="row.image" :src="row.image" fit="cover" class="sku-thumb" :preview-src-list="[row.image]" preview-teleported />
+                    <span v-else class="sku-no-image">用主图</span>
+                    <el-button link type="primary" size="small" @click="openMedia('sku', $index)">{{ row.image ? '换图' : '选图' }}</el-button>
+                    <el-button v-if="row.image" link type="danger" size="small" @click="row.image = ''">移除</el-button>
+                  </div>
                 </template>
               </el-table-column>
             </el-table>
@@ -532,6 +570,7 @@ const batchAction = async action => {
         <el-form-item v-else label="规格">
           <el-input v-model="form.specs" maxlength="255" placeholder="如：黑色 / 128G" />
         </el-form-item>
+
         <el-form-item label="商品简介">
           <el-input v-model="form.description" type="textarea" :rows="3" maxlength="500" placeholder="请输入商品简介" />
         </el-form-item>
@@ -547,47 +586,64 @@ const batchAction = async action => {
         </el-form-item>
         <el-form-item label="主图">
           <div class="upload-row">
-            <el-upload
-              :show-file-list="false"
-              :before-upload="beforeUpload"
-              :http-request="uploadMain"
-              accept=".jpg,.jpeg,.png,.gif,.webp"
-            >
-              <el-button>选择主图</el-button>
-            </el-upload>
-            <el-image v-if="form.image" :src="form.image" fit="cover" class="preview-img" />
+            <el-button @click="openMedia('main')">{{ form.image ? '更换主图' : '从媒体库选择' }}</el-button>
+            <el-image v-if="form.image" :src="form.image" fit="cover" class="preview-img" :preview-src-list="[form.image]" preview-teleported />
             <el-button v-if="form.image" link type="danger" @click="form.image = ''">移除</el-button>
           </div>
-          <div class="upload-tip">支持 jpg/jpeg/png/gif/webp，不超过 500KB</div>
+          <div class="upload-tip">从站内图库或上传新图选择；单张不超过 500KB。</div>
         </el-form-item>
         <el-form-item label="相册">
           <div class="album-list">
-            <div v-for="(url, i) in form.album" :key="url + i" class="album-item">
-              <el-image :src="url" fit="cover" class="album-img" />
-              <span class="album-remove" @click="removeAlbum(i)">✕</span>
-            </div>
-            <el-upload
-              :show-file-list="false"
-              multiple
-              :before-upload="beforeUpload"
-              :http-request="uploadAlbum"
-              accept=".jpg,.jpeg,.png,.gif,.webp"
+            <div
+              v-for="(url, i) in form.album"
+              :key="url + i"
+              class="album-item"
+              draggable="true"
+              @dragstart="onAlbumDragStart(i)"
+              @dragover.prevent
+              @drop="onAlbumDrop(i)"
             >
-              <div class="album-add">＋</div>
-            </el-upload>
+              <el-image :src="url" fit="cover" class="album-img" :preview-src-list="[url]" preview-teleported />
+              <button
+                type="button"
+                class="album-cover"
+                :class="{ 'is-current': form.image === url }"
+                :disabled="form.image === url"
+                :aria-label="form.image === url ? '当前商品封面' : '设为商品封面'"
+                @click.stop="setAlbumCover(i)"
+              >{{ form.image === url ? '当前封面' : '封面' }}</button>
+              <span class="album-remove" @click.stop="removeAlbum(i)">✕</span>
+            </div>
+            <button type="button" class="album-add" @click="openMedia('album')">＋</button>
           </div>
-          <div class="upload-tip">可上传多张，单张不超过 500KB</div>
+          <div class="upload-tip">拖拽排序；点「封面」同步为主图；可多选。</div>
         </el-form-item>
+
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="save">保存</el-button>
       </template>
     </el-dialog>
+
+    <MediaPicker
+      v-model="mediaVisible"
+      :title="mediaTitle"
+      :multiple="mediaMode === 'album'"
+      :initial="mediaInitial"
+      @confirm="onMediaConfirm"
+    />
   </div>
 </template>
 
 <style scoped>
+:global(.product-dialog) { max-width: calc(100vw - 32px); }
+:global(.product-dialog .el-dialog__body) {
+  max-height: calc(100vh - 190px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 56px;
+}
 .toolbar {
   display: flex;
   align-items: center;
@@ -651,6 +707,33 @@ const batchAction = async action => {
   position: relative;
   width: 72px;
   height: 72px;
+  cursor: grab;
+}
+.album-item:active { cursor: grabbing; }
+.album-cover {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: auto;
+  bottom: auto;
+  height: 18px;
+  padding: 0 6px;
+  border: none;
+  border-radius: var(--radius-xs) 0 var(--radius-xs) 0;
+  background: rgba(21, 18, 14, 0.62);
+  color: #fff;
+  font-size: 9px;
+  cursor: pointer;
+  opacity: 1;
+}
+.album-cover.is-current {
+  background: var(--admin-primary);
+  color: var(--admin-on-primary);
+  cursor: default;
+}
+.album-cover:focus-visible {
+  outline: 2px solid var(--admin-primary);
+  outline-offset: 1px;
 }
 .album-img {
   width: 72px;
@@ -676,6 +759,7 @@ const batchAction = async action => {
   height: 72px;
   border: 1px dashed var(--admin-text-3);
   border-radius: var(--radius-xs);
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -713,5 +797,21 @@ const batchAction = async action => {
 }
 .sku-table {
   width: 100%;
+}
+.sku-image-cell {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.sku-thumb {
+  width: 32px;
+  height: 40px;
+  border-radius: var(--radius-xs);
+  flex-shrink: 0;
+}
+.sku-no-image {
+  font-size: 11px;
+  color: var(--admin-text-3);
 }
 </style>

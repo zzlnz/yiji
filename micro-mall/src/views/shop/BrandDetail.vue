@@ -30,22 +30,18 @@ onMounted(async () => {
 
 <template>
   <div class="brand-detail">
-    <van-nav-bar :title="brand.name" fixed placeholder left-text="返回" left-arrow @click-left="router.back()" />
+    <van-nav-bar :title="brand.name" fixed placeholder left-arrow @click-left="router.back()" />
 
-    <!-- 品牌头图 -->
-    <div class="brand-hero">
-      <div class="b-icon">{{ brand.icon }}</div>
-      <div class="b-text">
-        <div class="b-name">{{ brand.name }}</div>
-        <div class="b-story">{{ brand.story }}</div>
-        <div class="b-meta">共 {{ brand.productCount || products.length }} 件商品 · 累计销量 {{ brand.salesTotal || '-' }}</div>
-      </div>
-    </div>
+    <header class="brand-hero">
+      <p class="eyebrow">BRAND / 品牌</p>
+      <h1 class="b-name">{{ brand.name }}</h1>
+      <p v-if="brand.story" class="b-story">{{ brand.story }}</p>
+      <p class="b-meta">{{ brand.productCount || products.length }} 件商品<span v-if="brand.salesTotal"> · 累计销量 {{ brand.salesTotal }}</span></p>
+    </header>
 
     <div v-if="loading" class="loading">加载中…</div>
-    <div v-else-if="!products.length" class="empty">该品牌暂无商品</div>
+    <p v-else-if="!products.length" class="empty">该品牌暂无商品</p>
 
-    <!-- 旗下商品网格 -->
     <div v-else class="product-grid">
       <ProductCard
         v-for="p in products"
@@ -58,25 +54,56 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.brand-detail { padding-bottom: 20px; }
+.brand-detail {
+  min-height: 100vh;
+  background: var(--bg);
+  padding-bottom: 40px;
+}
 .brand-hero {
-  margin: 12px; padding: 18px; border-radius: var(--radius-lg);
-  background: linear-gradient(135deg, #ff9966, #ff5e62);
-  color: #fff;
-  display: flex; gap: 14px; align-items: center;
+  padding: 26px var(--gutter) 22px;
+  border-bottom: 1px solid var(--text-1);
 }
-.brand-hero .b-icon {
-  width: 56px; height: 56px; border-radius: 16px;
-  background: rgba(255,255,255,0.25);
-  display: flex; align-items: center; justify-content: center;
-  font-size: 32px; flex-shrink: 0;
+.eyebrow {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: .24em;
+  color: var(--text-4);
 }
-.brand-hero .b-name { font-size: 18px; font-weight: 700; }
-.brand-hero .b-story { font-size: 12px; opacity: 0.9; margin-top: 4px; line-height: 1.5; }
-.brand-hero .b-meta { font-size: 11px; opacity: 0.75; margin-top: 6px; }
-.loading, .empty { text-align: center; color: var(--text-4); padding: 40px 0; }
+.b-name {
+  margin: 10px 0 0;
+  font-family: var(--font-display);
+  font-size: 38px;
+  font-weight: 400;
+  line-height: 1.15;
+  color: var(--text-1);
+}
+.b-story {
+  margin: 14px 0 0;
+  max-width: 30em;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--text-3);
+}
+.b-meta {
+  margin: 16px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-1);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: .06em;
+  color: var(--text-4);
+}
+.loading, .empty {
+  text-align: center;
+  color: var(--text-4);
+  padding: 60px 0;
+  font-size: 12px;
+}
 .product-grid {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
-  padding: 0 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 26px var(--gutter);
+  padding: 24px var(--gutter) 0;
 }
 </style>

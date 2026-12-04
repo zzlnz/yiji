@@ -54,6 +54,8 @@ request.interceptors.request.use(cfg => {
 
 request.interceptors.response.use(
   res => {
+    // 文件下载（订单 CSV 等）不做业务包解包
+    if (res.config?.responseType === 'blob') return res.data
     const body = res.data
     if (body.code !== 0) return Promise.reject(new Error(body.message || '请求失败'))
     return body.data

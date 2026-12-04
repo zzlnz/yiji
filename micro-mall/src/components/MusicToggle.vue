@@ -1,6 +1,8 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 
+defineProps({ inline: { type: Boolean, default: false } })
+
 /* 模块级单例：路由切换音乐不断播，播放状态跨页面共享 */
 let audio = null
 let ctx = null
@@ -10,9 +12,9 @@ const playing = ref(false)
 
 const ensureAudio = () => {
   if (!audio) {
-    audio = new Audio('/audio/bgm.wav')
+    audio = new Audio('/audio/cloud-dance.mp3')
     audio.loop = true
-    audio.volume = 0.4
+    audio.volume = 0.6
   }
   // Web Audio 图谱只建一次：MediaElementSource → Analyser → 扬声器
   if (!ctx) {
@@ -33,33 +35,40 @@ const ensureAudio = () => {
 const canvasRef = ref(null)
 let raf = 0
 
-// 环形频谱：20 根径向谱条围绕中心图标，随低频能量起伏
+// 环形频谱：30 根径向谱条围绕中心图标，随低频能量起伏
 const draw = () => {
   raf = requestAnimationFrame(draw)
   const cv = canvasRef.value
   if (!cv || !analyser) return
   const dpr = window.devicePixelRatio || 1
-  const size = 40
-  if (cv.width !== size * dpr) {
-    cv.width = size * dpr
-    cv.height = size * dpr
+  // 浮层 40px、页头内联 32px：绘制尺寸必须跟随当前容器，否则频谱环会偏到右下
+  const size = cv.clientWidth || 40
+  const px = Math.round(size * dpr)
+  if (cv.width !== px || cv.height !== px) {
+    cv.width = px
+    cv.height = px
   }
   const g = cv.getContext('2d')
   g.setTransform(dpr, 0, 0, dpr, 0, 0)
   g.clearRect(0, 0, size, size)
   analyser.getByteFrequencyData(freq)
   const brand = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#a6532f'
+  const scale = size / 35
+
+  const t = performance.now() / 1000
   g.strokeStyle = brand
-  g.lineWidth = 1.6
+  g.lineWidth = 1 * scale
   g.lineCap = 'round'
-  const bars = 20
+  const bars = 30
   const cx = size / 2
   const cy = size / 2
-  const r0 = 12
+  const r0 = 12 * scale
   for (let i = 0; i < bars; i++) {
-    const v = freq[i + 2] / 255
+    // 保留音频能量，同时叠加轻微呼吸感，避免安静段落看起来像静止图标
+    const idle = 0.26 + 0.18 * Math.sin(t * 4 + i * 0.75)
+    const v = Math.max(freq[i + 2] / 255, idle)
     const a = (i / bars) * Math.PI * 2 - Math.PI / 2
-    const len = 1.5 + v * 6
+    const len = (1.4 + v * 5.4) * scale
     g.beginPath()
     g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0)
     g.lineTo(cx + Math.cos(a) * (r0 + len), cy + Math.sin(a) * (r0 + len))
@@ -87,13 +96,14 @@ const toggle = async () => {
     stopLoop()
     return
   }
+  playing.value = true
+  startLoop()
   try {
     if (ctx && ctx.state === 'suspended') await ctx.resume()
     await audio.play()
-    playing.value = true
-    startLoop()
   } catch {
-    /* 播放被拦截时保持静默态 */
+    playing.value = false
+    stopLoop()
   }
 }
 
@@ -105,7 +115,7 @@ onBeforeUnmount(stopLoop)
 </script>
 
 <template>
-  <div class="music-toggle" :class="{ playing }" title="背景音乐开关" @click="toggle">
+  <div class="music-toggle" :class="{ playing, inline }" title="背景音乐开关" @click="toggle">
     <canvas ref="canvasRef" class="viz" width="40" height="40" />
     <van-icon :name="playing ? 'pause-circle-o' : 'music-o'" size="20" />
   </div>
@@ -143,6 +153,13 @@ onBeforeUnmount(stopLoop)
 .music-toggle .van-icon {
   position: relative;
 }
+.music-toggle.playing .van-icon {
+  animation: musicBeat 1.2s ease-in-out infinite;
+}
+@keyframes musicBeat {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
 .viz {
   position: absolute;
   inset: 0;
@@ -150,8 +167,31 @@ onBeforeUnmount(stopLoop)
   height: 40px;
   pointer-events: none;
 }
+/* 内联在顶部导航里：32px 细线图标，无浮层 */
+.music-toggle.inline {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.music-toggle.inline.playing {
+  box-shadow: none;
+  color: var(--accent);
+}
+.music-toggle.inline .viz {
+  width: 32px;
+  height: 32px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .music-toggle.playing .van-icon { animation: none; }
+}
 @media (min-width: 768px) {
-  .music-toggle {
+  .music-toggle:not(.inline) {
     right: max(12px, calc((100vw - var(--container-max)) / 2 + 12px));
   }
 }

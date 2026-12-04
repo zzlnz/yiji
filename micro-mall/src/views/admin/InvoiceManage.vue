@@ -1,6 +1,10 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
+import AdminFilterBar from '@/components/admin/AdminFilterBar.vue'
+import AdminTableCard from '@/components/admin/AdminTableCard.vue'
+import AdminMobileList from '@/components/admin/AdminMobileList.vue'
 import { getAdminInvoices, issueInvoice } from '@/api/admin'
 import { formatPrice, formatTime } from '@/utils/format'
 
@@ -51,27 +55,37 @@ const onIssue = async row => {
 
 <template>
   <div class="invoice-manage">
-    <div class="page-head">
-      <h2>发票管理</h2>
-    </div>
+    <AdminPageHeader
+      eyebrow="TRANSACTION / 03"
+      title="发票管理"
+      subtitle="待开票与已开票订单，按申请时间倒序处理。"
+    />
 
-    <div class="filter-bar">
-      <el-input
-        v-model="query.keyword"
-        placeholder="搜索订单号 / 发票抬头"
-        clearable
-        style="width: 260px"
-        @keyup.enter="onSearch"
-        @clear="onSearch"
-      />
-      <el-select v-model="query.status" placeholder="全部状态" clearable style="width: 140px" @change="onSearch">
-        <el-option label="待开票" value="pending" />
-        <el-option label="已开票" value="issued" />
-      </el-select>
-      <el-button type="primary" @click="onSearch">查询</el-button>
-    </div>
+    <AdminFilterBar :more-count="1">
+      <template #primary>
+        <el-input
+          v-model="query.keyword"
+          aria-label="搜索订单号或发票抬头"
+          placeholder="搜索订单号 / 发票抬头"
+          clearable
+          style="width: 260px"
+          @keyup.enter="onSearch"
+          @clear="onSearch"
+        />
+      </template>
+      <template #more>
+        <el-select v-model="query.status" placeholder="全部状态" clearable style="width: 140px" @change="onSearch">
+          <el-option label="待开票" value="pending" />
+          <el-option label="已开票" value="issued" />
+        </el-select>
+      </template>
+      <template #actions>
+        <el-button type="primary" @click="onSearch">查询</el-button>
+      </template>
+    </AdminFilterBar>
 
-    <el-table v-loading="loading" :data="list" border stripe>
+    <AdminTableCard :loading="loading">
+      <el-table :data="list" stripe class="admin-desktop-table">
       <el-table-column label="订单号" min-width="180" prop="order_no" show-overflow-tooltip />
       <el-table-column label="用户" width="120" prop="userNickname" show-overflow-tooltip />
       <el-table-column label="发票抬头" min-width="180" prop="title" show-overflow-tooltip />
@@ -98,26 +112,55 @@ const onIssue = async row => {
           <span v-else class="muted">已开票</span>
         </template>
       </el-table-column>
-    </el-table>
+      </el-table>
 
-    <div class="pager">
-      <el-pagination
-        background
-        layout="total, prev, pager, next"
-        :total="total"
-        :page-size="query.pageSize"
-        :current-page="query.page"
-        @current-change="onPage"
-      />
-    </div>
+
+      <AdminMobileList :loading="loading" :empty="!list.length" empty-text="暂无发票申请">
+        <article v-for="row in list" :key="row.id" class="admin-mobile-card">
+          <div class="amc-head">
+            <div class="amc-prod-body">
+              <div class="amc-title">{{ row.order_no }}</div>
+              <div class="amc-sub">{{ row.userNickname || '—' }} · {{ formatTime(row.created_at) }}</div>
+            </div>
+            <el-tag :type="row.status === 'issued' ? 'success' : 'warning'" size="small">{{ STATUS_TEXT[row.status] || row.status }}</el-tag>
+          </div>
+          <div class="amc-grid">
+            <div class="amc-field amc-field--wide">
+              <span class="amc-label">发票抬头</span>
+              <span class="amc-value">{{ row.title || '—' }}</span>
+            </div>
+            <div class="amc-field amc-field--wide">
+              <span class="amc-label">税号</span>
+              <span class="amc-value amc-value--muted">{{ row.tax_no || '—' }}</span>
+            </div>
+            <div class="amc-field">
+              <span class="amc-label">金额</span>
+              <span class="amc-value">{{ formatPrice(row.amount) }}</span>
+            </div>
+          </div>
+          <div class="amc-foot">
+            <div class="amc-actions">
+              <el-button v-if="row.status === 'pending'" size="small" type="primary" @click="onIssue(row)">标记开票</el-button>
+              <span v-else class="amc-sub">已开票</span>
+            </div>
+          </div>
+        </article>
+      </AdminMobileList>
+
+      <template #footer>
+        <el-pagination
+          background
+          layout="total, prev, pager, next"
+          :total="total"
+          :page-size="query.pageSize"
+          :current-page="query.page"
+          @current-change="onPage"
+        />
+      </template>
+    </AdminTableCard>
   </div>
 </template>
 
 <style scoped>
-.invoice-manage { padding: 4px; }
-.page-head { margin-bottom: 12px; }
-.page-head h2 { margin: 0; font-size: 18px; }
-.filter-bar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
-.pager { display: flex; justify-content: flex-end; margin-top: 12px; }
-.muted { color: #999; font-size: 12px; }
+.muted { color: var(--admin-text-3); font-size: 12px; }
 </style>

@@ -89,11 +89,24 @@ const onDefault = async a => {
 
 <template>
   <div class="addresses">
-    <van-nav-bar title="收货地址" left-arrow fixed placeholder right-text="新增" @click-left="router.back()" @click-right="openAdd" />
+    <van-nav-bar title="收货地址" left-arrow fixed placeholder @click-left="router.back()" />
+
+    <header class="page-head">
+      <p class="eyebrow">ADDRESS / 地址</p>
+      <div class="head-row">
+        <h1 class="page-title">收货地址</h1>
+        <button class="add-btn" @click="openAdd">新增 +</button>
+      </div>
+    </header>
 
     <van-skeleton v-if="loading" title :row="3" class="skeleton" />
     <PageState v-else-if="error" type="error" action-text="重试" @action="load" />
-    <PageState v-else-if="!list.length" description="还没有收货地址" action-text="新增地址" @action="openAdd" />
+    <div v-else-if="!list.length" class="empty">
+      <span class="empty-mark">⌂</span>
+      <p class="empty-title">还没有收货地址</p>
+      <p class="empty-sub">添加常用地址，结算时可直接选用。</p>
+      <button class="ghost-btn" @click="openAdd">新增地址</button>
+    </div>
 
     <div v-else class="list stagger">
       <van-swipe-cell v-for="(a, i) in list" :key="a.id" :style="{ '--i': i }">
@@ -101,21 +114,20 @@ const onDefault = async a => {
           <div class="line1">
             <span class="receiver">{{ a.receiver }}</span>
             <span class="phone">{{ a.phone }}</span>
-            <van-tag v-if="a.is_default" type="danger" size="medium">默认</van-tag>
+            <span v-if="a.is_default" class="tag">默认</span>
           </div>
           <div class="detail">{{ a.detail }}</div>
           <div class="ops">
-            <span v-if="!a.is_default" class="op" @click="onDefault(a)">设为默认</span>
-            <span class="op" @click="openEdit(a)">编辑</span>
+            <button v-if="!a.is_default" class="op" @click="onDefault(a)">设为默认</button>
+            <button class="op" @click="openEdit(a)">编辑</button>
+            <button class="op del" @click="onRemove(a)">删除</button>
           </div>
         </div>
-        <template #right>
-          <van-button square type="danger" text="删除" class="del-btn" @click="onRemove(a)" />
-        </template>
       </van-swipe-cell>
     </div>
 
-    <van-popup v-model:show="showForm" position="bottom" round class="form-popup">
+    <van-popup v-model:show="showForm" position="bottom" class="form-popup">
+      <p class="f-eyebrow">ADDRESS / 地址</p>
       <div class="form-title">{{ editing ? '编辑地址' : '新增地址' }}</div>
       <van-form @submit="onSave">
         <van-cell-group inset>
@@ -127,7 +139,7 @@ const onDefault = async a => {
           <van-checkbox v-model="form.isDefault" shape="square" icon-size="16">设为默认地址</van-checkbox>
         </div>
         <div class="form-actions">
-          <van-button round block type="danger" native-type="submit" :loading="saving">保存</van-button>
+          <van-button block type="primary" native-type="submit" :loading="saving">保存地址</van-button>
         </div>
       </van-form>
     </van-popup>
@@ -136,74 +148,153 @@ const onDefault = async a => {
 
 <style scoped>
 .addresses {
-  padding-bottom: 24px;
+  min-height: 100vh;
+  background: var(--bg);
+  padding-bottom: 32px;
 }
-.skeleton {
-  margin: 12px;
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  padding: 16px 12px;
+.page-head {
+  padding: 22px var(--gutter) 18px;
+  border-bottom: 1px solid var(--border-1);
 }
+.eyebrow,
+.f-eyebrow {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: .24em;
+  color: var(--text-4);
+}
+.head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 8px;
+}
+.page-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 400;
+  color: var(--text-1);
+}
+.add-btn {
+  border: 0;
+  border-bottom: 1px solid var(--text-1);
+  background: none;
+  padding: 0 0 2px;
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: .06em;
+  color: var(--text-1);
+  cursor: pointer;
+}
+.skeleton { margin: 16px var(--gutter); background: transparent; }
+
 .list {
-  margin: 12px;
+  margin: 0 var(--gutter);
 }
 .addr-card {
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  padding: 14px 12px;
-  margin-bottom: 10px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--border-1);
 }
 .line1 {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: baseline;
+  gap: 10px;
 }
 .receiver {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--text-1);
 }
 .phone {
-  font-size: 13px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: .04em;
   color: var(--text-3);
+}
+.tag {
+  font-size: 9px;
+  letter-spacing: .08em;
+  color: var(--brand-deep);
+  border: 1px solid var(--brand-soft);
+  padding: 2px 6px;
+  line-height: 1;
 }
 .detail {
   font-size: 13px;
   color: var(--text-2);
-  line-height: 1.5;
-  margin-top: 6px;
+  line-height: 1.6;
+  margin-top: 10px;
 }
 .ops {
   display: flex;
   justify-content: flex-end;
-  gap: 16px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--fill-2);
+  gap: 18px;
+  margin-top: 14px;
 }
 .op {
-  font-size: 12px;
+  border: 0;
+  background: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: 11px;
   color: var(--text-3);
   cursor: pointer;
 }
-.op:active {
-  color: var(--brand);
-}
-.del-btn {
-  height: 100%;
-}
+.op:active { color: var(--brand-deep); }
+.op.del { color: var(--text-4); }
+
 .form-popup {
-  padding-bottom: env(safe-area-inset-bottom);
+  padding: 22px var(--gutter) calc(24px + env(safe-area-inset-bottom));
+  background: var(--bg);
 }
 .form-title {
-  text-align: center;
-  font-size: 16px;
-  font-weight: 600;
-  padding: 16px 0 8px;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 400;
+  margin: 8px 0 18px;
+  color: var(--text-1);
 }
 .default-row {
-  padding: 12px 24px 0;
+  padding: 16px 0 0;
+  font-size: 12px;
 }
-.form-actions {
-  margin: 16px;
+.form-actions { margin-top: 24px; }
+
+.empty {
+  padding: 90px var(--gutter) 0;
+  text-align: center;
+}
+.empty-mark {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 52px;
+  line-height: 1;
+  color: var(--brand);
+}
+.empty-title {
+  margin: 22px 0 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  color: var(--text-1);
+}
+.empty-sub {
+  margin: 10px 0 0;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--text-4);
+}
+.ghost-btn {
+  height: 46px;
+  padding: 0 30px;
+  margin-top: 24px;
+  border: 1px solid var(--border-2);
+  background: transparent;
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 12px;
+  border-radius: 0;
+  cursor: pointer;
 }
 </style>

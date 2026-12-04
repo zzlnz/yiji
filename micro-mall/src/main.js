@@ -6,6 +6,7 @@ import App from './App.vue'
 import router, { prefetchRoutes } from './router'
 import './assets/styles/tokens.css'
 import './assets/styles/base.css'
+import './assets/styles/editorial.css'
 import './utils/theme'
 
 // 图片加载失败兜底：统一替换为内联 SVG 占位图（离线可用，避免破图）
@@ -74,9 +75,20 @@ app.mount('#app')
 // 首屏渲染后，空闲时段预取各懒加载页面 chunk（文档 2.4.2）
 prefetchRoutes()
 
-// PWA：仅生产环境注册 Service Worker，避免 dev 模式缓存干扰验收
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {})
-  })
+// PWA：仅生产环境注册 Service Worker；开发环境主动清理旧缓存，避免验收时看到旧页面
+if ('serviceWorker' in navigator) {
+  if (import.meta.env.PROD) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => {})
+    })
+  } else {
+    navigator.serviceWorker.getRegistrations()
+      .then(list => Promise.all(list.map(reg => reg.unregister())))
+      .catch(() => {})
+    if ('caches' in window) {
+      caches.keys()
+        .then(keys => Promise.all(keys.filter(k => k.startsWith('micro-mall')).map(k => caches.delete(k))))
+        .catch(() => {})
+    }
+  }
 }

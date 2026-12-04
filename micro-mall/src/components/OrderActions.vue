@@ -180,7 +180,9 @@ defineExpose({ openReview, openAfterSale })
 
 <style scoped>
 .action-popup {
-  padding-bottom: 16px;
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 0 var(--gutter) 16px;
 }
 .popup-title {
   font-size: 16px;
@@ -191,26 +193,40 @@ defineExpose({ openReview, openAfterSale })
 .popup-tip {
   font-size: 12px;
   color: var(--text-4);
-  padding: 0 16px 8px;
+  padding: 0 0 8px;
   line-height: 1.6;
 }
 .rate-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 16px;
+  padding: 10px 0;
   font-size: 14px;
 }
 .popup-actions {
-  padding: 16px;
+  padding: 16px 0 0;
+}
+.proof-box {
+  padding-top: 12px;
 }
 .form-error {
-  margin: 4px 16px 0;
+  margin: 4px 0 0;
   padding: 6px 10px;
   font-size: 12px;
   line-height: 1.5;
   color: var(--brand);
   background: rgba(238, 10, 36, 0.08);
   border-radius: 6px;
+}
+.action-popup :deep(.van-cell-group--inset) {
+  margin: 0;
+}
+.action-popup :deep(.van-cell) {
+  padding-left: 0;
+  padding-right: 0;
+}
+.action-popup :deep(.van-field) {
+  padding-left: 0;
+  padding-right: 0;
 }
 </style>

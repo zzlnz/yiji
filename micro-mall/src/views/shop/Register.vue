@@ -2,6 +2,7 @@
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
+import EditorialIcon from '@/components/EditorialIcon.vue'
 import { useUserStore } from '@/stores/user'
 import { useCartStore } from '@/stores/cart'
 import PasswordStrength from '@/components/PasswordStrength.vue'
@@ -45,9 +46,17 @@ const onSubmit = async () => {
 
 <template>
   <div class="auth-page">
-    <van-nav-bar title="用户注册" left-arrow @click-left="router.back()" />
+    <header class="auth-nav">
+      <button type="button" class="auth-nav__back" aria-label="返回" @click="router.back()">
+        <EditorialIcon name="arrow-left" :size="18" />
+      </button>
+      <span class="auth-nav__label">ACCOUNT / 账户</span>
+      <span class="auth-nav__spacer" />
+    </header>
     <div class="auth-body">
-      <h2 class="auth-title">注册衣集账号</h2>
+      <span class="eyebrow">CREATE ACCOUNT</span>
+      <h1 class="auth-title font-display">创建账户</h1>
+      <p class="auth-sub">注册后同步购物袋、收藏与订单记录。</p>
       <van-form @submit="onSubmit">
         <van-cell-group inset>
           <van-field v-model="form.username" name="username" label="用户名" placeholder="3-20 个字符" :rules="rules.username" />
@@ -67,13 +76,15 @@ const onSubmit = async () => {
           <van-field v-model="form.nickname" name="nickname" label="昵称" placeholder="选填，默认同用户名" />
         </van-cell-group>
         <div class="auth-actions">
-          <van-button round block type="primary" native-type="submit" :loading="loading">
-            注册并登录
-          </van-button>
+          <button type="submit" class="auth-submit" :disabled="loading">
+            <span>{{ loading ? '创建中…' : '注册并登录' }}</span>
+            <EditorialIcon v-if="!loading" name="arrow-right" :size="15" />
+          </button>
         </div>
       </van-form>
       <div class="auth-link">
-        已有账号？<router-link to="/login">去登录</router-link>
+        <span>已有账号？</span>
+        <router-link to="/login">直接登录</router-link>
       </div>
     </div>
   </div>
@@ -81,30 +92,119 @@ const onSubmit = async () => {
 
 <style scoped>
 .auth-page {
-  min-height: 100%;
-  background: var(--fill-1);
+  min-height: 100vh;
+  background: var(--bg);
 }
+.auth-nav {
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 var(--gutter);
+  border-bottom: 1px solid var(--border-1);
+}
+.auth-nav__back {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  padding: 4px 0;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.auth-nav__label {
+  flex: 1;
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--text-4);
+}
+.auth-nav__spacer { width: 26px; }
 .auth-body {
-  padding: 32px 16px;
+  padding: 40px var(--gutter) 32px;
+  max-width: 420px;
+  margin: 0 auto;
 }
 .auth-title {
-  margin: 0 0 24px;
-  font-size: 22px;
-  text-align: center;
+  margin: 12px 0 0;
+  font-size: 34px;
+  font-weight: 300;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: var(--text-1);
+}
+.auth-sub {
+  margin: 12px 0 30px;
+  font-size: 11px;
+  line-height: 1.7;
+  letter-spacing: 0.02em;
+  color: var(--text-4);
+}
+.auth-body :deep(.van-cell-group--inset) {
+  border-top: 0;
+  border-bottom: 0;
+  background: transparent;
+}
+.auth-body :deep(.van-field) {
+  padding: 16px 0;
+  background: transparent;
+  border-bottom: 1px solid var(--border-1);
+}
+.auth-body :deep(.van-field__label) {
+  width: 64px;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--text-4);
+}
+.auth-body :deep(.van-field__control) {
+  font-size: 14px;
+  color: var(--text-1);
+  letter-spacing: 0.02em;
+}
+.auth-body :deep(.van-field__control::placeholder) {
+  color: var(--text-5);
+}
+.pwd-extra {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-1);
+}
+.pwd-tip {
+  margin: 6px 0 0;
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--text-5);
 }
 .auth-actions {
-  margin: 24px 16px 0;
+  margin: 28px 0 0;
 }
+.auth-submit {
+  width: 100%;
+  height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+  border: 0;
+  background: var(--action-solid-bg);
+  color: var(--action-solid-fg);
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  cursor: pointer;
+}
+.auth-submit:disabled { opacity: 0.6; cursor: wait; }
 .auth-link {
-  margin-top: 16px;
-  text-align: center;
-  font-size: 14px;
-  color: var(--text-3);
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-4);
+  letter-spacing: 0.02em;
 }
 .auth-link a {
-  color: var(--info);
+  color: var(--text-1);
   text-decoration: none;
+  border-bottom: 1px solid var(--text-1);
+  padding-bottom: 2px;
 }
-.pwd-extra { padding: 4px 16px 8px; }
-.pwd-tip { margin: 2px 0 0; font-size: 11px; color: var(--text-5); }
 </style>

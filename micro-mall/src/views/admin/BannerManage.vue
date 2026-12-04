@@ -2,8 +2,9 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  getAdminBanners, addBanner, updateBanner, updateBannerStatus, deleteBanner, uploadImage
+  getAdminBanners, addBanner, updateBanner, updateBannerStatus, deleteBanner
 } from '@/api/admin'
+import MediaPicker from '@/components/admin/MediaPicker.vue'
 
 const list = ref([])
 const loading = ref(false)
@@ -62,19 +63,9 @@ const onDelete = async row => {
   } catch { /* 取消 */ }
 }
 
-// 图片上传
-const beforeUpload = file => {
-  if (!/\.(jpe?g|png|gif|webp)$/i.test(file.name)) { ElMessage.error('仅支持 jpg/jpeg/png/gif/webp'); return false }
-  if (file.size > 500 * 1024) { ElMessage.error('图片不能超过 500KB'); return false }
-  return true
-}
-const doUpload = async ({ file }) => {
-  try {
-    const data = await uploadImage(file)
-    form.image = data.url
-    ElMessage.success('上传成功')
-  } catch (e) { ElMessage.error(e.message) }
-}
+// 媒体库选图
+const mediaVisible = ref(false)
+const onMediaConfirm = url => { form.image = Array.isArray(url) ? url[0] : url }
 </script>
 
 <template>
@@ -120,17 +111,15 @@ const doUpload = async ({ file }) => {
       </el-table-column>
     </el-table>
 
-    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑轮播' : '新增轮播'" width="520px">
+    <el-dialog v-model="dialogVisible" class="admin-scroll-dialog" :title="isEdit ? '编辑轮播' : '新增轮播'" width="520px" top="6vh">
       <el-form label-width="90px">
         <el-form-item label="轮播图片" required>
           <div class="upload-row">
-            <el-upload :show-file-list="false" :before-upload="beforeUpload" :http-request="doUpload" accept=".jpg,.jpeg,.png,.gif,.webp">
-              <el-button>选择图片</el-button>
-            </el-upload>
+            <el-button @click="mediaVisible = true">{{ form.image ? '更换图片' : '从媒体库选择' }}</el-button>
             <el-image v-if="form.image" :src="form.image" fit="cover" class="form-preview" :preview-src-list="[form.image]" preview-teleported />
             <el-button v-if="form.image" link type="danger" @click="form.image = ''">移除</el-button>
           </div>
-          <div class="upload-tip">支持 jpg/jpeg/png/gif/webp，不超过 500KB</div>
+          <div class="upload-tip">来自站内媒体库，或直接上传新图；单张不超过 500KB。</div>
         </el-form-item>
         <el-form-item label="标题">
           <el-input v-model="form.title" placeholder="选填，如：限时秒杀 特惠抢购" maxlength="100" show-word-limit />
@@ -151,6 +140,8 @@ const doUpload = async ({ file }) => {
         <el-button type="primary" :loading="saving" @click="save">保存</el-button>
       </template>
     </el-dialog>
+
+    <MediaPicker v-model="mediaVisible" title="选择轮播图片" :initial="form.image" @confirm="onMediaConfirm" />
   </div>
 </template>
 
@@ -158,10 +149,10 @@ const doUpload = async ({ file }) => {
 .banner-manage { padding: 4px; }
 .page-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .page-head h2 { margin: 0; font-size: 18px; }
-.banner-preview { width: 140px; height: 56px; border-radius: 4px; background: #f5f5f5; }
-.muted { color: #999; font-size: 12px; }
+.banner-preview { width: 140px; height: 56px; border-radius: 4px; background: var(--admin-fill); }
+.muted { color: var(--admin-text-3); font-size: 12px; }
 .upload-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.form-preview { width: 160px; height: 64px; border-radius: 4px; background: #f5f5f5; }
-.upload-tip { font-size: 12px; color: #999; margin-top: 4px; }
+.form-preview { width: 160px; height: 64px; border-radius: 4px; background: var(--admin-fill); }
+.upload-tip { font-size: 12px; color: var(--admin-text-3); margin-top: 4px; }
 .tip-inline { margin-left: 10px; }
 </style>

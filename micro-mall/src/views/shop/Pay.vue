@@ -111,23 +111,24 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
     <van-nav-bar title="收银台" left-arrow fixed placeholder @click-left="router.back()" />
     <van-loading v-if="loading" class="loading" />
     <template v-else-if="order">
-      <div class="pay-card" :style="{ '--mcolor': methodMeta.color }">
-        <div class="label">订单编号 {{ order.order_no }}</div>
-        <div class="amount">{{ formatPrice(order.total_amount) }}</div>
-        <div class="status">当前状态：{{ expired ? '已超时关闭' : orderStatusText[order.status] }}</div>
-        <div v-if="order.status === 'pending_payment' && !expired" class="countdown">
-          支付剩余时间 <span class="time">{{ mmss }}</span>
+      <header class="pay-head" :style="{ '--mcolor': methodMeta.color }">
+        <p class="eyebrow">CHECKOUT / 支付</p>
+        <p class="label">订单 {{ order.order_no }}</p>
+        <p class="amount">{{ formatPrice(order.total_amount) }}</p>
+        <div class="meta-row">
+          <span>{{ expired ? '已超时关闭' : orderStatusText[order.status] }}</span>
+          <span v-if="order.status === 'pending_payment' && !expired" class="countdown">剩余 <b>{{ mmss }}</b></span>
         </div>
-      </div>
+      </header>
 
       <div v-if="order.status === 'pending_payment' && !expired" class="method-list">
-        <div class="list-title">选择支付方式</div>
+        <div class="list-title">PAYMENT / 支付方式</div>
         <div
           v-for="m in METHODS" :key="m.key"
           class="method-item" :class="{ on: selected === m.key }"
           @click="selected = m.key"
         >
-          <span class="m-icon" :style="{ background: m.color }"><van-icon :name="m.icon" /></span>
+          <span class="m-icon"><van-icon :name="m.icon" /></span>
           <div class="m-info">
             <div class="m-name">{{ m.name }}</div>
             <div class="m-desc">
@@ -135,35 +136,31 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
               <template v-else>{{ m.desc }}</template>
             </div>
           </div>
-          <van-icon v-if="selected === m.key" name="checked" class="check" />
-          <van-icon v-else name="circle" class="circle" />
+          <span class="radio" :class="{ on: selected === m.key }"><i /></span>
         </div>
         <div v-if="balanceInsufficient" class="balance-tip">余额不足，可先去「充值中心」充值或换用其他方式</div>
       </div>
 
       <div class="pay-actions">
         <template v-if="order.status === 'pending_payment' && !expired">
-          <van-button block round :style="{ background: methodMeta.color, borderColor: methodMeta.color }" :loading="paying" @click="onPayClick">
+          <van-button block type="primary" :loading="paying" @click="onPayClick">
             {{ selected === 'cod' ? '提交货到付款订单' : `确认支付 ${formatPrice(order.total_amount)}` }}
           </van-button>
-          <van-button block round plain class="cancel" @click="router.replace('/orders?status=pending_payment')">
-            暂不支付
-          </van-button>
+          <button class="cancel-link" @click="router.replace('/orders?status=pending_payment')">暂不支付</button>
         </template>
         <template v-else-if="expired">
           <div class="expired-tip">订单超过 30 分钟未支付，已自动关闭，库存已退回。</div>
-          <van-button block round type="primary" @click="router.replace('/orders')">返回订单列表</van-button>
+          <van-button block type="primary" @click="router.replace('/orders')">返回订单列表</van-button>
         </template>
-        <van-button v-else block round type="primary" @click="router.replace(`/order/${order.id}`)">查看订单</van-button>
+        <van-button v-else block type="primary" @click="router.replace(`/order/${order.id}`)">查看订单</van-button>
       </div>
     </template>
 
     <!-- 模拟收银台：处理中 / 成功动画 -->
-    <van-popup v-model:show="showCashier" :closeable="phase !== 'processing'" close-icon-position="top-left" class="cashier-popup" round>
+    <van-popup v-model:show="showCashier" :closeable="phase !== 'processing'" close-icon-position="top-left" class="cashier-popup">
       <div class="cashier" :style="{ '--mcolor': methodMeta.color }">
-        <div class="cashier-head" :style="{ background: methodMeta.color }">
-          <van-icon :name="methodMeta.icon" />
-          <span>{{ methodMeta.name }}</span>
+        <div class="cashier-head">
+          <span>PAYMENT / {{ methodMeta.name }}</span>
         </div>
         <div class="cashier-amount">{{ formatPrice(order?.total_amount) }}</div>
         <div class="cashier-body">
@@ -193,49 +190,204 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 
 <style scoped>
 .loading { margin: 60px auto; }
-.pay-card {
-  background: var(--surface);
-  margin: 16px 12px;
-  border-radius: var(--radius-lg);
-  padding: 32px 16px;
-  text-align: center;
-  border-top: 3px solid var(--mcolor);
+.pay-head {
+  padding: 26px var(--gutter) 22px;
+  border-bottom: 1px solid var(--border-1);
 }
-.label { font-size: 12px; color: var(--text-4); }
-.amount { font-size: 36px; font-weight: 700; color: var(--mcolor); margin: 12px 0; }
-.status { font-size: 13px; color: var(--text-3); }
-.countdown { margin-top: 12px; font-size: 13px; color: var(--text-3); }
-.countdown .time { font-family: ui-monospace, monospace; font-size: 16px; font-weight: 700; color: var(--mcolor); }
-.method-list { background: var(--surface); margin: 0 12px; border-radius: var(--radius-lg); overflow: hidden; }
-.list-title { font-size: 13px; color: var(--text-4); padding: 12px 16px 4px; }
-.method-item { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-top: 1px solid var(--fill-2); cursor: pointer; }
-.m-icon { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 18px; flex: 0 0 36px; }
+.eyebrow {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: .24em;
+  color: var(--text-4);
+}
+.label {
+  margin: 16px 0 0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: .06em;
+  color: var(--text-4);
+}
+.amount {
+  margin: 8px 0 0;
+  font-family: var(--font-display);
+  font-size: 44px;
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+.meta-row {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-1);
+  font-size: 11px;
+  color: var(--text-4);
+}
+.countdown b {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  color: var(--brand-deep);
+}
+
+.method-list {
+  margin: 0 var(--gutter);
+  padding-top: 20px;
+}
+.list-title {
+  padding-bottom: 12px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: .18em;
+  color: var(--text-4);
+}
+.method-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border-1);
+  cursor: pointer;
+}
+.method-item.on .m-name { color: var(--brand-deep); }
+.m-icon {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-2);
+  color: var(--text-3);
+  font-size: 16px;
+}
 .m-info { flex: 1; min-width: 0; }
-.m-name { font-size: 14px; font-weight: 600; }
-.m-desc { font-size: 11px; color: var(--text-4); margin-top: 2px; }
-.check { color: var(--brand); font-size: 18px; }
-.circle { color: var(--text-5); font-size: 18px; }
-.balance-tip { font-size: 11px; color: #e6a23c; padding: 6px 16px 12px; }
-.pay-actions { margin: 24px 16px; }
-.cancel { margin-top: 12px; }
-.expired-tip { font-size: 13px; color: var(--text-4); text-align: center; margin-bottom: 16px; line-height: 1.6; }
-.cashier-popup { width: 86%; max-width: 360px; border-radius: var(--radius-lg) !important; overflow: hidden; }
-.cashier { background: var(--surface); }
-.cashier-head { display: flex; align-items: center; justify-content: center; gap: 6px; color: #fff; font-size: 15px; font-weight: 600; padding: 14px; }
-.cashier-amount { text-align: center; font-size: 30px; font-weight: 700; color: var(--mcolor); padding: 16px 0 4px; }
-.cashier-body { padding: 12px 16px 28px; text-align: center; min-height: 160px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.m-name {
+  font-size: 14px;
+  color: var(--text-1);
+}
+.m-desc {
+  font-size: 10px;
+  color: var(--text-4);
+  margin-top: 4px;
+}
+.radio {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 1px solid var(--border-2);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.radio i { display: none; width: 6px; height: 6px; border-radius: 50%; background: var(--brand-deep); }
+.radio.on { border-color: var(--brand-deep); }
+.radio.on i { display: block; }
+.balance-tip {
+  padding: 10px 0 0;
+  font-size: 10px;
+  color: var(--warning-deep);
+}
+.pay-actions { margin: 28px var(--gutter) 40px; }
+.cancel-link {
+  display: block;
+  margin: 16px auto 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--text-4);
+  border-bottom: 1px solid var(--border-2);
+  padding: 0 0 2px;
+  cursor: pointer;
+}
+.expired-tip {
+  font-size: 12px;
+  color: var(--text-4);
+  text-align: center;
+  margin-bottom: 18px;
+  line-height: 1.7;
+}
+
+.cashier-popup {
+  width: min(340px, 88vw);
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--border-1);
+}
+.cashier { background: var(--bg); }
+.cashier-head {
+  padding: 16px var(--gutter);
+  border-bottom: 1px solid var(--border-1);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: .16em;
+  color: var(--text-4);
+}
+.cashier-amount {
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 34px;
+  color: var(--text-1);
+  padding: 22px 0 4px;
+}
+.cashier-body {
+  padding: 16px 20px 30px;
+  text-align: center;
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
 .qr-mock { display: flex; flex-direction: column; align-items: center; }
-.qr-grid { width: 140px; height: 140px; background:
-    conic-gradient(#000 25%, #fff 0 50%, #000 0 75%, #fff 0) 0 0/20px 20px,
-    #fff; border: 1px solid var(--fill-2); border-radius: 8px; margin-bottom: 10px; opacity: .85; }
-.qr-tip { font-size: 12px; color: var(--text-4); }
-.balance-pay { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--text-2); }
-.balance-pay .van-icon { color: var(--mcolor); font-size: 20px; }
-.proc { margin: 10px 0; }
-.proc-text { font-size: 12px; color: var(--text-4); }
-.success-ring { width: 60px; height: 60px; border-radius: 50%; background: var(--success); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 34px; animation: pop .4s ease; }
-.success-text { font-size: 18px; font-weight: 700; color: var(--success); margin-top: 10px; }
-.success-sub { font-size: 12px; color: var(--text-4); margin-top: 4px; }
-.cashier-err { font-size: 12px; color: var(--danger); text-align: center; padding: 0 16px 16px; }
+.qr-grid {
+  width: 132px;
+  height: 132px;
+  background:
+    conic-gradient(#17150f 25%, #fff 0 50%, #17150f 0 75%, #fff 0) 0 0/20px 20px,
+    #fff;
+  border: 1px solid var(--border-1);
+  margin-bottom: 12px;
+}
+.qr-tip { font-size: 11px; color: var(--text-4); }
+.balance-pay {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.balance-pay .van-icon { color: var(--brand-deep); font-size: 18px; }
+.proc { margin: 14px 0; }
+.proc-text { font-size: 11px; color: var(--text-4); }
+.success-ring {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--action-solid-bg);
+  color: var(--action-solid-fg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  animation: pop .4s ease;
+}
+.success-text {
+  font-family: var(--font-display);
+  font-size: 22px;
+  color: var(--text-1);
+  margin-top: 14px;
+}
+.success-sub { font-size: 11px; color: var(--text-4); margin-top: 6px; }
+.cashier-err {
+  font-size: 11px;
+  color: var(--brand-deep);
+  text-align: center;
+  padding: 0 16px 18px;
+}
 @keyframes pop { from { transform: scale(0); opacity: 0 } to { transform: scale(1); opacity: 1 } }
 </style>

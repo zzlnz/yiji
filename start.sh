@@ -9,10 +9,12 @@ set -e
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 SERVER_DIR="$ROOT/server"
 CLIENT_DIR="$ROOT/micro-mall"
-SERVER_LOG="$ROOT/.server.log"
-VITE_LOG="$ROOT/.vite.log"
-SERVER_PID="$ROOT/.server.pid"
-VITE_PID="$ROOT/.vite.pid"
+RUNTIME_DIR="$ROOT/.runtime"
+SERVER_LOG="$RUNTIME_DIR/server.log"
+VITE_LOG="$RUNTIME_DIR/vite.log"
+SERVER_PID="$RUNTIME_DIR/server.pid"
+VITE_PID="$RUNTIME_DIR/vite.pid"
+mkdir -p "$RUNTIME_DIR"
 
 # ---------- 颜色 ----------
 GREEN='\033[0;32m'
@@ -98,7 +100,7 @@ check_db() {
     local cnt=$("$MYSQL_BIN" -uroot -p123456 -N -e "SELECT COUNT(*) FROM micro_mall.product;" 2>/dev/null)
     log "MySQL 连接正常，micro_mall 商品数 ${cnt:-?}"
   else
-    warn "无法连接 MySQL(micro_mall)。请先启动 MySQL 并导入数据：mysql -uroot -p123456 < server/backup/初始化.sql"
+    warn "无法连接 MySQL(micro_mall)。请先启动 MySQL 并导入数据：mysql -uroot -p123456 micro_mall < artifacts/backups/server-backup/<备份文件>.sql"
   fi
 }
 
@@ -197,7 +199,8 @@ banner() {
  管理命令:
    ./start.sh stop     停止
    ./start.sh status   状态
-   tail -f .server.log 后端日志
+   tail -f .runtime/server.log 后端日志
+   tail -f .runtime/vite.log   前端日志
 ====================================
 EOF
 }

@@ -123,7 +123,7 @@ const onPwdSave = async () => {
         <van-field :model-value="user.userInfo?.username" label="账号" readonly />
       </van-cell-group>
       <div class="actions">
-        <van-button round block type="danger" native-type="submit" :loading="saving">保存资料</van-button>
+        <van-button block type="primary" native-type="submit" :loading="saving">保存资料</van-button>
       </div>
     </van-form>
 
@@ -141,7 +141,7 @@ const onPwdSave = async () => {
           <van-field v-model="pwd.confirm" name="confirm" type="password" label="确认密码" placeholder="请再次输入新密码" maxlength="20" :rules="pwdRules.confirm" />
         </van-cell-group>
         <div class="actions">
-          <van-button round block type="danger" native-type="submit" :loading="pwdSaving">确认修改</van-button>
+          <van-button block type="primary" native-type="submit" :loading="pwdSaving">确认修改</van-button>
         </div>
       </van-form>
     </van-popup>
@@ -161,19 +161,22 @@ const onPwdSave = async () => {
   cursor: pointer;
 }
 .avatar {
-  width: 72px;
-  height: 72px;
+  width: 76px;
+  height: 76px;
   border-radius: 50%;
   object-fit: cover;
   background: var(--fill-2);
+  border: 1px solid var(--border-1);
 }
 .avatar-fallback {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 28px;
-  color: var(--on-brand);
-  background: var(--brand-gradient);
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 400;
+  color: var(--brand-deep);
+  background: var(--brand-soft-2);
 }
 .avatar-tip {
   font-size: 12px;

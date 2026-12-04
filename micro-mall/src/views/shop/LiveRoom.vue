@@ -43,7 +43,7 @@ const spawnDanmaku = text => {
   const id = ++dmId
   const top = 10 + Math.random() * 50
   const dur = 7 + Math.random() * 5
-  const color = ['#ffffff', '#ffe58f', '#d3a997', '#b5f5ec', '#fff1b8', '#d3adf7'][Math.floor(Math.random() * 6)]
+  const color = ['#f2ede4', '#e8d9cd', '#d9b79e', '#cf8a63'][Math.floor(Math.random() * 4)]
   danmakus.value.push({ id, text, top, dur, color })
   setTimeout(() => { danmakus.value = danmakus.value.filter(d => d.id !== id) }, dur * 1000 + 300)
 }
@@ -74,6 +74,27 @@ const fmtCd = sec => {
   const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0')
   const s = String(sec % 60).padStart(2, '0')
   return `${h}:${m}:${s}`
+}
+
+// 商品托盘：默认只露一排，上滑展开 / 下滑收起
+const productsExpanded = ref(false)
+const toggleProducts = () => { productsExpanded.value = !productsExpanded.value }
+let pdTouch = null
+const onPdTouchStart = e => {
+  const t = e.touches?.[0]
+  if (!t) return
+  pdTouch = { x: t.clientX, y: t.clientY }
+}
+const onPdTouchEnd = e => {
+  if (!pdTouch) return
+  const t = e.changedTouches?.[0]
+  if (!t) { pdTouch = null; return }
+  const dx = t.clientX - pdTouch.x
+  const dy = t.clientY - pdTouch.y
+  pdTouch = null
+  if (Math.abs(dx) > Math.abs(dy)) return
+  if (dy < -32) productsExpanded.value = true
+  else if (dy > 32) productsExpanded.value = false
 }
 
 // 定时器
@@ -150,7 +171,7 @@ onUnmounted(() => {
 
     <!-- 秒杀倒计时 -->
     <div v-if="activeSk" class="sk-chip" @click.stop>
-      <span class="sk-tag">⚡ 直播秒杀</span>
+      <span class="sk-tag">LIVE 秒杀</span>
       <span class="sk-name">{{ activeSk.product_name }}</span>
       <span class="sk-price">¥{{ Number(activeSk.seckill_price).toFixed(2) }}</span>
       <span class="sk-cd">{{ fmtCd(countdown) }}</span>
@@ -158,7 +179,7 @@ onUnmounted(() => {
 
     <!-- 主播讲解卡 -->
     <div class="caption" @click.stop>
-      <span class="cap-ic">🎙️</span>{{ caption }}
+      <span class="cap-ic">LIVE</span>{{ caption }}
     </div>
 
     <!-- 弹幕层 -->
@@ -178,9 +199,29 @@ onUnmounted(() => {
     </div>
 
     <!-- 直播商品清单 -->
-    <div class="products" @click.stop>
+    <div
+      class="products"
+      :class="{ 'is-collapsed': !productsExpanded, 'is-expanded': productsExpanded }"
+      @click.stop
+      @touchstart.passive="onPdTouchStart"
+      @touchend="onPdTouchEnd"
+    >
+      <button
+        type="button"
+        class="pd-grab"
+        :aria-expanded="productsExpanded"
+        aria-label="展开或收起直播商品"
+        @click.stop="toggleProducts"
+      >
+        <span></span>
+      </button>
       <div class="pd-head">
-        <span class="pd-title">🛒 直播好物</span>
+        <span class="pd-title">
+          LIVE / 直播好物
+          <button type="button" class="pd-hint" @click.stop="toggleProducts">
+            {{ productsExpanded ? '下滑收起' : '上滑展开' }}
+          </button>
+        </span>
         <span class="pd-more" @click="router.push('/seckill')">更多 ›</span>
       </div>
       <div class="pd-scroll">
@@ -214,86 +255,126 @@ onUnmounted(() => {
 
 <style scoped>
 .live {
-  position: fixed; inset: 0;
-  background: #111;
+  position: fixed;
+  inset: 0;
+  background: #14120e;
   overflow: hidden;
-  color: #fff;
-  animation: liveIn 0.45s ease-out;
+  color: #f2ede4;
 }
-@keyframes liveIn { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: scale(1); } }
 
-/* 动效背景 */
+/* 背景：暖炭底 + 极轻的光晕 */
 .bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
 .bg-grad {
   position: absolute; inset: -20%;
-  background: radial-gradient(circle at 30% 20%, #c06b4533, transparent 50%),
-              radial-gradient(circle at 70% 70%, #c8843c33, transparent 50%),
-              linear-gradient(135deg, #1a0b2e, #0f0f1a 60%, #2a0a1a);
-  animation: bgShift 12s ease-in-out infinite alternate;
+  background:
+    radial-gradient(circle at 28% 18%, rgba(166,83,47,.20), transparent 55%),
+    radial-gradient(circle at 76% 72%, rgba(127,61,34,.16), transparent 55%),
+    linear-gradient(150deg, #1a1712, #14120e 55%, #171310);
 }
-@keyframes bgShift { from { transform: translate(0,0) scale(1); } to { transform: translate(-3%, 2%) scale(1.08); } }
 .bg-spots {
   position: absolute; inset: 0;
   background-image:
-    radial-gradient(circle at 20% 30%, #ffffff22 0 2px, transparent 3px),
-    radial-gradient(circle at 60% 60%, #e4c29e22 0 1px, transparent 2px),
-    radial-gradient(circle at 80% 20%, #d3a99722 0 2px, transparent 3px),
-    radial-gradient(circle at 40% 80%, #b5f5ec22 0 1px, transparent 2px);
-  background-size: 120px 120px, 90px 90px, 150px 150px, 100px 100px;
-  animation: spots 20s linear infinite;
+    radial-gradient(circle at 20% 30%, rgba(232,217,205,.10) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 70% 60%, rgba(232,217,205,.08) 0 1px, transparent 1.5px);
+  background-size: 160px 160px, 220px 220px;
 }
-@keyframes spots { from { background-position: 0 0, 0 0, 0 0, 0 0; } to { background-position: 120px 120px, -90px 90px, 150px -150px, -100px 100px; } }
-.bg-scan {
-  position: absolute; inset: 0;
-  background: linear-gradient(transparent 0%, rgba(255,255,255,0.04) 50%, transparent 100%);
-  background-size: 100% 8px;
-  animation: scan 6s linear infinite;
-  opacity: 0.5;
-}
-@keyframes scan { from { background-position: 0 0; } to { background-position: 0 100%; } }
+.bg-scan { display: none; }
 
 /* 顶栏 */
 .topbar {
-  position: absolute; top: 12px; left: 12px; right: 12px; z-index: 20;
+  position: absolute; top: 14px; left: var(--gutter, 16px); right: var(--gutter, 16px); z-index: 20;
   display: flex; align-items: center; justify-content: space-between;
 }
-.tb-left { display: flex; align-items: center; gap: 8px; background: rgba(0,0,0,0.4); padding: 4px 10px 4px 4px; border-radius: 999px; backdrop-filter: blur(8px); }
-.avatar { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg,#c06b45,#c8843c); display:flex; align-items:center; justify-content:center; font-weight:700; }
+.tb-left {
+  display: flex; align-items: center; gap: 10px;
+  background: rgba(20,18,14,.55);
+  border: 1px solid rgba(232,217,205,.16);
+  padding: 5px 12px 5px 5px;
+  backdrop-filter: blur(8px);
+}
+.avatar {
+  width: 34px; height: 34px;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-display);
+  font-size: 16px;
+  background: #3a2c22;
+  color: #e8d9cd;
+}
 .host-info { line-height: 1.2; }
-.host-name { font-size: 13px; font-weight: 600; display:flex; align-items:center; gap:5px; }
-.live-dot { font-size: 9px; background: #c06b45; padding: 1px 4px; border-radius: 3px; animation: blink 1.4s infinite; }
-@keyframes blink { 50% { opacity: 0.4; } }
-.host-meta { font-size: 10px; color: #ffffffcc; }
-.follow { background: #c06b45; color: #fff; border: none; border-radius: 999px; padding: 5px 10px; font-size: 11px; }
-.close { font-size: 22px; color: #fff; background: rgba(0,0,0,0.4); border-radius: 50%; padding: 6px; }
-
-/* 秒杀倒计时 chip */
-.sk-chip {
-  position: absolute; top: 60px; left: 12px; z-index: 18;
+.host-name {
+  font-size: 12px;
+  letter-spacing: .04em;
   display: flex; align-items: center; gap: 6px;
-  background: rgba(0,0,0,0.5); border-radius: 999px; padding: 5px 10px;
-  backdrop-filter: blur(8px); font-size: 11px;
 }
-.sk-tag { color: #c8843c; font-weight: 600; }
-.sk-name { max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sk-price { color: #c06b45; font-weight: 700; }
-.sk-cd { background: #c06b45; padding: 1px 6px; border-radius: 4px; font-variant-numeric: tabular-nums; }
+.live-dot {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: .08em;
+  color: #e2b092;
+  border: 1px solid rgba(226,176,146,.55);
+  padding: 1px 4px;
+  animation: blink 1.8s infinite;
+}
+@keyframes blink { 50% { opacity: .4; } }
+.host-meta { font-size: 9px; color: rgba(242,237,228,.55); margin-top: 2px; }
+.follow {
+  margin-left: 4px;
+  background: transparent;
+  color: #e2b092;
+  border: 1px solid rgba(226,176,146,.5);
+  padding: 4px 9px;
+  font-family: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+.close {
+  font-size: 18px;
+  color: #f2ede4;
+  background: rgba(20,18,14,.55);
+  border: 1px solid rgba(232,217,205,.16);
+  padding: 7px;
+  border-radius: 50%;
+}
 
-/* 主播讲解卡 */
-.caption {
-  position: absolute; top: 100px; left: 12px; right: 12px; z-index: 15;
-  background: rgba(0,0,0,0.45); backdrop-filter: blur(6px);
-  border-radius: 10px; padding: 8px 12px; font-size: 12px; line-height: 1.5;
-  animation: capIn 0.4s ease;
+/* 秒杀条 */
+.sk-chip {
+  position: absolute; top: 66px; left: var(--gutter, 16px); right: var(--gutter, 16px); z-index: 18;
+  display: flex; align-items: center; gap: 10px;
+  background: rgba(20,18,14,.6);
+  border: 1px solid rgba(232,217,205,.16);
+  padding: 9px 12px;
+  backdrop-filter: blur(8px);
+  font-size: 10px;
 }
-@keyframes capIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
-.cap-ic { margin-right: 6px; }
+.sk-tag { color: #e2b092; font-family: var(--font-mono); font-size: 8px; letter-spacing: .1em; }
+.sk-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(242,237,228,.75); }
+.sk-price { color: #e2b092; font-family: var(--font-display); font-size: 15px; }
+.sk-cd { font-family: var(--font-mono); font-size: 10px; color: rgba(242,237,228,.6); font-variant-numeric: tabular-nums; }
+
+/* 讲解条 */
+.caption {
+  position: absolute; top: 112px; left: var(--gutter, 16px); right: var(--gutter, 16px); z-index: 15;
+  padding: 10px 0 10px 12px;
+  border-left: 1px solid #a6532f;
+  background: linear-gradient(90deg, rgba(20,18,14,.55), rgba(20,18,14,0));
+  font-size: 12px;
+  line-height: 1.7;
+  color: rgba(242,237,228,.85);
+}
+.cap-ic {
+  margin-right: 8px;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: .12em;
+  color: #e2b092;
+}
 
 /* 弹幕 */
-.danmaku { position: absolute; inset: 120px 0 0 0; z-index: 10; overflow: hidden; pointer-events: none; }
+.danmaku { position: absolute; inset: 150px 0 0 0; z-index: 10; overflow: hidden; pointer-events: none; }
 .dm {
   position: absolute; left: 100%; white-space: nowrap;
-  font-size: 13px; text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+  font-size: 12px;
+  text-shadow: 0 1px 2px rgba(0,0,0,.7);
   animation-name: dmMove; animation-timing-function: linear; animation-fill-mode: forwards;
 }
 @keyframes dmMove { from { transform: translateX(0); } to { transform: translateX(calc(-100vw - 100%)); } }
@@ -301,55 +382,171 @@ onUnmounted(() => {
 /* 飘心 */
 .hearts { position: absolute; inset: 0; z-index: 25; pointer-events: none; }
 .heart {
-  position: absolute; font-size: 28px;
+  position: absolute; font-size: 22px; color: #cf8a63;
   animation: heartRise 1.5s ease-out forwards;
-  filter: drop-shadow(0 0 4px rgba(255,77,79,0.6));
 }
 @keyframes heartRise {
-  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.6) rotate(0deg); }
-  50% { opacity: 1; }
-  100% { opacity: 0; transform: translate(calc(-50% + var(--drift)), -180px) scale(1.8) rotate(15deg); }
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(.6); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--drift)), -150px) scale(1.5); }
 }
 
-/* 直播商品清单 */
+/* 商品清单 */
 .products {
-  position: absolute; left: 0; right: 0; bottom: 56px; z-index: 16;
-  background: rgba(0,0,0,0.4); backdrop-filter: blur(10px);
-  border-radius: 14px 14px 0 0; padding: 8px 10px 10px;
+  position: absolute; left: 0; right: 0; bottom: 58px; z-index: 16;
+  background: rgba(23,21,15,.92);
+  border-top: 1px solid rgba(232,217,205,.16);
+  padding: 12px var(--gutter, 16px) 14px;
+  backdrop-filter: blur(10px);
+  overflow: hidden;
+  max-height: 168px;
+  transition: max-height var(--duration-slow, .35s) var(--ease-out, ease);
 }
-.pd-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
-.pd-title { font-size: 13px; font-weight: 600; }
-.pd-more { font-size: 11px; color: #ffffffaa; }
-.pd-scroll { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.products.is-expanded { max-height: 360px; }
+.pd-grab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 10px;
+  margin: -6px 0 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.pd-grab span {
+  width: 28px;
+  height: 1px;
+  background: rgba(242,237,228,.26);
+  transition: background var(--duration-base) ease;
+}
+.pd-grab:hover span { background: rgba(226,176,146,.7); }
+.pd-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+.pd-title { font-family: var(--font-mono); font-size: 9px; letter-spacing: .14em; color: rgba(242,237,228,.8); }
+.pd-hint {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: .05em;
+  color: rgba(242,237,228,.38);
+  cursor: pointer;
+}
+.pd-hint:hover { color: #e2b092; }
+.pd-more { font-size: 10px; color: #e2b092; cursor: pointer; }
+.pd-scroll { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.pd-scroll::-webkit-scrollbar { display: none; }
 .pd-card {
-  flex: 0 0 130px; background: rgba(255,255,255,0.1); border-radius: 10px; overflow: hidden;
+  position: relative;
+  flex: 0 0 100px;
+  width: 100px;
+  min-width: 100px;
   display: flex; flex-direction: column;
+  cursor: pointer;
 }
-.pd-card img { width: 100%; height: 90px; object-fit: cover; background: #222; }
-.pd-info { padding: 5px 8px; }
-.pd-tag { display: inline-block; font-size: 9px; background: #c06b45; padding: 1px 5px; border-radius: 3px; }
-.pd-name { font-size: 11px; margin: 3px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pd-price { display: flex; align-items: baseline; gap: 4px; }
-.pd-price .now { color: #c06b45; font-weight: 700; font-size: 14px; }
-.pd-price .old { font-size: 10px; color: #ffffff80; text-decoration: line-through; }
-.pd-btn { margin: 0 8px 8px; background: linear-gradient(90deg,#c06b45,#c06b45); text-align: center; border-radius: 999px; font-size: 11px; padding: 4px 0; }
-.pd-empty { font-size: 12px; color: #ffffff80; padding: 16px 0; text-align: center; width: 100%; }
+.pd-card img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  object-position: 50% 16%;
+  background: #222;
+  display: block;
+}
+.pd-info { padding: 8px 0 0; }
+.products.is-collapsed .pd-card {
+  flex: 0 0 80px;
+  width: 80px;
+  min-width: 80px;
+}
+.products.is-collapsed .pd-card img { height: 107px; }
+.products.is-collapsed .pd-info {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 22px 6px 6px;
+  background: linear-gradient(180deg, transparent, rgba(20,18,14,.76));
+  pointer-events: none;
+}
+.products.is-collapsed .pd-tag,
+.products.is-collapsed .pd-price,
+.products.is-collapsed .pd-btn { display: none; }
+.products.is-collapsed .pd-name {
+  margin: 0;
+  font-size: 9px;
+  line-height: 1.4;
+  color: #f2ede4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pd-tag {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: .08em;
+  color: #e2b092;
+  border: 1px solid rgba(226,176,146,.35);
+  padding: 1px 4px;
+}
+.pd-name {
+  font-size: 11px;
+  margin: 6px 0 4px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: rgba(242,237,228,.82);
+}
+.pd-price { display: flex; align-items: baseline; gap: 6px; }
+.pd-price .now { color: #f2ede4; font-family: var(--font-display); font-size: 15px; }
+.pd-price .old { font-size: 9px; color: rgba(242,237,228,.4); text-decoration: line-through; }
+.pd-btn {
+  margin-top: 8px;
+  border: 1px solid rgba(226,176,146,.6);
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: .08em;
+  color: #e2b092;
+  padding: 5px 0;
+}
+.pd-empty { font-size: 11px; color: rgba(242,237,228,.5); padding: 16px 0; text-align: center; width: 100%; }
 
 /* 底部 */
 .bottom {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 17;
-  display: flex; align-items: center; gap: 8px; padding: 8px 12px;
-  background: rgba(0,0,0,0.45); backdrop-filter: blur(10px);
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px var(--gutter, 16px) calc(10px + env(safe-area-inset-bottom));
+  background: #14120e;
+  border-top: 1px solid rgba(232,217,205,.12);
 }
 .dm-input {
-  flex: 1; background: rgba(255,255,255,0.12); border: none; border-radius: 999px;
-  padding: 7px 14px; color: #fff; font-size: 12px; outline: none;
+  flex: 1;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid rgba(232,217,205,.3);
+  padding: 7px 0;
+  color: #f2ede4;
+  font-family: inherit;
+  font-size: 12px;
+  outline: none;
+  border-radius: 0;
 }
-.dm-input::placeholder { color: #ffffff80; }
-.send { background: #c06b45; color: #fff; border: none; border-radius: 999px; padding: 7px 14px; font-size: 12px; }
+.dm-input::placeholder { color: rgba(242,237,228,.35); }
+.send {
+  background: transparent;
+  color: #e2b092;
+  border: 0;
+  padding: 6px 0;
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: .08em;
+  cursor: pointer;
+}
 .like-btn {
-  display: flex; flex-direction: column; align-items: center; font-size: 22px; color: #c06b45;
-  background: rgba(255,255,255,0.12); border-radius: 50%; width: 38px; height: 38px; justify-content: center;
+  display: flex; flex-direction: column; align-items: center;
+  font-size: 18px; color: #cf8a63;
+  width: 38px; height: 38px; justify-content: center;
 }
-.like-num { font-size: 9px; color: #fff; line-height: 1; }
+.like-num { font-size: 8px; color: rgba(242,237,228,.6); line-height: 1; margin-top: 2px; }
 </style>

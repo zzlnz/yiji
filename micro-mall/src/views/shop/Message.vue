@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { getMessageGroups, markNotificationRead, markAllNotificationsRead } from '@/api/shop'
 import { useMessageStore } from '@/stores/message'
@@ -18,8 +18,6 @@ const error = ref(false)
 const notifLoading = ref(false)
 
 const notifFilter = ref('all') // all / order / coupon / activity
-const notifTypeLabel = { order: '订单', coupon: '优惠券', activity: '活动' }
-const notifTypeColor = { order: 'primary', coupon: 'warning', activity: 'success' }
 
 const shortTime = t => {
   if (!t) return ''
@@ -30,16 +28,19 @@ const shortTime = t => {
 }
 
 // -------- 客服会话 --------
-const loadGroups = async () => {
-  loading.value = true
-  error.value = false
+const loadGroups = async (silent = false) => {
+  if (!silent) {
+    loading.value = true
+    error.value = false
+  }
   try {
     groups.value = await getMessageGroups()
-    msg.markRead()
+    // 进入消息列表只同步角标，不把未读客服消息直接清掉；打开具体会话才标记已读
+    msg.setUnread(groups.value.reduce((sum, g) => sum + (Number(g.unread) || 0), 0))
   } catch {
-    error.value = true
+    if (!silent) error.value = true
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
   }
 }
 
@@ -94,9 +95,17 @@ const onMarkAllRead = async () => {
   }
 }
 
+let groupsTimer = null
 onMounted(() => {
   loadGroups()
+  // 停留消息列表时也轮询，后台客服新回复能刷新群组预览和未读徽标
+  groupsTimer = window.setInterval(() => {
+    if (tab.value === '0' && document.visibilityState !== 'hidden') loadGroups(true)
+  }, 10000)
   if (tab.value === '1') loadNotif()
+})
+onBeforeUnmount(() => {
+  if (groupsTimer) clearInterval(groupsTimer)
 })
 watch(tab, v => v === '1' && loadNotif())
 watch(notifFilter, () => loadNotif())
@@ -104,15 +113,21 @@ watch(notifFilter, () => loadNotif())
 
 <template>
   <div class="message-page">
-    <van-nav-bar title="消息" fixed placeholder />
+    <header class="msg-head">
+      <div>
+        <span class="eyebrow">MESSAGES</span>
+        <h1 class="msg-title font-display">消息</h1>
+      </div>
+      <span class="msg-head__meta">{{ groups.length }} 个会话</span>
+    </header>
 
     <!-- 顶部 Tabs -->
-    <van-tabs v-model:active="tab" :animation="false" sticky offset-top="46px" @change="onSwitchTab">
+    <van-tabs v-model:active="tab" :animation="false" sticky offset-top="57px" @change="onSwitchTab">
       <van-tab title="客服会话" name="0">
         <div v-if="loading" class="skeleton-list">
           <van-skeleton v-for="n in 3" :key="n" title :row="1" avatar />
         </div>
-        <PageState v-else-if="error" type="error" action-text="重试" @action="loadGroups" />
+        <PageState v-else-if="error" type="error" action-text="重试" @action="loadGroups()" />
         <PageState v-else-if="!groups.length" description="暂无客服会话，快去咨询吧～" />
         <van-cell-group v-else inset class="group-list stagger">
           <van-cell
@@ -128,7 +143,10 @@ watch(notifFilter, () => loadNotif())
               <img :src="g.avatar" :alt="g.name" class="avatar" loading="lazy" />
             </template>
             <template #value>
-              <span class="time">{{ shortTime(g.last_time) }}</span>
+              <span class="group-meta">
+                <span class="time">{{ shortTime(g.last_time) }}</span>
+                <span v-if="Number(g.unread) > 0" class="group-badge">{{ g.unread > 99 ? '99+' : g.unread }}</span>
+              </span>
             </template>
           </van-cell>
         </van-cell-group>
@@ -154,11 +172,6 @@ watch(notifFilter, () => loadNotif())
             is-link
             @click="onTapNotif(n)"
           >
-            <template #icon>
-              <van-tag plain :type="notifTypeColor[n.type] || 'primary'" class="type-tag">
-                {{ notifTypeLabel[n.type] || n.type }}
-              </van-tag>
-            </template>
             <template #title>
               <div class="notif-title">
                 <span>{{ n.title }}</span>
@@ -182,21 +195,36 @@ watch(notifFilter, () => loadNotif())
 </template>
 
 <style scoped>
-.message-page { padding-bottom: 24px; }
-.skeleton-list { margin: 12px; background: var(--surface); border-radius: var(--radius-lg); padding: 12px; }
-.group-list { margin-top: 12px; }
-.avatar {
-  width: 44px; height: 44px; border-radius: 8px; object-fit: cover;
-  margin-right: 10px; background: var(--fill-2);
+.message-page { padding-bottom: 24px; background: var(--bg); min-height: 100vh; }
+.msg-head {
+  display: flex; align-items: flex-end; justify-content: space-between;
+  padding: 24px var(--gutter) 18px;
 }
-.time { font-size: 12px; color: var(--text-5); }
+.msg-title { margin: 8px 0 0; font-size: 28px; font-weight: 300; line-height: 1.15; color: var(--text-1); }
+.msg-head__meta { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.12em; color: var(--text-4); padding-bottom: 4px; }
+.message-page :deep(.van-tabs__wrap) { border-bottom: 1px solid var(--border-1); }
+.message-page :deep(.van-tab) { font-size: 11px; letter-spacing: 0.12em; color: var(--text-4); }
+.message-page :deep(.van-tab--active) { color: var(--text-1); }
+.message-page :deep(.van-tabs__line) { width: 18px; height: 1.5px; border-radius: 0; background: var(--text-1); }
+.skeleton-list { margin: 16px var(--gutter); background: var(--surface); padding: 12px; }
+.group-list { margin-top: 0; border-top: 0; }
+.avatar {
+  width: 52px; height: 66px; border-radius: 0; object-fit: cover;
+  margin-right: 14px; background: var(--fill-2);
+}
+.time { font-size: 10px; color: var(--text-5); letter-spacing: 0.04em; }
+.group-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.group-badge {
+  min-width: 16px; height: 16px; padding: 0 5px; border-radius: 8px;
+  background: var(--brand); color: var(--on-brand);
+  font-family: var(--font-mono); font-size: 9px; line-height: 16px; text-align: center;
+}
 
 .notif-head {
   display: flex; align-items: center; padding: 0 12px 6px;
   gap: 8px;
 }
 .notif-head .van-tabs { flex: 1; }
-.type-tag { min-width: 56px; text-align: center; margin-right: 4px; }
 .notif-title {
   display: flex; align-items: center; justify-content: space-between;
   gap: 8px; min-width: 0;

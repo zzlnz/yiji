@@ -1,0 +1,14 @@
+{
+  "name": "yiji-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:api": "node api/test-runner.mjs",
+    "test:acceptance": "node api/acceptance.cjs",
+    "test:e2e": "node e2e/flow-test.mjs",
+    "test:e2e:admin": "node e2e/admin-test.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "26.0.0"
+  }
+}

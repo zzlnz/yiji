@@ -78,19 +78,28 @@ const copyTracking = () => {
   navigator.clipboard?.writeText(t.trackingNo)
   showToast('运单号已复制')
 }
-const mapOrigin = '杭州仓'
-const mapDest = computed(() => {
-  const addr = order.value?.address || ''
-  return addr ? addr.slice(0, 6) : '收货地'
+// 订单进度五节点：已付款 → 已发货 → 运输中 → 派送中 → 已收货
+const SHIP_STAGES = [
+  { key: 'paid', label: '已付款' },
+  { key: 'shipped', label: '已发货' },
+  { key: 'transit', label: '运输中' },
+  { key: 'delivering', label: '派送中' },
+  { key: 'received', label: '已收货' }
+]
+const stageIndex = computed(() => {
+  const status = order.value?.status
+  if (status === 'pending_shipment') return 1
+  if (status === 'pending_receipt') return 3
+  if (['pending_review', 'completed', 'after_sale'].includes(status)) return 4
+  return 0
 })
-const mapReached = computed(() => ['pending_review', 'completed'].includes(order.value?.status))
 
 // 富物流时间轴：节点带状态图标 / 地点 / 时间
 const shipProgress = computed(() => {
   const o = order.value
   if (!o) return { current: '', nodes: [] }
   const fmt = t => (t ? formatTime(t) : '')
-  const shift = (t, sec) => (t ? formatTime(new Date(new Date(t).getTime() + sec * 1000)) : '')
+  const shift = (t, sec) => (t ? formatTime(new Date(new Date(t).getTime() + sec * 1000).toISOString()) : '')
   const nodes = [{ icon: 'orders-o', title: '已下单', desc: '订单提交成功', loc: '衣集', time: fmt(o.created_at), done: true }]
   if (o.status === 'cancelled') {
     nodes.push({ icon: 'close', title: '订单已取消', desc: '库存已退回', loc: '-', time: '', done: true })
@@ -102,7 +111,7 @@ const shipProgress = computed(() => {
   }
   nodes.push({ icon: 'success', title: '已付款', desc: `${PAY_METHOD_TEXT[o.pay_method] || '在线支付'} 支付成功`, loc: '线上支付', time: fmt(o.paid_at), done: true })
   if (shipped.value) {
-    nodes.push({ icon: 'shop', title: '商家已发货', desc: '包裹已打包并交付承运商', loc: '杭州仓', time: shift(o.paid_at, 2 * 3600), done: true })
+    nodes.push({ icon: 'shop', title: '已发货', desc: '包裹已打包并交付承运商', loc: '杭州仓', time: shift(o.paid_at, 2 * 3600), done: true })
     nodes.push({ icon: 'logistics', title: '运输中', desc: '快件已到达分拨中心', loc: '上海转运中心', time: shift(o.paid_at, 8 * 3600), done: true })
   }
   if (o.status === 'pending_receipt') {
@@ -111,8 +120,8 @@ const shipProgress = computed(() => {
   }
   if (['pending_review', 'completed', 'after_sale'].includes(o.status)) {
     nodes.push({ icon: 'location-o', title: '派送中', desc: '快递员已完成派送', loc: '收货城市', time: shift(o.paid_at, 20 * 3600), done: true })
-    nodes.push({ icon: 'success', title: '已签收', desc: '本人签收，感谢你的购买', loc: o.address || '收货地址', time: fmt(o.received_at), done: true })
-    if (o.status === 'pending_review') return { current: '已签收，待评价', nodes }
+    nodes.push({ icon: 'success', title: '已收货', desc: '本人已收货，感谢你的购买', loc: o.address || '收货地址', time: fmt(o.received_at), done: true })
+    if (o.status === 'pending_review') return { current: '已收货，待评价', nodes }
     if (o.status === 'after_sale') {
       nodes.push({ icon: 'service', title: '售后处理中', desc: '客服正在处理你的申请', loc: '-', time: '', done: false })
       return { current: '售后处理中', nodes }
@@ -159,8 +168,9 @@ onMounted(async () => {
     <PageState v-else-if="error" type="error" action-text="重试" @action="fetchOrder" />
     <template v-else-if="order">
       <div class="status-card" :class="order.status">
-        <div class="status-text">{{ orderStatusText[order.status] }}</div>
-        <div class="order-no">订单编号：{{ order.order_no }}</div>
+        <span class="eyebrow">ORDER STATUS</span>
+        <div class="status-text font-display">{{ orderStatusText[order.status] }}</div>
+        <div class="order-no">NO. {{ order.order_no }}</div>
       </div>
 
       <van-cell-group inset class="card">
@@ -212,13 +222,22 @@ onMounted(async () => {
           <van-button size="small" plain @click="copyTracking">复制</van-button>
         </div>
         <div v-if="shipped" class="lmap">
-          <div class="lmap-track">
-            <span class="lmap-dot from"></span>
-            <span class="lmap-line"></span>
-            <span class="lmap-moving" :class="{ reached: mapReached }"><van-icon name="logistics" /></span>
-            <span class="lmap-dot to"></span>
+          <div class="lmap-steps">
+            <span class="lmap-rail"></span>
+            <span class="lmap-rail-fill" :style="{ width: `${stageIndex / (SHIP_STAGES.length - 1) * 80}%` }"></span>
+            <div
+              v-for="(stage, i) in SHIP_STAGES"
+              :key="stage.key"
+              class="lmap-step"
+              :class="{ done: i <= stageIndex, current: i === stageIndex }"
+            >
+              <span class="lmap-node">
+                <van-icon v-if="i === stageIndex" name="logistics" class="lmap-truck" />
+                <span v-else class="lmap-dot"></span>
+              </span>
+              <span class="lmap-label">{{ stage.label }}</span>
+            </div>
           </div>
-          <div class="lmap-cities"><span>{{ mapOrigin }}</span><span>{{ mapDest }}</span></div>
         </div>
         <div class="timeline">
           <div v-for="(n, i) in shipProgress.nodes" :key="i" class="tl-item" :class="{ done: n.done, last: i === shipProgress.nodes.length - 1 }">
@@ -271,7 +290,7 @@ onMounted(async () => {
       <OrderActions ref="actions" @done="fetchOrder" />
     </template>
 
-    <van-popup v-model:show="showInvoice" position="bottom" round aria-label="申请开票">
+    <van-popup v-model:show="showInvoice" position="bottom" aria-label="申请开票">
       <div class="inv-popup">
         <div class="inv-popup-title">申请开票</div>
         <van-field v-model="invTitle" label="发票抬头" placeholder="个人或公司全称" maxlength="100" />
@@ -285,139 +304,295 @@ onMounted(async () => {
 
 <style scoped>
 .order-detail {
-  padding-bottom: 24px;
+  padding-bottom: 32px;
+  background: var(--bg);
+  min-height: 100vh;
 }
 .detail-skeleton {
-  margin: 12px;
+  margin: 16px var(--gutter);
   background: var(--surface);
-  border-radius: var(--radius-lg);
   padding: 16px 12px;
 }
-.steps {
-  padding: 12px 16px 4px;
-}
-.step-title {
-  font-size: 13px;
-  font-weight: 500;
-}
-.step-desc {
-  font-size: 11px;
-  color: var(--text-4);
-  margin-top: 2px;
-}
 .status-card {
-  margin: 12px;
-  border-radius: var(--radius-lg);
-  padding: 20px 16px;
-  color: var(--on-brand);
-  background: var(--brand-gradient);
+  padding: 26px var(--gutter) 22px;
+  border-bottom: 1px solid var(--border-1);
+  background: var(--bg);
+  color: var(--text-1);
 }
-.status-card.completed { background: var(--success-gradient); }
-.status-card.cancelled { background: var(--neutral-gradient); }
-.status-card.after_sale { background: var(--warning-gradient); }
+.status-card.completed,
+.status-card.cancelled,
+.status-card.after_sale { background: var(--bg); }
 .status-text {
-  font-size: 20px;
-  font-weight: 700;
+  margin-top: 10px;
+  font-size: 30px;
+  font-weight: 300;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: var(--text-1);
 }
 .order-no {
-  font-size: 12px;
-  opacity: 0.85;
-  margin-top: 6px;
+  margin-top: 10px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: var(--text-4);
 }
 .card {
-  margin-top: 12px;
+  margin-top: 0;
+  border-top: 1px solid var(--border-1);
+  border-bottom: 1px solid var(--border-1);
 }
+.card + .card { border-top: 0; }
 .goods-card {
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  margin: 12px;
+  background: var(--bg);
+  border-top: 1px solid var(--border-1);
+  border-bottom: 1px solid var(--border-1);
+  margin: 14px 0 0;
   overflow: hidden;
 }
 .goods-item {
   display: flex;
-  gap: 10px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--fill-2);
+  gap: 14px;
+  padding: 16px var(--gutter);
+  border-bottom: 1px solid var(--border-1);
   cursor: pointer;
 }
 .goods-item img {
-  width: 64px;
-  height: 64px;
-  border-radius: var(--radius-sm);
+  width: 72px;
+  height: 90px;
+  border-radius: 0;
   object-fit: cover;
   background: var(--fill-2);
+  flex: 0 0 72px;
 }
-.info {
-  flex: 1;
-  min-width: 0;
-}
-.info .name {
-  font-size: 14px;
-}
-.info .sku {
-  font-size: 12px;
-  color: var(--text-4);
-  margin-top: 2px;
-}
-.info .sub {
-  font-size: 12px;
-  color: var(--text-4);
-  margin-top: 4px;
-}
-:deep(.discount-value) {
-  color: var(--brand);
-}
+.info { flex: 1; min-width: 0; }
+.info .name { font-size: 13px; line-height: 1.5; color: var(--text-1); }
+.info .sku { font-size: 10px; color: var(--text-4); margin-top: 4px; letter-spacing: 0.02em; }
+.info .sub { font-size: 11px; color: var(--text-4); margin-top: 6px; font-variant-numeric: tabular-nums; }
+:deep(.discount-value) { color: var(--brand-deep); }
 .actions {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  margin: 16px 12px;
+  padding: 18px var(--gutter);
+}
+.actions :deep(.van-button) {
+  border-radius: 0;
+  height: 42px;
+  padding: 0 20px;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  border-color: var(--border-2);
+  color: var(--text-2);
+  background: transparent;
+}
+.actions :deep(.van-button--danger) {
+  background: var(--action-solid-bg);
+  border-color: var(--action-solid-bg);
+  color: var(--action-solid-fg);
 }
 .review-item {
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--fill-2);
+  padding: 14px var(--gutter);
+  border-bottom: 1px solid var(--border-1);
 }
 .review-content {
   font-size: 13px;
   color: var(--text-2);
   margin-top: 6px;
-  line-height: 1.5;
+  line-height: 1.6;
 }
 .review-time {
+  font-size: 10px;
+  color: var(--text-5);
+  margin-top: 6px;
+}
+.logistics-card {
+  background: var(--bg);
+  border-top: 1px solid var(--border-1);
+  border-bottom: 1px solid var(--border-1);
+  margin: 14px 0 0;
+  padding: 20px var(--gutter);
+}
+.lg-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.lg-title > span {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 300;
+  color: var(--text-1);
+}
+.lg-current {
+  font-style: normal;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--brand-deep);
+}
+.track-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--fill-2);
+  border-radius: 0;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+.track-text { display: flex; flex-direction: column; gap: 3px; }
+.track-carrier { font-size: 12px; color: var(--text-1); letter-spacing: 0.02em; }
+.track-no { font-size: 10px; color: var(--text-4); font-family: var(--font-mono); letter-spacing: 0.04em; }
+.track-head :deep(.van-button) {
+  border-radius: 0;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  border-color: var(--border-2);
+  color: var(--text-2);
+}
+.lmap {
+  background: var(--fill-2);
+  border-radius: 0;
+  padding: 18px 10px 14px;
+  margin-bottom: 16px;
+}
+.lmap-steps {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.lmap-rail,
+.lmap-rail-fill {
+  position: absolute;
+  top: 12px;
+  left: 10%;
+  height: 1px;
+}
+.lmap-rail {
+  right: 10%;
+  background: var(--border-2);
+}
+.lmap-rail-fill {
+  width: 0;
+  background: var(--brand-deep);
+  transition: width 0.45s ease;
+}
+.lmap-step {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.lmap-node {
+  width: 25px;
+  height: 25px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--fill-2);
+}
+.lmap-dot {
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--border-2);
+  border-radius: 50%;
+  background: var(--fill-2);
+  transition: background 0.3s ease, border-color 0.3s ease;
+}
+.lmap-step.done .lmap-dot {
+  background: var(--brand-deep);
+  border-color: var(--brand-deep);
+}
+.lmap-truck {
+  font-size: 17px;
+  color: var(--brand);
+}
+.lmap-label {
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: var(--text-5);
+  transition: color 0.3s ease;
+}
+.lmap-step.done .lmap-label { color: var(--text-3); }
+.lmap-step.current .lmap-label { color: var(--brand); }
+.timeline { position: relative; margin-top: 4px; }
+.tl-item { display: flex; gap: 12px; position: relative; padding-bottom: 18px; }
+.tl-item:not(.last)::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 22px;
+  bottom: 0;
+  width: 1px;
+  background: var(--border-1);
+}
+.tl-item.done:not(.last)::before { background: var(--brand-soft); }
+.tl-icon {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: transparent;
+  border: 1px solid var(--border-2);
+  color: var(--text-4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 11px;
+  flex: 0 0 21px;
+  z-index: 1;
+}
+.tl-item.done .tl-icon {
+  background: var(--brand-deep);
+  border-color: var(--brand-deep);
+  color: var(--bg);
+}
+.tl-body { flex: 1; min-width: 0; }
+.tl-title { font-size: 12px; color: var(--text-3); }
+.tl-item.done .tl-title { color: var(--text-1); }
+.tl-desc { font-size: 11px; color: var(--text-4); margin-top: 3px; line-height: 1.55; }
+.tl-meta {
+  font-size: 9px;
+  letter-spacing: 0.04em;
   color: var(--text-5);
   margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
 }
-.logistics-card { background: var(--surface); border-radius: var(--radius-lg); margin: 12px; padding: 14px 16px; }
-.lg-title { display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 600; margin-bottom: 10px; }
-.lg-current { font-style: normal; font-size: 12px; font-weight: 500; color: var(--brand); background: var(--brand-soft); padding: 2px 8px; border-radius: var(--radius-round); }
-.track-head { display: flex; align-items: center; justify-content: space-between; background: var(--fill-1); border-radius: var(--radius-md); padding: 8px 12px; margin-bottom: 12px; }
-.track-text { display: flex; flex-direction: column; gap: 2px; }
-.track-carrier { font-size: 13px; font-weight: 600; }
-.track-no { font-size: 11px; color: var(--text-4); font-family: ui-monospace, monospace; }
-.lmap { background: linear-gradient(135deg, #eef6ff, #f5f0ff); border-radius: var(--radius-md); padding: 16px 14px 10px; margin-bottom: 12px; }
-.lmap-track { position: relative; display: flex; align-items: center; height: 26px; }
-.lmap-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--brand); flex: 0 0 10px; }
-.lmap-dot.to { background: var(--success); }
-.lmap-line { flex: 1; height: 2px; background: repeating-linear-gradient(90deg, var(--brand) 0 6px, transparent 6px 12px); margin: 0 6px; }
-.lmap-moving { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; color: var(--brand); box-shadow: 0 2px 6px rgba(0,0,0,.15); font-size: 14px; animation: truckMove 3s ease-in-out infinite alternate; }
-.lmap-moving.reached { left: auto; right: 14px; animation: none; color: var(--success); }
-.lmap-cities { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); margin-top: 6px; }
-@keyframes truckMove { from { left: 14px; } to { left: calc(100% - 38px); } }
-.timeline { position: relative; }
-.tl-item { display: flex; gap: 10px; position: relative; padding-bottom: 14px; }
-.tl-item:not(.last)::before { content: ''; position: absolute; left: 11px; top: 24px; bottom: 0; width: 2px; background: var(--fill-2); }
-.tl-item.done:not(.last)::before { background: var(--brand); }
-.tl-icon { width: 24px; height: 24px; border-radius: 50%; background: var(--fill-2); color: var(--text-4); display: flex; align-items: center; justify-content: center; font-size: 13px; flex: 0 0 24px; z-index: 1; }
-.tl-item.done .tl-icon { background: var(--brand); color: #fff; }
-.tl-body { flex: 1; min-width: 0; }
-.tl-title { font-size: 13px; font-weight: 600; color: var(--text-2); }
-.tl-item.done .tl-title { color: var(--text-1); }
-.tl-desc { font-size: 12px; color: var(--text-4); margin-top: 2px; }
-.tl-meta { font-size: 11px; color: var(--text-5); margin-top: 3px; display: flex; align-items: center; gap: 3px; }
-.tl-meta .van-icon { font-size: 11px; }
-.invoice-block { margin: 12px; border-radius: var(--radius-lg); overflow: hidden; }
-.inv-popup { padding: 8px 4px 16px; }
-.inv-popup-title { font-size: 16px; font-weight: 600; text-align: center; padding: 12px 0; }
-.inv-popup-tip { font-size: 11px; color: var(--text-light); padding: 6px 16px 12px; }
+.tl-meta .van-icon { font-size: 10px; }
+.invoice-block { margin: 0; }
+.inv-popup {
+  background: var(--bg);
+  padding: 8px 0 calc(16px + env(safe-area-inset-bottom));
+}
+.inv-popup-title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 300;
+  padding: 18px var(--gutter) 10px;
+  color: var(--text-1);
+}
+.inv-popup-tip {
+  font-size: 10px;
+  color: var(--text-5);
+  padding: 10px var(--gutter) 14px;
+  line-height: 1.6;
+}
+.inv-popup :deep(.van-button) {
+  margin: 0 var(--gutter);
+  width: calc(100% - var(--gutter) * 2);
+  border-radius: 0;
+  height: 44px;
+  background: var(--action-solid-bg);
+  border-color: var(--action-solid-bg);
+  color: var(--action-solid-fg);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
 </style>

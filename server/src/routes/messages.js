@@ -21,7 +21,16 @@ const cannedReply = text => {
 // 消息群组列表
 router.get('/groups', async (req, res, next) => {
   try {
-    const [rows] = await pool.query('SELECT * FROM message_group ORDER BY last_time DESC, id')
+    // 每个群组的未读数只统计客服发给当前用户、且用户尚未读的消息
+    const [rows] = await pool.query(
+      `SELECT g.*,
+        (SELECT COUNT(*) FROM chat_record cr
+         WHERE cr.user_id = ? AND cr.group_id = g.id
+           AND cr.sender = 'service' AND cr.is_read = 0) AS unread
+       FROM message_group g
+       ORDER BY g.last_time DESC, g.id`,
+      [req.user.id]
+    )
     ok(res, rows)
   } catch (e) { next(e) }
 })
@@ -38,10 +47,16 @@ router.get('/:groupId', async (req, res, next) => {
     if (!records.length) {
       const welcome = `您好，欢迎光临「${groups[0].name}」，客服在线，请问有什么可以帮您？`
       const [result] = await pool.query(
-        'INSERT INTO chat_record (user_id, group_id, sender, content) VALUES (?, ?, ?, ?)',
-        [req.user.id, req.params.groupId, 'service', welcome]
+        'INSERT INTO chat_record (user_id, group_id, sender, content, is_read) VALUES (?, ?, ?, ?, ?)',
+        [req.user.id, req.params.groupId, 'service', welcome, 1]
       )
-      records = [{ id: result.insertId, user_id: req.user.id, group_id: Number(req.params.groupId), sender: 'service', content: welcome, created_at: new Date() }]
+      records = [{ id: result.insertId, user_id: req.user.id, group_id: Number(req.params.groupId), sender: 'service', content: welcome, is_read: 1, created_at: new Date() }]
+    } else {
+      // 用户打开会话即视为读完客服消息，下一次群组列表不再计入未读
+      await pool.query(
+        "UPDATE chat_record SET is_read = 1 WHERE user_id = ? AND group_id = ? AND sender = 'service'",
+        [req.user.id, req.params.groupId]
+      )
     }
     ok(res, { group: groups[0], records })
   } catch (e) { next(e) }
@@ -61,9 +76,10 @@ router.post('/:groupId', async (req, res, next) => {
       [req.user.id, req.params.groupId, 'user', content.trim()]
     )
     const reply = cannedReply(content)
+    // 自动回复会立即出现在用户当前聊天窗口，直接标记为已读，避免用户自己发消息后出现红点
     const [replyResult] = await pool.query(
-      'INSERT INTO chat_record (user_id, group_id, sender, content) VALUES (?, ?, ?, ?)',
-      [req.user.id, req.params.groupId, 'service', reply]
+      'INSERT INTO chat_record (user_id, group_id, sender, content, is_read) VALUES (?, ?, ?, ?, ?)',
+      [req.user.id, req.params.groupId, 'service', reply, 1]
     )
     await pool.query('UPDATE message_group SET last_content = ?, last_time = NOW() WHERE id = ?',
       [reply, req.params.groupId])

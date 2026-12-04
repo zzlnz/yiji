@@ -3,16 +3,138 @@ import bcrypt from 'bcryptjs'
 import { pool } from '../db.js'
 import { authRequired, requireRole } from '../middleware/auth.js'
 import { parseSpecGroups } from '../utils/sku.js'
-import { changePoints } from '../utils/wallet.js'
+import { changePoints, changeBalance } from '../utils/wallet.js'
 
 const router = Router()
 router.use(authRequired('admin'))
+
+// ---------- 只读接口权限矩阵：菜单、路由、接口共用一套角色 ----------
+const READ_ROLES = {
+  dashboard: ['admin', 'operator', 'service', 'readonly'],
+  categories: ['admin', 'operator'],
+  products: ['admin', 'operator'],
+  orders: ['admin', 'operator', 'service', 'readonly'],
+  'after-sales': ['admin', 'operator', 'service'],
+  users: ['admin', 'operator'],
+  coupons: ['admin', 'operator'],
+  seckill: ['admin', 'operator'],
+  banners: ['admin', 'operator'],
+  articles: ['admin', 'operator'],
+  topics: ['admin', 'operator'],
+  reviews: ['admin', 'operator'],
+  invoices: ['admin', 'operator'],
+  admins: ['admin'],
+  logs: ['admin'],
+  chat: ['admin', 'service'],
+  'quick-replies': ['admin', 'service']
+}
+router.use((req, res, next) => {
+  if (req.method !== 'GET') return next()
+  const key = req.path.split('/').filter(Boolean)[0]
+  const roles = READ_ROLES[key]
+  if (roles && !roles.includes(req.user.role)) return fail(res, '无权访问该模块', 403)
+  next()
+})
+
+// ---------- 写操作审计兜底：未显式 logAction 的成功写请求自动落日志 ----------
+const auditActionOf = req => {
+  const p = req.path
+  const m = req.method
+  if (p === '/products/batch' && m === 'POST') return 'batch_products'
+  if (p === '/products' && m === 'POST') return 'create_product'
+  if (p.startsWith('/products/') && m === 'PUT') return 'update_product'
+  if (p.startsWith('/products/') && m === 'DELETE') return 'delete_product'
+  if (p === '/categories' && m === 'POST') return 'create_category'
+  if (p.startsWith('/categories/') && m === 'PUT') return 'update_category'
+  if (p.startsWith('/categories/') && m === 'DELETE') return 'delete_category'
+  if (p.startsWith('/orders/') && p.endsWith('/refund')) return 'refund_order'
+  if (p.startsWith('/orders/') && p.endsWith('/close')) return 'close_order'
+  if (p.startsWith('/orders/') && p.endsWith('/tracking')) return 'update_order_tracking'
+  if (p.startsWith('/after-sales/') && p.endsWith('/approve')) return 'approve_after_sale'
+  if (p.startsWith('/after-sales/') && p.endsWith('/reject')) return 'reject_after_sale'
+  if (p === '/coupons' && m === 'POST') return 'create_coupon'
+  if (p.startsWith('/coupons/') && p.endsWith('/grant')) return 'grant_coupon'
+  if (p.startsWith('/coupons/') && p.endsWith('/status')) return 'update_coupon_status'
+  if (p.startsWith('/coupons/') && m === 'PUT') return 'update_coupon'
+  if (p.startsWith('/coupons/') && m === 'DELETE') return 'delete_coupon'
+  if (p === '/seckill' && m === 'POST') return 'create_seckill'
+  if (p.startsWith('/seckill/') && p.endsWith('/status')) return 'update_seckill_status'
+  if (p.startsWith('/seckill/') && m === 'PUT') return 'update_seckill'
+  if (p.startsWith('/seckill/') && m === 'DELETE') return 'delete_seckill'
+  if (p.startsWith('/users/') && p.endsWith('/status')) return 'update_user_status'
+  if (p.startsWith('/users/') && p.endsWith('/reset-password')) return 'reset_user_password'
+  if (p.startsWith('/reviews/') && p.endsWith('/status')) return 'update_review_status'
+  if (p.startsWith('/reviews/') && p.endsWith('/reply')) return 'reply_review'
+  if (p.startsWith('/reviews/') && p.endsWith('/essence')) return 'update_review_essence'
+  if (p.startsWith('/reviews/') && m === 'DELETE') return 'delete_review'
+  if (p.startsWith('/chat/') && p.endsWith('/read')) return 'read_chat'
+  if (p.startsWith('/chat/') && m === 'POST') return 'reply_chat'
+  if (p === '/quick-replies' && m === 'POST') return 'create_quick_reply'
+  if (p.startsWith('/quick-replies/') && m === 'PUT') return 'update_quick_reply'
+  if (p.startsWith('/quick-replies/') && m === 'DELETE') return 'delete_quick_reply'
+  if (p === '/banners' && m === 'POST') return 'create_banner'
+  if (p.startsWith('/banners/') && p.endsWith('/status')) return 'update_banner_status'
+  if (p.startsWith('/banners/') && m === 'PUT') return 'update_banner'
+  if (p.startsWith('/banners/') && m === 'DELETE') return 'delete_banner'
+  if (p === '/articles' && m === 'POST') return 'create_article'
+  if (p.startsWith('/articles/') && p.endsWith('/status')) return 'update_article_status'
+  if (p.startsWith('/articles/') && m === 'PUT') return 'update_article'
+  if (p.startsWith('/articles/') && m === 'DELETE') return 'delete_article'
+  if (p === '/topics' && m === 'POST') return 'create_topic'
+  if (p.startsWith('/topics/') && p.endsWith('/status')) return 'update_topic_status'
+  if (p.startsWith('/topics/') && m === 'PUT') return 'update_topic'
+  if (p.startsWith('/topics/') && m === 'DELETE') return 'delete_topic'
+  if (p.startsWith('/invoices/') && m === 'PUT') return 'issue_invoice'
+  if (p.startsWith('/admins/') && p.endsWith('/role')) return 'update_admin_role'
+  if (p === '/profile' && m === 'PUT') return 'update_profile'
+  if (p === '/password' && m === 'PUT') return 'change_password'
+  return `admin_${m.toLowerCase()}`
+}
+
+const SENSITIVE_KEY = /password|pwd|token|secret|authorization/i
+const redactAuditValue = (value, depth = 0) => {
+  if (depth > 4) return '[max-depth]'
+  if (typeof value === 'string') return value.length > 500 ? value.slice(0, 500) + '…' : value
+  if (Array.isArray(value)) return value.map(v => redactAuditValue(v, depth + 1))
+  if (!value || typeof value !== 'object') return value
+  const clean = {}
+  for (const [k, v] of Object.entries(value)) {
+    clean[k] = SENSITIVE_KEY.test(k) ? '[redacted]' : redactAuditValue(v, depth + 1)
+  }
+  return clean
+}
+const auditDetail = body => {
+  if (!body || typeof body !== 'object') return null
+  return JSON.stringify(redactAuditValue(body)).slice(0, 2000)
+}
+
+router.use((req, res, next) => {
+  if (req.method === 'GET') return next()
+  res.on('finish', () => {
+    if (res.statusCode >= 400 || req._audited) return
+    const parts = req.path.split('/').filter(Boolean)
+    const id = parts[1] && /^\d+$/.test(parts[1]) ? `#${parts[1]}` : ''
+    pool.query(
+      'INSERT INTO admin_log (admin_id, admin_name, action, target, detail, ip) VALUES (?, ?, ?, ?, ?, ?)',
+      [
+        req.user.id,
+        req.user.username,
+        auditActionOf(req).slice(0, 80),
+        `${parts[0] || 'admin'}${id}`.slice(0, 100),
+        auditDetail(req.body),
+        (req.headers['x-forwarded-for'] || req.ip || '').slice(0, 40)
+      ]
+    ).catch(e => console.warn('[admin-log]', e.message))
+  })
+  next()
+})
 
 const ok = (res, data) => res.json({ code: 0, message: 'ok', data })
 const fail = (res, message, status = 400) => res.status(status).json({ code: status, message })
 
 // 操作日志辅助：admin 关键操作后调用 logAction(req, 'action', 'target', { detail })
 const logAction = async (req, action, target = '', detail = null) => {
+  req._audited = true
   try {
     await pool.query(
       'INSERT INTO admin_log (admin_id, admin_name, action, target, detail, ip) VALUES (?, ?, ?, ?, ?, ?)',
@@ -21,7 +143,7 @@ const logAction = async (req, action, target = '', detail = null) => {
         req.user.username,
         action.slice(0, 80),
         String(target || '').slice(0, 100),
-        detail ? JSON.stringify(detail).slice(0, 2000) : null,
+        detail ? JSON.stringify(redactAuditValue(detail)).slice(0, 2000) : null,
         (req.headers['x-forwarded-for'] || req.ip || '').slice(0, 40)
       ]
     )
@@ -287,20 +409,105 @@ router.delete('/products/:id', requireRole(['admin', 'operator']), async (req, r
 
 /* ---------- 订单管理 ---------- */
 
+const ORDER_STATUS_LABELS = {
+  pending_payment: '待付款',
+  pending_receipt: '待收货',
+  pending_review: '待评价',
+  completed: '已完成',
+  after_sale: '售后中',
+  cancelled: '已取消'
+}
+
+const buildOrderWhere = query => {
+  const { status, keyword, month, startDate, endDate } = query
+  const where = []
+  const params = []
+  if (status) { where.push('o.status = ?'); params.push(status) }
+  if (keyword) {
+    where.push('(o.order_no LIKE ? OR o.receiver LIKE ? OR u.phone LIKE ?)')
+    params.push(`%${keyword}%`, `%${keyword}%`, `%${keyword}%`)
+  }
+  if (month && /^\d{4}-\d{2}$/.test(month)) { where.push("DATE_FORMAT(o.created_at, '%Y-%m') = ?"); params.push(month) }
+  if (startDate && /^\d{4}-\d{2}-\d{2}$/.test(startDate)) { where.push('o.created_at >= ?'); params.push(`${startDate} 00:00:00`) }
+  if (endDate && /^\d{4}-\d{2}-\d{2}$/.test(endDate)) { where.push('o.created_at < DATE_ADD(?, INTERVAL 1 DAY)'); params.push(endDate) }
+  return { whereSql: where.length ? 'WHERE ' + where.join(' AND ') : '', params }
+}
+
+// 订单状态统计 + 今日成交；用于页签和首页待办
+router.get('/orders/stats', async (req, res, next) => {
+  try {
+    const { whereSql, params } = buildOrderWhere(req.query)
+    const [rows] = await pool.query(
+      `SELECT o.status, COUNT(*) AS total, COALESCE(SUM(o.total_amount), 0) AS amount
+       FROM orders o LEFT JOIN user u ON u.id = o.user_id
+       ${whereSql} GROUP BY o.status`,
+      params
+    )
+    const counts = Object.fromEntries(Object.keys(ORDER_STATUS_LABELS).map(k => [k, 0]))
+    let total = 0
+    let amount = 0
+    for (const r of rows) {
+      counts[r.status] = Number(r.total) || 0
+      total += Number(r.total) || 0
+      amount += Number(r.amount) || 0
+    }
+    const [[today]] = await pool.query(
+      `SELECT COUNT(*) AS total, COALESCE(SUM(o.total_amount), 0) AS amount
+       FROM orders o LEFT JOIN user u ON u.id = o.user_id
+       ${whereSql ? whereSql + ' AND ' : 'WHERE '} o.paid_at >= CURDATE() AND o.paid_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY)
+       AND o.status NOT IN ('cancelled', 'pending_payment')`,
+      params
+    )
+    ok(res, {
+      counts,
+      total,
+      amount,
+      todayOrders: Number(today.total) || 0,
+      todayAmount: Number(today.amount) || 0
+    })
+  } catch (e) { next(e) }
+})
+
+// 导出当前筛选订单；客户端带 token 下载
+router.get('/orders/export', requireRole(['admin', 'operator']), async (req, res, next) => {
+  try {
+    const { whereSql, params } = buildOrderWhere(req.query)
+    const [rows] = await pool.query(
+      `SELECT o.order_no, o.created_at, o.paid_at, o.status, o.total_amount, o.pay_method,
+              o.receiver, o.address, o.carrier, o.tracking_no, o.remark, u.nickname AS userNickname, u.phone AS userPhone
+       FROM orders o LEFT JOIN user u ON u.id = o.user_id
+       ${whereSql} ORDER BY o.id DESC LIMIT 5000`,
+      params
+    )
+    const csvCell = v => `"${String(v ?? '').replace(/"/g, '""')}"`
+    const fmtTime = v => v ? new Date(v).toLocaleString('sv-SE', { hour12: false }) : ''
+    const payLabel = { weixin: '微信支付', alipay: '支付宝', balance: '余额支付', cod: '货到付款' }
+    const head = ['订单号', '下单时间', '支付时间', '状态', '实付金额', '支付方式', '收货人', '收货地址', '承运商', '运单号', '买家备注', '用户昵称', '用户手机']
+    const lines = [head.map(csvCell).join(',')]
+    for (const r of rows) {
+      lines.push([
+        r.order_no, fmtTime(r.created_at), fmtTime(r.paid_at), ORDER_STATUS_LABELS[r.status] || r.status, r.total_amount,
+        payLabel[r.pay_method] || r.pay_method, r.receiver, r.address, r.carrier, r.tracking_no, r.remark, r.userNickname, r.userPhone
+      ].map(csvCell).join(','))
+    }
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8')
+    res.setHeader('Content-Disposition', `attachment; filename="orders-${Date.now()}.csv"`)
+    res.send('\ufeff' + lines.join('\n'))
+  } catch (e) { next(e) }
+})
+
 router.get('/orders', async (req, res, next) => {
   try {
-    const { status, keyword, month, page = 1, pageSize = 10 } = req.query
-    const where = []
-    const params = []
-    if (status) { where.push('o.status = ?'); params.push(status) }
-    if (keyword) { where.push('(o.order_no LIKE ? OR o.receiver LIKE ?)'); params.push(`%${keyword}%`, `%${keyword}%`) }
-    if (month && /^\d{4}-\d{2}$/.test(month)) { where.push("DATE_FORMAT(o.created_at, '%Y-%m') = ?"); params.push(month) }
-    const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : ''
+    const { status, keyword, month, startDate, endDate, page = 1, pageSize = 10 } = req.query
+    const { whereSql, params } = buildOrderWhere({ status, keyword, month, startDate, endDate })
     const p = Math.max(1, Number(page) || 1)
     const size = Math.min(100, Math.max(1, Number(pageSize) || 10))
-    const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM orders o ${whereSql}`, params)
+    const [[{ total }]] = await pool.query(
+      `SELECT COUNT(*) AS total FROM orders o LEFT JOIN user u ON u.id = o.user_id ${whereSql}`,
+      params
+    )
     const [orders] = await pool.query(
-      `SELECT o.*, u.nickname AS userNickname FROM orders o
+      `SELECT o.*, u.nickname AS userNickname, u.phone AS userPhone FROM orders o
        LEFT JOIN user u ON u.id = o.user_id
        ${whereSql} ORDER BY o.id DESC LIMIT ? OFFSET ?`,
       [...params, size, (p - 1) * size]
@@ -347,7 +554,7 @@ router.post('/orders/:id/refund', requireRole(['admin', 'operator']), async (req
       await changePoints(conn, orders[0].user_id, -Number(orders[0].points_earned), 'refund', '售后退款扣回积分', Number(req.params.id))
       await conn.query('UPDATE orders SET points_earned = 0 WHERE id = ?', [req.params.id])
     }
-    await conn.query('UPDATE after_sale SET status = ?, handled_at = NOW() WHERE id = ?', ['done', sales[0].id])
+    await conn.query('UPDATE after_sale SET status = ?, handled_at = NOW() WHERE id = ?', ['completed', sales[0].id])
     await conn.query('UPDATE orders SET status = ? WHERE id = ?', ['completed', req.params.id])
     await conn.commit()
     ok(res, { id: Number(req.params.id), status: 'completed' })
@@ -357,6 +564,61 @@ router.post('/orders/:id/refund', requireRole(['admin', 'operator']), async (req
   } finally {
     conn.release()
   }
+})
+
+// 关闭待付款订单：后台处理异常单，事务回滚库存/积分/余额
+router.post('/orders/:id/close', requireRole(['admin', 'operator']), async (req, res, next) => {
+  const conn = await pool.getConnection()
+  try {
+    const [orders] = await conn.query('SELECT * FROM orders WHERE id = ? FOR UPDATE', [req.params.id])
+    if (!orders.length) return fail(res, '订单不存在', 404)
+    const order = orders[0]
+    if (order.status !== 'pending_payment') return fail(res, '仅待付款订单可关闭')
+    const [items] = await conn.query('SELECT * FROM order_item WHERE order_id = ?', [req.params.id])
+    await conn.beginTransaction()
+    const isSeckillOrder = !!order.seckill_id
+    for (const it of items) {
+      if (isSeckillOrder) {
+        await conn.query('UPDATE seckill SET sold = GREATEST(sold - ?, 0) WHERE id = ?', [it.quantity, order.seckill_id])
+        await conn.query('UPDATE product SET sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.product_id])
+      } else {
+        if (it.sku_id > 0) {
+          await conn.query('UPDATE product_sku SET stock = stock + ? WHERE id = ?', [it.quantity, it.sku_id])
+        }
+        await conn.query('UPDATE product SET stock = stock + ?, sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.quantity, it.product_id])
+      }
+    }
+    if (Number(order.points_used) > 0) {
+      await changePoints(conn, order.user_id, Number(order.points_used), 'refund', '后台关闭订单退回积分', Number(req.params.id))
+    }
+    if (Number(order.balance_used) > 0) {
+      await changeBalance(conn, order.user_id, Number(order.balance_used), 'refund', '后台关闭订单退回余额', Number(req.params.id))
+    }
+    await conn.query('UPDATE orders SET status = ? WHERE id = ?', ['cancelled', req.params.id])
+    await conn.commit()
+    ok(res, { id: Number(req.params.id), status: 'cancelled' })
+  } catch (e) {
+    await conn.rollback().catch(() => {})
+    next(e)
+  } finally {
+    conn.release()
+  }
+})
+
+// 修正 / 补录物流信息
+router.put('/orders/:id/tracking', requireRole(['admin', 'operator']), async (req, res, next) => {
+  try {
+    const carrier = String(req.body?.carrier || '').trim().slice(0, 50)
+    const trackingNo = String(req.body?.trackingNo || '').trim().slice(0, 80)
+    if (!carrier || !trackingNo) return fail(res, '承运商和运单号不能为空')
+    const [orders] = await pool.query('SELECT id, status FROM orders WHERE id = ?', [req.params.id])
+    if (!orders.length) return fail(res, '订单不存在', 404)
+    if (!['pending_receipt', 'pending_review', 'completed', 'after_sale'].includes(orders[0].status)) {
+      return fail(res, '当前订单状态不允许修改物流')
+    }
+    await pool.query('UPDATE orders SET carrier = ?, tracking_no = ? WHERE id = ?', [carrier, trackingNo, req.params.id])
+    ok(res, { id: Number(req.params.id), carrier, trackingNo })
+  } catch (e) { next(e) }
 })
 
 /* ---------- 售后管理 ---------- */
@@ -497,10 +759,14 @@ function parseCoupon(body) {
 // 券列表：含领取/使用统计，支持类型筛选 + 分页
 router.get('/coupons', async (req, res, next) => {
   try {
-    const { type, page = 1, pageSize = 10 } = req.query
+    const { type, keyword = '', page = 1, pageSize = 10 } = req.query
     const where = []
     const params = []
     if (type) { where.push('c.type = ?'); params.push(type) }
+    if (keyword) {
+      where.push('(c.name LIKE ? OR c.description LIKE ?)')
+      params.push(`%${keyword}%`, `%${keyword}%`)
+    }
     const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : ''
     const p = Math.max(1, Number(page) || 1)
     const size = Math.min(100, Math.max(1, Number(pageSize) || 10))
@@ -867,6 +1133,9 @@ router.post('/chat/:userId', requireRole(['admin', 'service']), async (req, res,
       'INSERT INTO chat_record (user_id, group_id, sender, content, is_read) VALUES (?, ?, ?, ?, ?)',
       [uid, groupId, 'service', content.slice(0, 500), 0]
     )
+    // 同步群组摘要，用户消息列表才能看到最新回复并置顶
+    await pool.query('UPDATE message_group SET last_content = ?, last_time = NOW() WHERE id = ?',
+      [content.slice(0, 255), groupId])
     await pool.query("UPDATE chat_record SET is_read = 1 WHERE user_id = ? AND sender = 'user'", [uid])
     const [[row]] = await pool.query('SELECT * FROM chat_record WHERE id = ?', [r.insertId])
     ok(res, row)
@@ -1190,16 +1459,39 @@ router.get('/logs', async (req, res, next) => {
     const ps = Math.min(100, Math.max(1, Number(pageSize) || 20))
     const offset = (p - 1) * ps
 
-    let sql = 'SELECT id, admin_id, admin_name, action, target, detail, ip, created_at FROM admin_log WHERE 1=1'
+    let sql = `SELECT l.id, l.admin_id, l.admin_name, COALESCE(u.role, '') AS role,
+      l.action, l.target, l.detail, l.ip, l.created_at
+      FROM admin_log l LEFT JOIN admin_user u ON u.id = l.admin_id WHERE 1=1`
     const params = []
-    if (action) { sql += ' AND action LIKE ?'; params.push(`%${action}%`) }
-    if (keyword) { sql += ' AND (admin_name LIKE ? OR target LIKE ?)'; params.push(`%${keyword}%`, `%${keyword}%`) }
-    sql += ' ORDER BY id DESC LIMIT ? OFFSET ?'
+    if (action) { sql += ' AND l.action LIKE ?'; params.push(`%${action}%`) }
+    if (keyword) { sql += ' AND (l.admin_name LIKE ? OR l.target LIKE ?)'; params.push(`%${keyword}%`, `%${keyword}%`) }
+    sql += ' ORDER BY l.id DESC LIMIT ? OFFSET ?'
     params.push(ps, offset)
 
+    let countSql = 'SELECT COUNT(*) AS total FROM admin_log l WHERE 1=1'
+    const countParams = []
+    if (action) { countSql += ' AND l.action LIKE ?'; countParams.push(`%${action}%`) }
+    if (keyword) { countSql += ' AND (l.admin_name LIKE ? OR l.target LIKE ?)'; countParams.push(`%${keyword}%`, `%${keyword}%`) }
+
     const [list] = await pool.query(sql, params)
-    const [[{ total }]] = await pool.query(sql.replace(/SELECT .* FROM/, 'SELECT COUNT(*) AS total FROM').replace(/\s+ORDER BY.*$/, ''), params.slice(0, -2))
+    const [[{ total }]] = await pool.query(countSql, countParams)
     ok(res, { list, total, page: p, pageSize: ps })
+  } catch (e) { next(e) }
+})
+
+// 全量导出：复用列表筛选，最多 10000 条，前端统一转中文表头后 Blob 下载
+router.get('/logs/export', async (req, res, next) => {
+  try {
+    const { action = '', keyword = '' } = req.query
+    let sql = `SELECT l.id, l.admin_id, l.admin_name, COALESCE(u.role, '') AS role,
+      l.action, l.target, l.detail, l.ip, l.created_at
+      FROM admin_log l LEFT JOIN admin_user u ON u.id = l.admin_id WHERE 1=1`
+    const params = []
+    if (action) { sql += ' AND l.action LIKE ?'; params.push(`%${action}%`) }
+    if (keyword) { sql += ' AND (l.admin_name LIKE ? OR l.target LIKE ?)'; params.push(`%${keyword}%`, `%${keyword}%`) }
+    sql += ' ORDER BY l.id DESC LIMIT 10000'
+    const [list] = await pool.query(sql, params)
+    ok(res, { list, total: list.length, limit: 10000 })
   } catch (e) { next(e) }
 })
 

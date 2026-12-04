@@ -18,29 +18,108 @@ const open = id => router.push(`/topics/${id}`)
 <template>
   <div class="topic-list">
     <van-nav-bar title="专题活动" left-arrow @click-left="router.back()" />
+
+    <header class="page-head">
+      <p class="eyebrow">STORIES / 专题</p>
+      <h1 class="page-title">专题活动</h1>
+      <p class="page-sub">以面料与季节为线索的编辑企划。</p>
+    </header>
+
     <van-loading v-if="loading" class="loading" />
-    <PageState v-else-if="!list.length" scene="topic" text="暂无专题活动" />
+    <p v-else-if="!list.length" class="empty">暂无专题活动</p>
     <div v-else class="list">
-      <div v-for="t in list" :key="t.id" class="card" :class="`skin-${t.skin || 'default'}`" @click="open(t.id)">
-        <img :src="t.cover" class="cover" loading="lazy" decoding="async" />
-        <div class="overlay">
-          <div class="title">{{ t.title }}</div>
-          <div class="subtitle">{{ t.subtitle }}</div>
-        </div>
-      </div>
+      <article v-for="(t, i) in list" :key="t.id" class="card" @click="open(t.id)">
+        <div class="media"><img :src="t.cover" class="cover" loading="lazy" decoding="async" /></div>
+        <p class="index">{{ String(i + 1).padStart(2, '0') }} / STORY</p>
+        <h2 class="title">{{ t.title }}</h2>
+        <p v-if="t.subtitle" class="subtitle">{{ t.subtitle }}</p>
+        <span class="more">查看专题</span>
+      </article>
     </div>
   </div>
 </template>
 
 <style scoped>
-.topic-list { min-height: 100vh; background: var(--bg-page); padding-bottom: 24px; }
+.topic-list {
+  min-height: 100vh;
+  background: var(--bg);
+  padding-bottom: 40px;
+}
+.page-head { padding: 22px var(--gutter) 18px; }
+.eyebrow {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: .24em;
+  color: var(--text-4);
+}
+.page-title {
+  margin: 8px 0 0;
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 400;
+  color: var(--text-1);
+}
+.page-sub {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--text-4);
+}
 .loading { display: block; text-align: center; padding: 60px 0; }
-.list { padding: 12px; display: flex; flex-direction: column; gap: 14px; }
-.card { position: relative; border-radius: 14px; overflow: hidden; aspect-ratio: 16 / 7; box-shadow: 0 4px 14px rgba(0,0,0,0.1); }
-.cover { width: 100%; height: 100%; object-fit: cover; }
-.overlay { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 16px;
-  background: linear-gradient(to top, rgba(0,0,0,0.62), rgba(0,0,0,0) 55%); }
-.title { color: #fff; font-size: 20px; font-weight: 700; }
-.subtitle { color: rgba(255,255,255,0.9); font-size: 13px; margin-top: 4px; }
-.card.skin-spring { border: 2px solid var(--brand-light); }
+.empty {
+  padding: 80px 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-4);
+}
+.list { padding: 0 var(--gutter); }
+.card {
+  padding: 22px 0 24px;
+  border-top: 1px solid var(--border-1);
+  cursor: pointer;
+}
+.card:first-child { border-top: 1px solid var(--text-1); }
+.media {
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: var(--fill-2);
+}
+.cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform var(--duration-slow) var(--ease-out);
+}
+.card:active .cover { transform: scale(1.02); }
+.index {
+  margin: 14px 0 0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: .16em;
+  color: var(--brand-deep);
+}
+.title {
+  margin: 8px 0 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 1.25;
+  color: var(--text-1);
+}
+.subtitle {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-3);
+}
+.more {
+  display: inline-block;
+  margin-top: 12px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--text-1);
+  font-size: 10px;
+  letter-spacing: .08em;
+  color: var(--text-1);
+}
 </style>

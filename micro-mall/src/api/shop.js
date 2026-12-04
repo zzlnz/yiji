@@ -109,6 +109,7 @@ export const getBrands = () => request.get('/brands')
 // 商品问答（问大家）
 export const getProductQA = id => request.get(`/products/${id}/qa`)
 export const askQuestion = (id, question) => request.post(`/products/${id}/qa`, { question })
+export const replyQuestion = (id, qaId, content) => request.post(`/products/${id}/qa/${qaId}/replies`, { content })
 
 // 系统通知（t21 通知中心）
 export const getNotifications = params => request.get('/notifications', { params })

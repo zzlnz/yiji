@@ -52,7 +52,7 @@ const btnDisabled = c => !c.canReceive
 
 <template>
   <div class="coupon-center">
-    <van-nav-bar title="领券中心" left-arrow fixed placeholder @click-left="router.back()" />
+    <van-nav-bar title="领券" left-arrow fixed placeholder @click-left="router.back()" />
     <div class="tip">新人专享、满减、折扣等优惠券免费领取，下单时自动抵扣</div>
 
     <van-skeleton v-if="loading" title :row="3" class="skeleton" />
@@ -60,7 +60,7 @@ const btnDisabled = c => !c.canReceive
     <PageState v-else-if="!list.length" scene="coupons" description="暂无可领取的优惠券" />
 
     <div v-else class="list stagger">
-      <div v-for="(c, i) in list" :key="c.id" class="coupon" :style="{ '--i': i }">
+      <div v-for="(c, i) in list" :key="c.id" class="coupon ed-ticket" :style="{ '--i': i }">
         <div class="left" :class="c.type">
           <div v-if="c.type === 'discount'" class="amount">{{ (Number(c.discount) * 10).toFixed(1) }}<span class="symbol">折</span></div>
           <div v-else class="amount"><span class="symbol">¥</span>{{ Number(c.amount) }}</div>
@@ -78,7 +78,7 @@ const btnDisabled = c => !c.canReceive
         </div>
         <div class="action">
           <van-button
-            size="small" round type="danger" plain
+            size="small" type="danger" plain
             :loading="receiving === c.id"
             :disabled="btnDisabled(c)"
             @click="doReceive(c)"
@@ -90,50 +90,73 @@ const btnDisabled = c => !c.canReceive
 </template>
 
 <style scoped>
-.coupon-center { padding-bottom: 24px; }
+.coupon-center { padding-bottom: 32px; background: var(--bg); min-height: 100vh; }
 .tip {
-  margin: 12px;
-  font-size: 12px;
+  margin: 0 var(--gutter);
+  padding: 14px 0 16px;
+  font-size: 11px;
+  line-height: 1.7;
+  letter-spacing: 0.02em;
   color: var(--text-4);
-  background: var(--brand-soft);
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
+  border-bottom: 1px solid var(--border-1);
 }
 .skeleton {
-  margin: 12px;
+  margin: 16px var(--gutter);
   background: var(--surface);
-  border-radius: var(--radius-md);
   padding: 16px 12px;
 }
-.list { margin: 12px; }
+.list { margin: 0 var(--gutter); }
 .coupon {
   position: relative;
   display: flex;
-  align-items: center;
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  margin-bottom: 10px;
-  overflow: hidden;
+  align-items: stretch;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-1);
+  padding: 20px 0;
+  gap: 16px;
 }
 .left {
-  width: 110px;
+  width: 96px;
   flex-shrink: 0;
-  text-align: center;
-  padding: 18px 8px;
-  color: var(--on-brand);
-  background: var(--brand-gradient);
+  text-align: left;
+  padding: 2px 14px 2px 0;
+  color: var(--brand-deep);
+  background: transparent;
+  border-right: 1px dashed var(--border-2);
 }
-.left.discount { background: linear-gradient(135deg, #ff7e5f, #feb47b); }
-.left.no_threshold { background: linear-gradient(135deg, #43e97b, #38f9d7); }
-.left.category { background: linear-gradient(135deg, #667eea, #764ba2); }
-.left.new_user { background: linear-gradient(135deg, #ff6a00, #ee0979); }
-.amount { font-size: 28px; font-weight: 700; line-height: 1.1; }
-.symbol { font-size: 14px; margin-right: 2px; }
-.cond { font-size: 11px; opacity: 0.92; margin-top: 4px; }
-.right { flex: 1; min-width: 0; padding: 14px 12px; }
+.left.discount,
+.left.no_threshold,
+.left.category,
+.left.new_user { background: transparent; }
+.amount {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--brand-deep);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.symbol { font-size: 13px; margin-right: 2px; }
+.cond { font-size: 10px; letter-spacing: 0.04em; color: var(--text-4); margin-top: 8px; }
+.right { flex: 1; min-width: 0; padding: 2px 0; display: flex; flex-direction: column; }
 .name-row { display: flex; align-items: center; gap: 6px; }
-.name { font-size: 15px; font-weight: 600; }
-.desc { font-size: 11px; color: var(--text-4); margin-top: 2px; }
-.stock { font-size: 11px; color: var(--text-5); margin-top: 4px; }
-.action { padding-right: 12px; flex-shrink: 0; }
+.name { font-size: 14px; letter-spacing: 0.02em; color: var(--text-1); }
+.desc { font-size: 11px; color: var(--text-4); margin-top: 4px; line-height: 1.55; }
+.stock { font-size: 10px; color: var(--text-5); margin-top: auto; padding-top: 8px; letter-spacing: 0.04em; }
+.action { padding: 0 0 0 8px; display: flex; align-items: center; flex-shrink: 0; }
+.action :deep(.van-button) {
+  border-radius: 0;
+  border-color: var(--text-1);
+  color: var(--text-1);
+  background: transparent;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+.action :deep(.van-button--disabled) {
+  border-color: var(--border-2);
+  color: var(--text-5);
+}
 </style>

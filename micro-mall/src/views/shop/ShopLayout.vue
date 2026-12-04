@@ -1,80 +1,79 @@
 <script setup>
-import { computed, onMounted, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useCartStore } from '@/stores/cart'
 import { useUserStore } from '@/stores/user'
 import { useMessageStore } from '@/stores/message'
 import { useNotificationStore } from '@/stores/notification'
-import MusicToggle from '@/components/MusicToggle.vue'
-import FloatingWidget from '@/components/FloatingWidget.vue'
-import { vtActive } from '@/utils/motion'
+import EditorialHeader from '@/components/EditorialHeader.vue'
+import ShopTabBar from '@/components/ShopTabBar.vue'
 import { transitionName } from '@/utils/transition'
 
 const route = useRoute()
-const router = useRouter()
 const cart = useCartStore()
 const user = useUserStore()
 const msg = useMessageStore()
 const notif = useNotificationStore()
 const showTab = computed(() => route.meta.tab === true)
-const cartBadge = computed(() => (cart.count > 0 ? cart.count : ''))
-// 消息 tab 角标 = 客服未读 + 系统通知未读之和
-const msgBadge = computed(() => {
-  const n = (msg.unread || 0) + (notif.unread || 0)
-  return n > 0 ? n : ''
-})
 
-// 不用 van-tabbar 的 route 模式：所有页签都是 / 的子路由，
-// route 模式按 matched 判断会把「首页」误判为始终激活，导致点击不跳转
-const TAB_PATHS = { home: '/', category: '/category', message: '/message', cart: '/cart', mine: '/mine' }
-const activeTab = computed(() => (TAB_PATHS[route.name] ? route.name : 'home'))
-const onTabChange = name => {
-  if (TAB_PATHS[name] && route.path !== TAB_PATHS[name]) router.replace(TAB_PATHS[name])
+let unreadTimer = null
+const refreshUnread = () => {
+  if (document.visibilityState === 'hidden') return
+  msg.refresh()
+  notif.refresh()
+}
+const onVisibilityChange = () => {
+  if (document.visibilityState === 'visible') refreshUnread()
 }
 
 // 初始化失败由购物车页展示重试态，这里静默避免未捕获 rejection
 onMounted(() => {
   cart.init().catch(() => {})
-  msg.refresh()
-  notif.refresh()
+  refreshUnread()
+  // 后台客服回复没有推送通道，轮询群组未读数，保证前台能及时出现红点
+  unreadTimer = window.setInterval(refreshUnread, 10000)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+})
+onBeforeUnmount(() => {
+  if (unreadTimer) clearInterval(unreadTimer)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 watch(() => user.isLogin, () => {
   cart.init().catch(() => {})
-  msg.refresh()
-  notif.refresh()
+  refreshUnread()
 })
 </script>
 
 <template>
-  <div class="shop-layout" :style="{ paddingBottom: showTab ? 'calc(50px + env(safe-area-inset-bottom))' : '0' }">
-    <router-view v-slot="{ Component }">
-      <!-- 共享元素转场期间关闭 CSS 过渡（:css=false 即时切换），避免与浏览器快照动画叠加 -->
-      <transition :name="vtActive ? 'page' : transitionName" mode="out-in" :css="!vtActive">
-        <component :is="Component" />
-      </transition>
-    </router-view>
-    <MusicToggle />
-    <FloatingWidget />
-    <van-tabbar v-if="showTab" safe-area-inset-bottom :model-value="activeTab" @change="onTabChange">
-      <van-tabbar-item name="home" icon="home-o">首页</van-tabbar-item>
-      <van-tabbar-item name="category" icon="apps-o">分类</van-tabbar-item>
-      <van-tabbar-item name="message" icon="chat-o" :badge="msgBadge">消息</van-tabbar-item>
-      <van-tabbar-item name="cart" icon="cart-o" :badge="cartBadge">购物车</van-tabbar-item>
-      <van-tabbar-item name="mine" icon="user-o">我的</van-tabbar-item>
-    </van-tabbar>
+  <div class="shop-layout" :style="{ paddingBottom: showTab ? 'calc(var(--tabbar-h) + env(safe-area-inset-bottom))' : '0' }">
+    <EditorialHeader />
+    <div class="page-stage">
+      <router-view v-slot="{ Component }">
+        <!-- 页面与底部 Tabbar 作为同一层一起淡入淡出，避免切页时底栏突然消失/出现 -->
+        <transition :name="transitionName">
+          <div class="page-shell" :key="route.path">
+            <component :is="Component" :key="route.path" />
+            <ShopTabBar v-if="showTab" />
+          </div>
+        </transition>
+      </router-view>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .shop-layout {
-  min-height: 100%;
+  min-height: 100vh;
+  background: var(--fill-1);
 }
-@media (min-width: 768px) {
-  .shop-layout {
-    max-width: var(--container-max);
-    margin: 0 auto;
-    min-height: 100vh;
-    background: var(--fill-1);
-  }
+.page-stage {
+  position: relative;
+  isolation: isolate;
+}
+.page-shell {
+  min-height: calc(100vh - var(--header-h, 56px));
+}
+@media (min-width: 1024px) {
+  .shop-layout { padding-bottom: 0 !important; }
 }
 </style>

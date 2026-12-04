@@ -23,25 +23,32 @@ export function entrance(els) {
 }
 
 /**
- * 滚动揭示：进入视口时 stagger 上浮淡入。
- * @param {string} selector 目标选择器（如 '[data-reveal]'）
- * @param {Element|Document} scope 作用域
+ * 滚动揭示：用 IntersectionObserver 保证快速滚动 / 深链定位也能触发。
+ * 只用 transform/opacity，移动端 60fps。
  */
+const revealObservers = new Set()
+
 export function scrollReveal(selector = '[data-reveal]', scope = document) {
-  const els = [...scope.querySelectorAll(selector)]
+  const els = [...scope.querySelectorAll(selector)].filter(el => !el.dataset.revealBound)
   if (!els.length) return
   if (reduce()) {
-    els.forEach(el => { el.style.opacity = 1; el.style.transform = 'none' })
+    els.forEach(el => { el.style.opacity = 1; el.style.transform = 'none'; el.dataset.revealBound = '1' })
     return
   }
-  gsap.set(els, { opacity: 0, y: 28 })
-  ScrollTrigger.batch(els, {
-    start: 'top 88%',
-    once: true,
-    onEnter: batch => gsap.to(batch, {
+  els.forEach(el => {
+    el.dataset.revealBound = '1'
+    gsap.set(el, { opacity: 0, y: 28 })
+  })
+  const io = new IntersectionObserver(entries => {
+    const show = entries.filter(e => e.isIntersecting).map(e => e.target)
+    if (!show.length) return
+    gsap.to(show, {
       opacity: 1, y: 0, duration: 0.6, ease: 'power3.out', stagger: 0.08, overwrite: 'auto'
     })
-  })
+    show.forEach(el => io.unobserve(el))
+  }, { threshold: 0.01, rootMargin: '0px 0px -8% 0px' })
+  els.forEach(el => io.observe(el))
+  revealObservers.add(io)
 }
 
 // 清理某作用域内的 ScrollTrigger（页面卸载时调用，避免泄漏）
@@ -49,6 +56,8 @@ export function killScrollTriggers(scope = document) {
   ScrollTrigger.getAll().forEach(st => {
     if (scope.contains(st.trigger)) st.kill()
   })
+  revealObservers.forEach(io => io.disconnect())
+  revealObservers.clear()
 }
 
 export { gsap, ScrollTrigger }

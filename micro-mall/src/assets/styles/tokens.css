@@ -26,7 +26,9 @@
   /* ===== 品牌色（C端）· 赤陶单点强调，零品牌红 ===== */
   --brand: #a6532f;
   --brand-light: #c06b45;
+  --brand-deep: #7f3d22;
   --brand-soft: #e8d9cd;
+  --brand-soft-2: #f4eae1;
   --brand-gradient: linear-gradient(135deg, #c06b45, #a6532f);
 
   /* ===== 语义色 · 暖调和谐，危险色与强调色区分 ===== */
@@ -41,6 +43,7 @@
   --neutral-gradient: linear-gradient(135deg, #9a948a, #6f6a62);
 
   /* ===== 灰阶 / 表面 · 暖纸白体系 ===== */
+  --bg: #f7f5f1;
   --text-1: #1a1815;
   --text-2: #3a362f;
   --text-3: #6f6a62;
@@ -48,6 +51,7 @@
   --text-5: #c2bcb2;
   --border-1: #e5dfd5;
   --border-2: #ded8ce;
+  --border-3: #cfc8bc;
   --fill-1: #f7f5f1;
   --fill-2: #efebe4;
   --fill-3: #e5dfd5;
@@ -56,19 +60,23 @@
   --chat-user-bubble: #e8d9cd;
 
   /* ===== 后台（B端）· 强调色呼应赤陶，表面保持浅色 ===== */
-  --admin-sidebar: #2b2620;
+  --admin-sidebar: #211d18;
   --admin-sidebar-text: #d8d2c8;
-  --admin-text-1: #303133;
-  --admin-text-2: #909399;
-  --admin-text-3: #c0c4cc;
+  --admin-text-1: #1d1a15;
+  --admin-text-2: #6e675d;
+  --admin-text-3: #9b9387;
   --admin-primary: #a6532f;
   --admin-success: #4f7a68;
   --admin-warning: #c8843c;
   --admin-danger: #b04a3a;
-  --admin-surface: #ffffff;
-  --admin-fill: #f7f5f1;
-  --admin-border: #e5dfd5;
+  --admin-surface: #fcfaf6;
+  --admin-fill: #f3efe7;
+  --admin-border: #ded6c8;
+  --admin-row-hover: #f8f4ec;
+  --admin-on-primary: #ffffff;
   --on-brand: #ffffff;
+  --action-solid-bg: var(--text-1);
+  --action-solid-fg: var(--bg);
 
   /* ===== 圆角 · 编辑感锐利，细线主导 ===== */
   --radius-xs: 2px;
@@ -105,7 +113,7 @@
   --container-max: 1440px;
   --shop-max-width: 1440px;
   --gutter: 20px;
-  --admin-sidebar-width: 200px;
+  --admin-sidebar-width: 224px;
 
   /* ===== 排版 ===== */
   --font-sans: 'PingFang SC', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -161,6 +169,7 @@
   --van-cell-border-color: var(--border-1);
   --van-button-primary-background: var(--brand);
   --van-button-primary-border-color: var(--brand);
+  --van-button-primary-color: var(--on-brand);
   --van-button-danger-background: var(--danger);
   --van-button-danger-border-color: var(--danger);
   --van-button-default-background: var(--surface);
@@ -193,11 +202,16 @@
   --el-border-radius-base: var(--radius-md);
 }
 
-/* ===== 深色模式：A 暖墨夜读（暖黑底 + 米白字 + 赤陶降亮），后台与 Element 弹层保持浅色 ===== */
+/* ===== 深色模式：A 暖墨夜读（暖黑底 + 米白字 + 赤陶降亮），后台同步暖墨 ===== */
 [data-theme='dark'] {
   --brand: #cf8a63;
+  --on-brand: #17150f;
+  --action-solid-bg: var(--brand);
+  --action-solid-fg: #17150f;
   --brand-light: #e0a37e;
+  --brand-deep: #e2b092;
   --brand-soft: #3a2c22;
+  --brand-soft-2: #2f251d;
   --brand-gradient: linear-gradient(135deg, #e0a37e, #cf8a63);
   --success: #6fa08c;
   --success-light: #82b39e;
@@ -209,6 +223,7 @@
   --danger: #cf6a58;
   --neutral-gradient: linear-gradient(135deg, #6f6a62, #4a453d);
 
+  --bg: #17150f;
   --text-1: #f2efe9;
   --text-2: #e3ded5;
   --text-3: #b0a99d;
@@ -216,12 +231,29 @@
   --text-5: #6f6a62;
   --border-1: #332e27;
   --border-2: #3f3931;
+  --border-3: #514a40;
   --fill-1: #17150f;
   --fill-2: #211e17;
   --fill-3: #2c2820;
   --surface: #211e17;
   --surface-glass: rgba(23, 21, 15, 0.92);
   --chat-user-bubble: #4a3a2c;
+
+  /* B 端暖墨：后台在深色下也使用暖纸家族，不保持浅色孤岛 */
+  --admin-sidebar: #12100c;
+  --admin-sidebar-text: #d8d2c8;
+  --admin-text-1: #f2efe9;
+  --admin-text-2: #b0a99d;
+  --admin-text-3: #8a8378;
+  --admin-primary: #cf8a63;
+  --admin-success: #6fa08c;
+  --admin-warning: #d99a55;
+  --admin-danger: #cf6a58;
+  --admin-surface: #211e17;
+  --admin-fill: #17150f;
+  --admin-border: #3f3931;
+  --admin-row-hover: #2a261e;
+  --admin-on-primary: #1d1a15;
 
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.5);
@@ -235,96 +267,4 @@
   --van-gray-6: #b0a99d;
   --van-gray-7: #d8d2c8;
   --van-gray-8: #f2efe9;
-}
-
-/* ===== 新春限定：暖橙金节日氛围（绝不大红、不做角标轰炸） ===== */
-[data-theme='festival'] {
-  --brand: #c26a35;
-  --brand-light: #d99a55;
-  --brand-soft: #f5e6d0;
-  --brand-gradient: linear-gradient(135deg, #d99a55, #c26a35);
-  --neutral-gradient: linear-gradient(135deg, #b0a088, #8a7a60);
-
-  --text-1: #2b2118;
-  --text-2: #4a3a28;
-  --text-3: #7a6a55;
-  --text-4: #a09078;
-  --text-5: #c8b8a0;
-  --border-1: #f0e2cc;
-  --border-2: #e8d5b8;
-  --fill-1: #faf3e8;
-  --fill-2: #f5ead8;
-  --fill-3: #efe0c8;
-  --surface: #fffdf7;
-  --surface-glass: rgba(255, 253, 247, 0.92);
-  --chat-user-bubble: #f0e6c8;
-}
-
-/* ===== 海洋：低饱和雾青 ===== */
-[data-theme='ocean'] {
-  --brand: #5a7d9a;
-  --brand-light: #7a9cb8;
-  --brand-soft: #e2eaf0;
-  --brand-gradient: linear-gradient(135deg, #7a9cb8, #5a7d9a);
-  --neutral-gradient: linear-gradient(135deg, #7a9cb8, #4a6884);
-
-  --text-1: #16222d;
-  --text-2: #2a3a48;
-  --text-3: #56708a;
-  --text-4: #8a9bb0;
-  --text-5: #c0cbdb;
-  --border-1: #e1ecf7;
-  --border-2: #d4e1ee;
-  --fill-1: #f2f6fa;
-  --fill-2: #e8eff7;
-  --fill-3: #dde6f0;
-  --surface: #ffffff;
-  --surface-glass: rgba(255, 255, 255, 0.92);
-  --chat-user-bubble: #5a7d9a;
-}
-
-/* ===== 森林：苔绿 ===== */
-[data-theme='forest'] {
-  --brand: #5c7a5e;
-  --brand-light: #7a9a7c;
-  --brand-soft: #e6efe6;
-  --brand-gradient: linear-gradient(135deg, #7a9a7c, #5c7a5e);
-  --neutral-gradient: linear-gradient(135deg, #7a9a7c, #4a684c);
-
-  --text-1: #14241a;
-  --text-2: #2a4030;
-  --text-3: #567058;
-  --text-4: #8aa08c;
-  --text-5: #c0d0c2;
-  --border-1: #e1f2e7;
-  --border-2: #d4e8dc;
-  --fill-1: #f2f8f4;
-  --fill-2: #e8f5ec;
-  --fill-3: #ddefd4;
-  --surface: #ffffff;
-  --surface-glass: rgba(255, 255, 255, 0.92);
-  --chat-user-bubble: #5c7a5e;
-}
-
-/* ===== 极简：纯黑白，强调归零为墨 ===== */
-[data-theme='minimal'] {
-  --brand: #1a1815;
-  --brand-light: #4a453d;
-  --brand-soft: #efebe4;
-  --brand-gradient: linear-gradient(135deg, #4a453d, #1a1815);
-  --neutral-gradient: linear-gradient(135deg, #8a8378, #4a453d);
-
-  --text-1: #1a1815;
-  --text-2: #3a362f;
-  --text-3: #6f6a62;
-  --text-4: #9a948a;
-  --text-5: #c2bcb2;
-  --border-1: #e5dfd5;
-  --border-2: #ded8ce;
-  --fill-1: #f7f5f1;
-  --fill-2: #efebe4;
-  --fill-3: #e5dfd5;
-  --surface: #ffffff;
-  --surface-glass: rgba(247, 245, 241, 0.92);
-  --chat-user-bubble: #1a1815;
 }

@@ -2,8 +2,9 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  getAdminArticles, addArticle, updateArticle, updateArticleStatus, deleteArticle, uploadImage
+  getAdminArticles, getAdminArticle, addArticle, updateArticle, updateArticleStatus, deleteArticle
 } from '@/api/admin'
+import MediaPicker from '@/components/admin/MediaPicker.vue'
 
 const list = ref([])
 const loading = ref(false)
@@ -65,15 +66,8 @@ const onDelete = async row => {
     await deleteArticle(row.id); ElMessage.success('已删除'); load()
   } catch { /* 取消 */ }
 }
-const beforeUpload = file => {
-  if (!/\.(jpe?g|png|gif|webp)$/i.test(file.name)) { ElMessage.error('仅支持 jpg/jpeg/png/gif/webp'); return false }
-  if (file.size > 500 * 1024) { ElMessage.error('图片不能超过 500KB'); return false }
-  return true
-}
-const doUpload = async ({ file }) => {
-  try { form.cover = await uploadImage(file); ElMessage.success('上传成功') }
-  catch (e) { ElMessage.error(e.message) }
-}
+const mediaVisible = ref(false)
+const onMediaConfirm = url => { form.cover = Array.isArray(url) ? url[0] : url }
 const CATEGORIES = ['选购指南', '使用技巧', '新品资讯']
 </script>
 
@@ -116,17 +110,15 @@ const CATEGORIES = ['选购指南', '使用技巧', '新品资讯']
       </el-table-column>
     </el-table>
 
-    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑文章' : '新增文章'" width="640px">
+    <el-dialog v-model="dialogVisible" class="admin-scroll-dialog" :title="isEdit ? '编辑文章' : '新增文章'" width="640px" top="6vh">
       <el-form label-width="90px">
         <el-form-item label="封面图">
           <div class="upload-row">
-            <el-upload :show-file-list="false" :before-upload="beforeUpload" :http-request="doUpload" accept=".jpg,.jpeg,.png,.gif,.webp">
-              <el-button>选择封面</el-button>
-            </el-upload>
+            <el-button @click="mediaVisible = true">{{ form.cover ? '更换封面' : '从媒体库选择' }}</el-button>
             <el-image v-if="form.cover" :src="form.cover" fit="cover" class="form-cover" :preview-src-list="[form.cover]" preview-teleported />
             <el-button v-if="form.cover" link type="danger" @click="form.cover = ''">移除</el-button>
           </div>
-          <div class="upload-tip">建议 720x400，不超过 500KB</div>
+          <div class="upload-tip">来自站内媒体库，或直接上传新图；建议 720×400，单张不超过 500KB。</div>
         </el-form-item>
         <el-form-item label="标题" required>
           <el-input v-model="form.title" maxlength="150" show-word-limit placeholder="文章标题" />
@@ -161,6 +153,8 @@ const CATEGORIES = ['选购指南', '使用技巧', '新品资讯']
         <el-button type="primary" :loading="saving" @click="save">保存</el-button>
       </template>
     </el-dialog>
+
+    <MediaPicker v-model="mediaVisible" title="选择文章封面" :initial="form.cover" @confirm="onMediaConfirm" />
   </div>
 </template>
 
@@ -168,10 +162,10 @@ const CATEGORIES = ['选购指南', '使用技巧', '新品资讯']
 .article-manage { padding: 4px; }
 .page-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .page-head h2 { margin: 0; font-size: 18px; }
-.cover { width: 110px; height: 62px; border-radius: 4px; background: #f5f5f5; }
-.form-cover { width: 140px; height: 78px; border-radius: 4px; background: #f5f5f5; }
-.muted { color: #999; font-size: 12px; }
+.cover { width: 110px; height: 62px; border-radius: 4px; background: var(--admin-fill); }
+.form-cover { width: 140px; height: 78px; border-radius: 4px; background: var(--admin-fill); }
+.muted { color: var(--admin-text-3); font-size: 12px; }
 .upload-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.upload-tip { font-size: 12px; color: #999; margin-top: 4px; }
+.upload-tip { font-size: 12px; color: var(--admin-text-3); margin-top: 4px; }
 .tip-inline { margin-left: 10px; }
 </style>

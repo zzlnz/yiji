@@ -1,10 +1,14 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
+import AdminFilterBar from '@/components/admin/AdminFilterBar.vue'
+import AdminTableCard from '@/components/admin/AdminTableCard.vue'
+import AdminMobileList from '@/components/admin/AdminMobileList.vue'
 import {
   getAdminSeckills, addSeckill, updateSeckill, updateSeckillStatus, deleteSeckill, getAdminProducts
 } from '@/api/admin'
-import { formatPrice } from '@/utils/format'
+import { formatPrice, formatTime } from '@/utils/format'
 
 const list = ref([])
 const total = ref(0)
@@ -119,18 +123,28 @@ const onDelete = async row => {
 
 <template>
   <div class="seckill-manage">
-    <div class="page-head">
-      <h2>秒杀活动管理</h2>
-      <el-button type="primary" @click="openCreate">+ 新增活动</el-button>
-    </div>
+    <AdminPageHeader
+      eyebrow="MARKETING / 05"
+      title="秒杀活动管理"
+      subtitle="活动时段、秒杀库存与进度、上下架状态，集中处理。"
+    >
+      <template #actions>
+        <el-button type="primary" @click="openCreate">+ 新增活动</el-button>
+      </template>
+    </AdminPageHeader>
 
-    <div class="toolbar">
-      <el-input v-model="query.keyword" placeholder="搜索商品名称 / 活动ID" clearable style="width:260px" @keyup.enter="query.page=1;load()" />
-      <el-button @click="query.page=1;load()">查询</el-button>
-    </div>
+    <AdminFilterBar>
+      <template #primary>
+        <el-input v-model="query.keyword" aria-label="搜索商品名称或活动 ID" placeholder="搜索商品名称 / 活动ID" clearable style="width:260px" @keyup.enter="query.page=1;load()" />
+      </template>
+      <template #actions>
+        <el-button type="primary" @click="query.page=1;load()">查询</el-button>
+      </template>
+    </AdminFilterBar>
 
-    <el-table v-loading="loading" :data="list" border stripe>
-      <el-table-column label="商品" min-width="220">
+    <AdminTableCard :loading="loading">
+      <el-table :data="list" stripe class="admin-desktop-table">
+      <el-table-column label="商品" min-width="200">
         <template #default="{ row }">
           <div class="prod-cell">
             <img v-if="row.product_image" :src="row.product_image" class="prod-img" />
@@ -141,36 +155,34 @@ const onDelete = async row => {
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="秒杀价" width="100">
+      <el-table-column label="秒杀价" width="90">
         <template #default="{ row }"><span class="sk-price">¥{{ Number(row.seckill_price).toFixed(2) }}</span></template>
       </el-table-column>
-      <el-table-column label="库存/进度" width="180">
+      <el-table-column label="库存/进度" width="160">
         <template #default="{ row }">
           <div>已抢 {{ row.sold }} / {{ row.stock }}</div>
           <div class="bar"><div class="bar-inner" :style="{ width: progress(row) + '%' }"></div></div>
           <div class="muted">剩余 {{ Math.max(Number(row.stock) - Number(row.sold), 0) }} · {{ progress(row) }}%</div>
         </template>
       </el-table-column>
-      <el-table-column label="限购" width="80">
+      <el-table-column label="限购" width="70">
         <template #default="{ row }">{{ Number(row.limit_per_user) > 0 ? row.limit_per_user + '件' : '不限' }}</template>
       </el-table-column>
-      <el-table-column label="活动时段" min-width="300">
+      <el-table-column label="活动时段" min-width="220">
         <template #default="{ row }">
-          <div>{{ row.start_time }}</div>
-          <div class="muted">至 {{ row.end_time }}</div>
+          <div>{{ formatTime(row.start_time) }}</div>
+          <div class="muted">至 {{ formatTime(row.end_time) }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="状态" width="100">
+      <el-table-column label="状态" width="150">
         <template #default="{ row }">
-          <el-tag :type="STATUS_TAG[liveStatus(row)]">{{ STATUS_LABEL[liveStatus(row)] }}</el-tag>
+          <div class="status-cell">
+            <el-tag :type="STATUS_TAG[liveStatus(row)]">{{ STATUS_LABEL[liveStatus(row)] }}</el-tag>
+            <el-switch :model-value="Number(row.status) === 1" :aria-label="`启用秒杀活动 ${row.product_name}`" @change="val => onStatusChange(row, val)" />
+          </div>
         </template>
       </el-table-column>
-      <el-table-column label="启用" width="80">
-        <template #default="{ row }">
-          <el-switch :model-value="Number(row.status) === 1" @change="val => onStatusChange(row, val)" />
-        </template>
-      </el-table-column>
-      <el-table-column label="排序" width="70">
+      <el-table-column label="排序" width="60" align="center">
         <template #default="{ row }">{{ row.sort }}</template>
       </el-table-column>
       <el-table-column label="操作" width="150" fixed="right">
@@ -179,14 +191,62 @@ const onDelete = async row => {
           <el-button size="small" type="danger" @click="onDelete(row)">删除</el-button>
         </template>
       </el-table-column>
-    </el-table>
+      </el-table>
 
-    <el-pagination
-      class="pager" background layout="total, prev, pager, next"
-      :total="total" :current-page="query.page" :page-size="query.pageSize"
-      @current-change="p => { query.page = p; load() }" />
 
-    <el-dialog v-model="showForm" :title="editing ? '编辑秒杀活动' : '新增秒杀活动'" width="560px">
+      <AdminMobileList :loading="loading" :empty="!list.length" empty-text="暂无秒杀活动">
+        <article v-for="row in list" :key="row.id" class="admin-mobile-card">
+          <div class="amc-head">
+            <div class="amc-prod">
+              <img v-if="row.product_image" :src="row.product_image" class="amc-prod-img" alt="" />
+              <div class="amc-prod-body">
+                <div class="amc-title">{{ row.product_name }}</div>
+                <div class="amc-sub">ID {{ row.product_id }} · 原价 ¥{{ Number(row.product_price).toFixed(2) }}</div>
+              </div>
+            </div>
+            <el-tag :type="STATUS_TAG[liveStatus(row)]" size="small">{{ STATUS_LABEL[liveStatus(row)] }}</el-tag>
+          </div>
+          <div class="amc-grid">
+            <div class="amc-field">
+              <span class="amc-label">秒杀价</span>
+              <span class="amc-value" style="color: var(--admin-primary); font-weight: 700">¥{{ Number(row.seckill_price).toFixed(2) }}</span>
+            </div>
+            <div class="amc-field">
+              <span class="amc-label">限购</span>
+              <span class="amc-value">{{ Number(row.limit_per_user) > 0 ? row.limit_per_user + ' 件' : '不限' }}</span>
+            </div>
+            <div class="amc-field amc-field--wide">
+              <span class="amc-label">库存 / 进度</span>
+              <span class="amc-value">已抢 {{ row.sold }} / {{ row.stock }} · 剩余 {{ Math.max(Number(row.stock) - Number(row.sold), 0) }} · {{ progress(row) }}%</span>
+              <div class="amc-bar"><i :style="{ width: progress(row) + '%' }"></i></div>
+            </div>
+            <div class="amc-field amc-field--wide">
+              <span class="amc-label">活动时段</span>
+              <span class="amc-value amc-value--muted">{{ formatTime(row.start_time) }} 至 {{ formatTime(row.end_time) }}</span>
+            </div>
+          </div>
+          <div class="amc-foot">
+            <div class="amc-status-row">
+              <el-switch :model-value="Number(row.status) === 1" :aria-label="`启用秒杀活动 ${row.product_name}`" @change="val => onStatusChange(row, val)" />
+              <span class="amc-sub">{{ Number(row.status) === 1 ? '已启用' : '已停用' }}</span>
+            </div>
+            <div class="amc-actions">
+              <el-button size="small" @click="openEdit(row)">编辑</el-button>
+              <el-button size="small" type="danger" @click="onDelete(row)">删除</el-button>
+            </div>
+          </div>
+        </article>
+      </AdminMobileList>
+
+      <template #footer>
+        <el-pagination
+          background layout="total, prev, pager, next"
+          :total="total" :current-page="query.page" :page-size="query.pageSize"
+          @current-change="p => { query.page = p; load() }" />
+      </template>
+    </AdminTableCard>
+
+    <el-dialog v-model="showForm" class="admin-scroll-dialog" :title="editing ? '编辑秒杀活动' : '新增秒杀活动'" width="560px" top="6vh">
       <el-form :model="form" label-width="100px">
         <el-form-item label="选择商品">
           <el-select
@@ -230,16 +290,13 @@ const onDelete = async row => {
 
 <style scoped>
 .seckill-manage { padding: 4px; }
-.page-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.page-head h2 { margin: 0; font-size: 18px; }
-.toolbar { display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
 .prod-cell { display: flex; gap: 10px; align-items: center; }
-.prod-img { width: 48px; height: 48px; object-fit: cover; border-radius: 4px; background: #f5f5f5; }
+.prod-img { width: 48px; height: 48px; object-fit: cover; border-radius: var(--radius-xs); background: var(--admin-fill); }
 .prod-name { font-weight: 600; }
-.muted { color: #999; font-size: 12px; }
-.sk-price { color: #a6532f; font-weight: 700; }
-.bar { height: 6px; background: #ffe0e0; border-radius: 3px; margin: 4px 0; overflow: hidden; }
-.bar-inner { height: 100%; background: linear-gradient(90deg, #ff7a45, #a6532f); }
-.pager { margin-top: 16px; justify-content: flex-end; display: flex; }
-.form-tip { font-size: 12px; color: #999; margin-left: 8px; }
+.status-cell { display: flex; align-items: center; gap: 8px; }
+.muted { color: var(--admin-text-3); font-size: 12px; }
+.sk-price { color: var(--admin-primary); font-weight: 700; }
+.bar { height: 6px; background: var(--admin-fill); border-radius: 3px; margin: 4px 0; overflow: hidden; }
+.bar-inner { height: 100%; background: linear-gradient(90deg, var(--admin-warning), var(--admin-primary)); }
+.form-tip { font-size: 12px; color: var(--admin-text-3); margin-left: 8px; }
 </style>

@@ -21,6 +21,7 @@ import checkinRouter from './routes/checkin.js'
 import walletRouter from './routes/wallet.js'
 import seckillRouter from './routes/seckill.js'
 import notificationsRouter from './routes/notifications.js'
+import mediaRouter from './routes/media.js'
 
 const app = express()
 app.use(cors())
@@ -35,7 +36,6 @@ app.use((req, res, next) => {
 })
 
 const ok = (res, data) => res.json({ code: 0, message: 'ok', data })
-const fail = (res, message, status = 400) => res.status(status).json({ code: status, message })
 
 app.get('/api/health', (req, res) => {
   ok(res, { service: 'micro-mall-server', time: new Date().toISOString() })
@@ -124,20 +124,25 @@ app.get('/api/brands', async (req, res, next) => {
        GROUP BY brand ORDER BY productCount DESC, salesTotal DESC`
     )
     const ICONS = {
-      'ATELIER NORD': '', 'MAISON LIN': '', 'FORME STUDIO': '',
-      'LIGNE': '', 'SERIE': '', 'OBJET': ''
+      '潮流女装': '👗', '美妆护肤': '💄', '生鲜果蔬': '🥬', '品质手表': '⌚',
+      '珠宝配饰': '💎', '手机数码': '📱', '日用百货': '🧴', '户外运动': '🎒',
+      '休闲零食': '🍿', '饮料汽水': '🥤'
     }
     const STORIES = {
-      'ATELIER NORD': '北欧美利奴羊毛与再生面料，主打廓形外套与大衣，相信一件外套应该被穿很多年。',
-      'MAISON LIN': '专注亚麻与羊绒针织，以柔软触感与克制色彩见长，做耐穿的日常基础款。',
-      'FORME STUDIO': '研究版型与垂感，西装、裤装与套装的剪裁利落，通勤与日常皆宜。',
-      'LIGNE': '衬衫、T 恤与卫衣的基础款工坊，精梳棉与重磅面料，宽松耐洗。',
-      'SERIE': '连衣裙与半裙的系列化设计，针织、衬衫式与缎面礼服，覆盖日常到正式。',
-      'OBJET': '配饰器物：真丝方巾、羊毛帽、植鞣革包袋与腰带，小批量手作。'
+      '潮流女装': '专注都市白领女性穿搭，每季上新 50+ 款，品质面料、精致剪裁。',
+      '美妆护肤': '精选全球口碑美妆，正品保证，假一赔十。',
+      '生鲜果蔬': '产地直采，24 小时冷链配送，新鲜到家。',
+      '品质手表': '瑞士机芯、日本品牌，支持全国联保。',
+      '珠宝配饰': '925 银饰、天然水晶，每一件都是独特的小确幸。',
+      '手机数码': '正品行货、全网最低，碎屏无忧服务。',
+      '日用百货': '家居好物一站购，性价比之选。',
+      '户外运动': '专业装备，硬核品质，陪你征服每一座山。',
+      '休闲零食': '网红零食、童年味道，嘴馋必备。',
+      '饮料汽水': '冰镇一下，快乐一夏！'
     }
     const list = rows.map(r => ({
       name: r.brand,
-      icon: ICONS[r.brand] || '',
+      icon: ICONS[r.brand] || '🏷️',
       productCount: r.productCount,
       salesTotal: Number(r.salesTotal || 0),
       story: STORIES[r.brand] || `${r.brand}：品质之选`
@@ -157,6 +162,25 @@ app.get('/api/products/:id/qa', async (req, res, next) => {
        WHERE q.product_id = ? ORDER BY q.is_answered DESC, q.id DESC LIMIT ?`,
       [req.params.id, Math.min(Number(limit) || 20, 50)]
     )
+    if (list.length) {
+      const ids = list.map(q => q.id)
+      const [replies] = await pool.query(
+        `SELECT r.id, r.qa_id, r.content, r.created_at,
+          COALESCE(NULLIF(u.nickname, ''), '匿名买家') AS author_name
+         FROM product_qa_reply r LEFT JOIN user u ON u.id = r.user_id
+         WHERE r.qa_id IN (?) ORDER BY r.id ASC`,
+        [ids]
+      )
+      const byQa = new Map()
+      for (const r of replies) {
+        if (!byQa.has(r.qa_id)) byQa.set(r.qa_id, [])
+        byQa.get(r.qa_id).push(r)
+      }
+      for (const q of list) {
+        q.replies = byQa.get(q.id) || []
+        q.reply_count = q.replies.length
+      }
+    }
     ok(res, { list })
   } catch (e) { next(e) }
 })
@@ -168,7 +192,7 @@ app.post('/api/products/:id/qa', async (req, res, next) => {
     if (token) {
       try {
         const jwt = await import('jsonwebtoken')
-        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'micro-mall-secret')
+        const decoded = jwt.verify(token, config.jwtSecret)
         userId = decoded.role === 'user' ? decoded.id : null
       } catch {}
     }
@@ -183,12 +207,12 @@ app.post('/api/products/:id/qa', async (req, res, next) => {
     // 50% 概率自动给一个"模拟已购买家"的回答，丰富问答体验
     if (Math.random() > 0.5) {
       const ANSWERS = [
-        '质量不错，值得购买！',
-        '我买过，挺好的，推荐。',
-        '性价比高，这个价格很划算。',
-        '做工一般吧，一分钱一分货。',
-        '物流快，包装也不错。',
-        '颜色跟图片基本一致。'
+        '很好穿，面料柔软透气，版型也很利落，日常搭配很省心。',
+        '买过同款，做工细致，颜色和图片基本一致，很推荐。',
+        '版型宽松不挑人，上身显精神，这个价格很值。',
+        '面料舒服，洗后也不容易变形，通勤休闲都合适。',
+        '包装和物流都很用心，收到就能穿，整体体验很好。',
+        '细节做得不错，走线整齐，质感比预期还好。'
       ]
       const NICKS = ['已购买家 小美', '已购买家 阿杰', '已购买家 小王', '已购买家 静静']
       const answer = ANSWERS[Math.floor(Math.random() * ANSWERS.length)]
@@ -199,6 +223,59 @@ app.post('/api/products/:id/qa', async (req, res, next) => {
       )
     }
     ok(res, { id: r.insertId })
+  } catch (e) { next(e) }
+})
+
+// 回复问大家里的某条回答
+app.post('/api/products/:id/qa/:qaId/replies', async (req, res, next) => {
+  try {
+    const { content } = req.body || {}
+    const text = String(content || '').trim()
+    if (text.length < 2) return fail(res, '回复至少 2 个字')
+    if (text.length > 200) return fail(res, '回复最多 200 个字')
+
+    const [[qa]] = await pool.query(
+      'SELECT id, is_answered FROM product_qa WHERE id = ? AND product_id = ?',
+      [req.params.qaId, req.params.id]
+    )
+    if (!qa) return fail(res, '问题不存在', 404)
+
+    const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
+    let userId = null
+    if (token) {
+      try {
+        const decoded = jwt.verify(token, config.jwtSecret)
+        userId = decoded.role === 'user' ? decoded.id : null
+      } catch {}
+    }
+
+    let author = '热心买家'
+    if (userId) {
+      const [[u]] = await pool.query('SELECT nickname FROM user WHERE id = ?', [userId])
+      author = String(u?.nickname || '').trim().slice(0, 20) || author
+    }
+
+    // 还没人回答的问题：这条回复直接作为首个回答
+    if (!Number(qa.is_answered)) {
+      await pool.query(
+        'UPDATE product_qa SET answer = ?, answer_by = ?, is_answered = 1, answered_at = NOW() WHERE id = ?',
+        [text, author, qa.id]
+      )
+      return ok(res, { answered: true, id: qa.id })
+    }
+
+    const [r] = await pool.query(
+      'INSERT INTO product_qa_reply (qa_id, user_id, content) VALUES (?, ?, ?)',
+      [qa.id, userId, text]
+    )
+    const [[reply]] = await pool.query(
+      `SELECT r.id, r.qa_id, r.content, r.created_at,
+        COALESCE(NULLIF(u.nickname, ''), '匿名买家') AS author_name
+       FROM product_qa_reply r LEFT JOIN user u ON u.id = r.user_id
+       WHERE r.id = ?`,
+      [r.insertId]
+    )
+    ok(res, reply)
   } catch (e) { next(e) }
 })
 
@@ -339,7 +416,6 @@ app.get('/api/topics/:id', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-// 猜你喜欢：基于浏览历史 + 购买记录做同类目推荐，不足用热销兜底（可选登录）
 app.get('/api/recommend', async (req, res, next) => {
   try {
     const viewedIds = String(req.query.viewedIds || '').split(',').map(Number).filter(n => n > 0)
@@ -411,6 +487,7 @@ app.use('/api/cart', cartRouter)
 app.use('/api/orders', ordersRouter)
 app.use('/api/upload', uploadRouter)
 app.use('/api/stats', statsRouter)
+app.use('/api/admin/media', mediaRouter)
 app.use('/api/admin', adminRouter)
 app.use('/api/messages', messagesRouter)
 app.use('/api/reviews', reviewsRouter)
@@ -427,6 +504,7 @@ app.use('/uploads', express.static(config.uploadRoot))
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 // 找前端静态目录：开发模式下是项目根的 micro-mall/dist，部署模式下前端直接在 cwd
 const candidateDirs = [
+  path.resolve(process.cwd(), 'public'),                // 部署：dist/public 存放前端构建产物
   path.resolve(process.cwd()),                          // FunctionWeb：cwd 就是打包后的 dist/ 根
   path.resolve(__dirname, '../../micro-mall/dist'),     // 开发：server/src → micro-mall/dist
   path.resolve(__dirname, '../../micro-mall-dist'),     // 旧部署：server/src → micro-mall-dist
@@ -451,6 +529,6 @@ app.use((err, req, res, next) => {
   res.status(500).json({ code: 500, message: '服务器内部错误' })
 })
 
-app.listen(config.port, () => {
-  console.log(`[server] http://localhost:${config.port}`)
+app.listen(config.port, '0.0.0.0', () => {
+  console.log(`[server] http://0.0.0.0:${config.port}`)
 })

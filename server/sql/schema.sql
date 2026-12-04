@@ -1,5 +1,5 @@
--- 微商城数据库 schema（MySQL 8，utf8mb4）
--- 注意：本文件用于首次建库，后续增量变更请用幂等的  / ALTER TABLE 语句，勿在此文件中加入 DROP TABLE
+-- 衣集 YIJI 数据库 schema（MySQL 8，utf8mb4，当前 32 张表）
+-- 注意：本文件用于首次建库，后续增量变更请使用幂等的 CREATE TABLE IF NOT EXISTS / ALTER TABLE 语句，勿在此文件中加入 DROP TABLE
 CREATE DATABASE IF NOT EXISTS micro_mall DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE micro_mall;
 -- DROP TABLE 已移除（禁止自动清数据）
@@ -14,6 +14,21 @@ CREATE TABLE IF NOT EXISTS admin_user (
   login_time DATETIME NULL,
   login_place VARCHAR(50) NOT NULL DEFAULT '',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- 后台操作日志。旧库从 31 表升到 32 表时，可单独执行
+-- server/sql/migrations/20261204-add-admin-log.sql
+CREATE TABLE IF NOT EXISTS admin_log (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  admin_id INT NOT NULL,
+  admin_name VARCHAR(50) NOT NULL,
+  action VARCHAR(80) NOT NULL COMMENT '操作类型: create_product / update_order_status / issue_invoice / delete_review ...',
+  target VARCHAR(100) NOT NULL DEFAULT '' COMMENT '操作对象描述，如 product_id=1 / order_id=35',
+  detail TEXT COMMENT '详情 JSON',
+  ip VARCHAR(40) NOT NULL DEFAULT '',
+  created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_admin_time (admin_id, created_at),
+  KEY idx_action (action)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS user (
@@ -404,4 +419,15 @@ CREATE TABLE IF NOT EXISTS product_qa (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   answered_at DATETIME NULL,
   KEY idx_product (product_id)
+) ENGINE=InnoDB;
+
+-- 问大家：回答下面的回复
+CREATE TABLE IF NOT EXISTS product_qa_reply (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  qa_id INT NOT NULL,
+  user_id INT NULL COMMENT '回复者',
+  content VARCHAR(500) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_qa (qa_id),
+  CONSTRAINT fk_qa_reply_qa FOREIGN KEY (qa_id) REFERENCES product_qa(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;

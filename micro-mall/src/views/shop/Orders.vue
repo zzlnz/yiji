@@ -6,6 +6,7 @@ import { getOrders, cancelOrder, receiveOrder } from '@/api/shop'
 import { formatPrice, orderStatusText, formatTime, formatSku } from '@/utils/format'
 import OrderActions from '@/components/OrderActions.vue'
 import PageState from '@/components/PageState.vue'
+import EditorialIcon from '@/components/EditorialIcon.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -115,16 +116,20 @@ const copyOrderNo = async order => {
 <template>
   <div class="orders-page">
     <van-nav-bar title="我的订单" left-arrow fixed placeholder @click-left="router.back()" />
-    <van-tabs v-model:active="active" sticky @change="onTabChange">
+    <div class="orders-shell">
+      <van-tabs v-model:active="active" sticky @change="onTabChange">
       <van-tab v-for="t in tabs" :key="t.label" :title="t.label" />
     </van-tabs>
-    <van-search
-      v-model="searchKw"
-      placeholder="搜索订单号 / 商品名"
-      clearable
-      @search="resetAndLoad"
-      @clear="resetAndLoad"
-    />
+    <div class="order-search">
+      <EditorialIcon name="search" :size="15" />
+      <input
+        v-model="searchKw"
+        type="search"
+        placeholder="搜索订单号 / 商品名"
+        @keyup.enter="resetAndLoad"
+      />
+      <button v-if="searchKw" type="button" @click="searchKw = ''; resetAndLoad()">清除</button>
+    </div>
 
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
     <van-list
@@ -145,19 +150,23 @@ const copyOrderNo = async order => {
             <span class="no">{{ o.order_no }}</span>
             <span class="status" :class="o.status">{{ orderStatusText[o.status] }}</span>
           </div>
-          <div v-for="it in o.items" :key="it.id" class="item">
-            <img :src="it.image" :alt="it.product_name" loading="lazy" />
-            <div class="goods-info">
-              <div class="name">{{ it.product_name }}</div>
-              <div v-if="formatSku(it.sku_specs)" class="specs">{{ formatSku(it.sku_specs) }}</div>
+          <div class="order-body">
+            <div class="order-goods">
+              <div v-for="it in o.items" :key="it.id" class="item">
+                <img :src="it.image" :alt="it.product_name" loading="lazy" />
+                <div class="goods-info">
+                  <div class="name">{{ it.product_name }}</div>
+                  <div v-if="formatSku(it.sku_specs)" class="specs">{{ formatSku(it.sku_specs) }}</div>
+                </div>
+                <div class="qty">×{{ it.quantity }}</div>
+              </div>
             </div>
-            <div class="qty">×{{ it.quantity }}</div>
-          </div>
-          <div class="foot">
-            <span class="time">{{ formatTime(o.created_at) }}</span>
-            <span class="total">合计 {{ formatPrice(o.total_amount) }}</span>
-          </div>
-          <div class="actions" @click.stop>
+            <div class="order-side">
+              <div class="foot">
+                <span class="time">{{ formatTime(o.created_at) }}</span>
+                <span class="total">合计 {{ formatPrice(o.total_amount) }}</span>
+              </div>
+              <div class="actions" @click.stop>
             <template v-if="o.status === 'pending_payment'">
               <van-button size="small" round plain @click="onCancel(o)">取消订单</van-button>
               <van-button size="small" round type="danger" @click="router.push(`/pay/${o.id}`)">去支付</van-button>
@@ -175,6 +184,8 @@ const copyOrderNo = async order => {
               <van-button size="small" round plain @click="router.push(`/order/${o.id}`)">查看详情</van-button>
             </template>
             <van-button v-else size="small" round plain @click="router.push(`/order/${o.id}`)">查看详情</van-button>
+              </div>
+            </div>
           </div>
         </div>
         <template #right>
@@ -192,6 +203,7 @@ const copyOrderNo = async order => {
       />
     </van-list>
     </van-pull-refresh>
+    </div>
 
     <OrderActions ref="actions" @done="resetAndLoad" />
   </div>
@@ -199,47 +211,153 @@ const copyOrderNo = async order => {
 
 <style scoped>
 .orders-page {
-  padding-bottom: 16px;
+  padding-bottom: 32px;
+  background: var(--bg);
+  min-height: 100vh;
 }
-.skeleton-list {
-  padding: 12px;
+.orders-shell { width: 100%; }
+@media (min-width: 768px) {
+  .orders-shell {
+    max-width: 960px;
+    margin-inline: auto;
+  }
+  .orders-page :deep(.van-tabs__nav) {
+    max-width: 720px;
+    margin-inline: auto;
+  }
 }
-.order-skeleton {
-  background: var(--surface);
-  border-radius: var(--radius-lg);
-  padding: 12px;
-  margin-bottom: 10px;
+.orders-page :deep(.van-tabs__wrap) { position: relative; border-bottom: 0; }
+.orders-page :deep(.van-tabs__wrap)::after {
+  content: '';
+  position: absolute;
+  left: var(--gutter);
+  right: var(--gutter);
+  bottom: 0;
+  height: 1px;
+  background: var(--border-1);
 }
+.orders-page :deep(.van-tab) { font-size: 11px; letter-spacing: 0.1em; color: var(--text-4); }
+.orders-page :deep(.van-tab--active) { color: var(--text-1); }
+.orders-page :deep(.van-tabs__line) { width: 18px; height: 1.5px; border-radius: 0; background: var(--text-1); }
+.order-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px var(--gutter) 14px;
+}
+.order-search::after {
+  content: '';
+  position: absolute;
+  left: var(--gutter);
+  right: var(--gutter);
+  bottom: 0;
+  height: 1px;
+  background: var(--border-1);
+}
+.order-search :deep(svg) { color: var(--text-5); }
+.order-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  outline: none;
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: var(--text-1);
+  padding: 6px 0;
+}
+.order-search input::placeholder { color: var(--text-5); }
+.order-search button {
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  font-family: inherit;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--text-4);
+  cursor: pointer;
+}
+.skeleton-list { padding: 16px var(--gutter); }
+.order-skeleton { background: var(--surface); padding: 12px; margin-bottom: 10px; }
 .order-list {
-  padding: 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px var(--gutter) 0;
 }
 .swipe-row {
-  margin-bottom: 10px;
-  border-radius: var(--radius-lg);
+  margin-bottom: 0;
+  border: 1px solid var(--border-1);
+  border-radius: 0;
   overflow: hidden;
+  background: var(--surface);
 }
 .order-card {
   background: var(--surface);
-  border-radius: var(--radius-lg);
-  padding: 12px;
+  border-radius: 0;
+  padding: 16px;
   cursor: pointer;
 }
-.swipe-btn {
-  height: 100%;
-  min-width: 72px;
+.order-body { min-width: 0; }
+.order-goods { min-width: 0; }
+.order-side { min-width: 0; }
+@media (min-width: 768px) {
+  .order-list {
+    gap: 14px;
+    padding-top: 18px;
+  }
+  .order-card {
+    padding: 20px;
+  }
 }
+@media (min-width: 900px) {
+  .order-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 230px;
+    gap: 0 24px;
+    align-items: stretch;
+  }
+  .order-goods {
+    padding-right: 24px;
+    border-right: 1px solid var(--border-1);
+  }
+  .order-side {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .order-side .foot {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    border-top: 0;
+  }
+  .order-side .actions {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-1);
+  }
+}
+.swipe-btn { height: 100%; min-width: 72px; border-radius: 0; }
 .head {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
-  color: var(--text-4);
-  margin-bottom: 8px;
+  align-items: baseline;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--text-5);
+  margin-bottom: 12px;
 }
 .status {
-  font-weight: 600;
+  font-size: 10px;
+  letter-spacing: 0.12em;
 }
-.status.pending_payment { color: var(--brand); }
-.status.pending_receipt { color: var(--warning); }
+.status.pending_payment { color: var(--brand-deep); }
+.status.pending_receipt { color: var(--warning-deep); }
 .status.pending_review { color: var(--info); }
 .status.after_sale { color: var(--warning-deep); }
 .status.completed { color: var(--success); }
@@ -247,15 +365,16 @@ const copyOrderNo = async order => {
 .item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 0;
+  gap: 14px;
+  padding: 6px 0;
 }
 .item img {
-  width: 48px;
-  height: 48px;
-  border-radius: var(--radius-sm);
+  width: 64px;
+  height: 80px;
+  border-radius: 0;
   object-fit: cover;
   background: var(--fill-2);
+  flex: 0 0 64px;
 }
 .item .goods-info {
   flex: 1;
@@ -263,36 +382,61 @@ const copyOrderNo = async order => {
 }
 .item .name {
   font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-1);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .item .specs {
-  font-size: 11px;
+  font-size: 10px;
   color: var(--text-4);
-  margin-top: 2px;
+  margin-top: 4px;
+  letter-spacing: 0.02em;
 }
 .item .qty {
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: 10px;
   color: var(--text-4);
 }
 .foot {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--text-4);
+  align-items: baseline;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-1);
+  font-size: 10px;
+  color: var(--text-5);
+  letter-spacing: 0.04em;
 }
 .total {
-  color: var(--text-2);
-  font-size: 14px;
-  font-weight: 600;
+  color: var(--text-1);
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 .actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 12px;
+}
+.actions :deep(.van-button) {
+  border-radius: 0;
+  height: 32px;
+  padding: 0 14px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  border-color: var(--border-2);
+  color: var(--text-2);
+  background: transparent;
+}
+.actions :deep(.van-button--danger) {
+  background: var(--action-solid-bg);
+  border-color: var(--action-solid-bg);
+  color: var(--action-solid-fg);
 }
 </style>

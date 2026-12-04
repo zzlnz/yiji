@@ -62,6 +62,14 @@ router.post('/admin/login', async (req, res, next) => {
     const newPlace = placeOf(clientIp(req))
     const loginPlaceChanged = !!admin.login_place && admin.login_place !== newPlace
     await pool.query('UPDATE admin_user SET login_time = NOW(), login_place = ? WHERE id = ?', [newPlace, admin.id])
+    await pool.query(
+      'INSERT INTO admin_log (admin_id, admin_name, action, target, detail, ip) VALUES (?, ?, ?, ?, ?, ?)',
+      [
+        admin.id, admin.username, 'admin_login', `admin#${admin.id}`,
+        JSON.stringify({ place: newPlace, loginPlaceChanged }).slice(0, 2000),
+        clientIp(req).slice(0, 40)
+      ]
+    ).catch(() => {})
     ok(res, {
       token: signToken({ id: admin.id, username: admin.username, role: admin.role }),
       refreshToken: signRefresh({ id: admin.id, username: admin.username, role: admin.role }),

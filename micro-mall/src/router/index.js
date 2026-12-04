@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { shopRoutes } from './shop'
 import { adminRoutes } from './admin'
 import { trackRouteDirection } from '@/utils/transition'
+import { warmHomeHero } from '@/utils/heroPreload'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -35,6 +36,8 @@ const ADMIN_ROLES = new Set(['admin', 'operator', 'service', 'readonly'])
 router.beforeEach((to, from) => {
   // 转场方向在渲染前确定，避免首帧误用旧方向
   trackRouteDirection(to, from)
+  // 只在真正去首页时预热 hero；分类/商品/购物袋页不再被 3 张首屏大图抢占带宽
+  if (to.name === 'home' && from.name !== 'home') warmHomeHero()
   const required = to.meta.requiresAuth
   const token = localStorage.getItem('token')
   let role = ''
@@ -49,6 +52,10 @@ router.beforeEach((to, from) => {
     else if (required === 'user') ok = ok && role === 'user'
     if (!ok) {
       return { path: required === 'admin' ? '/admin/login' : '/login', query: { redirect: to.fullPath } }
+    }
+    // 具体模块权限：菜单/路由/接口同一套 roles
+    if (required === 'admin' && Array.isArray(to.meta.roles) && !to.meta.roles.includes(role)) {
+      return { path: '/admin/dashboard', query: { denied: to.fullPath } }
     }
     return true
   }

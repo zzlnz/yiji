@@ -98,7 +98,7 @@ const descText = computed(() => props.text || props.description || (props.type =
   flex-direction: column;
   align-items: center;
   padding: 48px 24px;
-  animation: fade-up var(--duration-slow) var(--ease-out) both;
+  animation: fade-up var(--duration-base) var(--ease-out) both;
 }
 .illus { width: 120px; height: 120px; }
 .desc {

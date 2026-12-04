@@ -2,12 +2,14 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { showToast } from 'vant'
-import { getCategories, getProducts } from '@/api/shop'
+import { getProducts } from '@/api/shop'
+import { getCachedCategoryData, loadCategoryData } from '@/utils/categoryCache'
 import { saveScrollPos, takeScrollPos } from '@/utils/scrollRestore'
 import ProductCard from '@/components/ProductCard.vue'
 import SkeletonGrid from '@/components/SkeletonGrid.vue'
 import PageState from '@/components/PageState.vue'
 import ProductFilter from '@/components/ProductFilter.vue'
+import EditorialIcon from '@/components/EditorialIcon.vue'
 
 const tree = ref([])
 const products = ref([])
@@ -99,15 +101,23 @@ const onRightScroll = () => {
   }, 80)
 }
 
-const load = async () => {
-  loading.value = true
+const load = async ({ force = false } = {}) => {
+  const cached = getCachedCategoryData()
+  if (cached) {
+    // 有缓存先渲染，让切回分类时没有骨架屏；后台再按 TTL 静默刷新。
+    tree.value = cached.tree
+    products.value = cached.products
+    loading.value = false
+  } else {
+    loading.value = true
+  }
   error.value = false
   try {
-    const [cats, prods] = await Promise.all([getCategories(), getProducts({ limit: 100 })])
-    tree.value = cats
-    products.value = prods
+    const data = await loadCategoryData({ force })
+    tree.value = data.tree
+    products.value = data.products
   } catch {
-    error.value = true
+    if (!cached) error.value = true
   } finally {
     loading.value = false
   }
@@ -115,7 +125,7 @@ const load = async () => {
 
 const onRefresh = async () => {
   if (filteredMode.value) reloadFiltered()
-  else await load()
+  else await load({ force: true })
   refreshing.value = false
   showToast('已刷新')
 }
@@ -134,54 +144,72 @@ onMounted(async () => {
 
 <template>
   <div class="category-page">
-    <van-sidebar v-model="active" class="left" @change="onLeftChange">
-      <van-sidebar-item v-for="c in tree" :key="c.id" :title="c.name" />
-    </van-sidebar>
+    <nav class="left" aria-label="一级分类">
+      <button
+        v-for="(c, i) in tree"
+        :key="c.id"
+        type="button"
+        class="left-item"
+        :class="{ active: active === i }"
+        @click="onLeftChange(i)"
+      >
+        {{ c.name }}
+      </button>
+    </nav>
 
     <div ref="rightRef" class="right" @scroll="onRightScroll">
       <div class="right-head">
-        <span class="right-title">{{ filteredMode ? '筛选结果' : '全部分类' }}</span>
-        <span class="filter-entry" :class="{ on: activeFilterCount }" @click="filterShow = true">
-          筛选<van-icon name="filter-o" />
+        <span class="right-title">CATALOGUE</span>
+        <button type="button" class="filter-entry" :class="{ on: activeFilterCount }" @click="filterShow = true">
+          <span>筛选</span>
+          <EditorialIcon name="filter" :size="15" />
           <em v-if="activeFilterCount" class="filter-badge">{{ activeFilterCount }}</em>
-        </span>
+        </button>
       </div>
+
       <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
-      <SkeletonGrid v-if="loading && !filteredMode" />
-      <PageState v-else-if="error" type="error" action-text="重试" @action="load" />
-      <template v-else-if="filteredMode">
-        <van-list
-          :key="fKey"
-          v-model:loading="fLoading"
-          :finished="!fHasMore"
-          finished-text="没有更多了"
-          :immediate-check="true"
-          @load="onLoadFiltered"
-        >
-          <template #loading><SkeletonGrid /></template>
-          <div v-if="fResults.length" class="grid stagger">
-            <ProductCard v-for="(p, pi) in fResults" :key="p.id" :product="p" :style="{ '--i': pi }" />
-          </div>
-        </van-list>
-        <PageState v-if="!fResults.length && !fLoading" scene="product" description="没有符合条件的商品" />
-      </template>
-      <template v-else>
-        <div v-for="(top, i) in blocks" :key="top.id" class="cat-block">
-          <div v-if="top.image" class="cat-banner">
-            <img :src="top.image" :alt="top.name" loading="lazy" />
-            <span class="cat-banner-name">{{ top.name }}</span>
-          </div>
-          <div v-else class="top-name">{{ top.name }}</div>
-          <div v-for="sub in top.children" :key="sub.id" class="sub-block">
-            <div class="sub-name">{{ sub.name }}</div>
-            <div v-if="sub.products.length" class="grid stagger">
-              <ProductCard v-for="(p, pi) in sub.products" :key="p.id" :product="p" :style="{ '--i': pi }" />
+        <SkeletonGrid v-if="loading && !filteredMode" />
+        <PageState v-else-if="error" type="error" action-text="重试" @action="load" />
+
+        <template v-else-if="filteredMode">
+          <van-list
+            :key="fKey"
+            v-model:loading="fLoading"
+            :finished="!fHasMore"
+            finished-text="没有更多了"
+            :immediate-check="true"
+            @load="onLoadFiltered"
+          >
+            <template #loading><SkeletonGrid /></template>
+            <div v-if="fResults.length" class="grid stagger">
+              <ProductCard v-for="(p, pi) in fResults" :key="p.id" :product="p" :style="{ '--i': pi }" />
             </div>
-            <van-empty v-else :image-size="60" description="暂无商品" />
+          </van-list>
+          <PageState v-if="!fResults.length && !fLoading" scene="product" description="没有符合条件的商品" />
+        </template>
+
+        <template v-else>
+          <div v-for="(top, i) in blocks" :key="top.id" class="cat-block">
+            <div v-if="top.image" class="cat-banner">
+              <img :src="top.image" :alt="top.name" loading="lazy" />
+              <div class="cat-banner-copy">
+                <span class="cat-banner-eyebrow">CATEGORY {{ String(i + 1).padStart(2, '0') }}</span>
+                <span class="cat-banner-name font-display">{{ top.name }}</span>
+              </div>
+            </div>
+            <div v-else class="top-name font-display">{{ top.name }}</div>
+
+            <div v-for="sub in top.children" :key="sub.id" class="sub-block">
+              <div class="sub-name">{{ sub.name }}</div>
+              <div v-if="sub.products.length" class="grid stagger">
+                <ProductCard v-for="(p, pi) in sub.products" :key="p.id" :product="p" :style="{ '--i': pi }" />
+              </div>
+              <van-empty v-else :image-size="60" description="暂无商品" />
+            </div>
           </div>
-        </div>
-      </template>
+        </template>
       </van-pull-refresh>
+
       <ProductFilter v-model="filterShow" :filters="filters" @apply="onFilterApply" @reset="onFilterReset" />
     </div>
   </div>
@@ -190,97 +218,252 @@ onMounted(async () => {
 <style scoped>
 .category-page {
   display: flex;
-  height: calc(100vh - 50px - env(safe-area-inset-bottom));
+  height: calc(100vh - var(--header-h) - var(--tabbar-h) - env(safe-area-inset-bottom, 0px));
+  background: var(--fill-1);
 }
 .left {
-  flex: 0 0 88px;
+  flex: 0 0 92px;
   height: 100%;
   overflow-y: auto;
+  border-right: 1px solid var(--border-1);
+  padding: 8px 0 24px;
+  scrollbar-width: none;
 }
+.left::-webkit-scrollbar { display: none; }
+.left-item {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 15px 10px 15px 14px;
+  background: none;
+  border: 0;
+  text-align: left;
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: color var(--duration-base) ease;
+}
+.left-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 2px;
+  background: transparent;
+  transition: background var(--duration-base) ease;
+}
+.left-item.active {
+  color: var(--text-1);
+  font-weight: 500;
+}
+.left-item.active::before {
+  background: var(--accent);
+}
+
 .right {
   flex: 1;
+  min-width: 0;
   height: 100%;
   overflow-y: auto;
   position: relative;
-  background: var(--surface);
-  padding: 0 10px 16px;
-}
-.top-name {
-  font-family: var(--font-display);
-  font-size: var(--fs-20);
-  font-weight: 500;
-  padding: 16px 0 8px;
-}
-.cat-banner {
-  position: relative;
-  margin: 12px 0 4px;
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  aspect-ratio: 3 / 1;
-}
-.cat-banner img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.cat-banner-name {
-  position: absolute;
-  left: 14px; bottom: 10px;
-  font-family: var(--font-display);
-  font-size: var(--fs-18);
-  color: #fff;
-  text-shadow: 0 1px 8px rgba(0,0,0,0.4);
-}
-.sub-name {
-  font-family: var(--font-mono);
-  font-size: var(--fs-11);
-  letter-spacing: 0.12em;
-  color: var(--text-4);
-  padding: 12px 0 8px;
-}
-.grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px 10px;
+  background: var(--fill-1);
+  padding: 0 var(--gutter) 32px;
 }
 .right-head {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: 3;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 0 -10px 4px;
-  padding: 8px 10px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--fill-2);
+  margin: 0 calc(var(--gutter) * -1);
+  padding: 0 var(--gutter);
+  height: 44px;
+  background: rgba(247, 245, 241, 0.96);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border-1);
+}
+[data-theme='dark'] .right-head {
+  background: rgba(23, 21, 15, 0.96);
 }
 .right-title {
-  font-size: 14px;
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  color: var(--text-4);
 }
 .filter-entry {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  font-size: 12px;
-  color: var(--text-3);
-  padding: 4px 10px;
-  background: var(--fill-1);
-  border-radius: var(--radius-round);
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 3px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border-2);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--text-2);
+  cursor: pointer;
 }
 .filter-entry.on {
-  color: var(--brand);
+  color: var(--accent);
+  border-color: var(--accent);
 }
 .filter-badge {
   position: absolute;
-  top: -4px;
-  right: -4px;
-  background: var(--brand);
-  color: #fff;
-  font-style: normal;
-  font-size: 10px;
-  min-width: 14px;
-  height: 14px;
-  line-height: 14px;
-  border-radius: 7px;
+  top: -7px;
+  right: -10px;
+  min-width: 13px;
+  height: 13px;
   padding: 0 3px;
+  background: var(--accent);
+  color: var(--on-brand);
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  line-height: 13px;
+  text-align: center;
+}
+
+.cat-block { padding-top: 4px; }
+.cat-banner {
+  position: relative;
+  margin: 12px calc(var(--gutter) * -1) 8px;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  background: var(--fill-2);
+}
+.cat-banner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+.cat-banner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(20, 18, 14, 0.55), transparent 62%);
+}
+.cat-banner-copy {
+  position: absolute;
+  left: calc(var(--gutter) + 12px);
+  right: calc(var(--gutter) + 12px);
+  bottom: 24px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #fff;
+}
+.cat-banner-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.16em;
+  color: rgba(255, 255, 255, 0.78);
+}
+.cat-banner-name {
+  font-size: 26px;
+  line-height: 1.15;
+}
+.top-name {
+  font-size: 24px;
+  padding: 28px 0 10px;
+}
+.sub-name {
+  font-family: var(--font-display);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: var(--text-4);
+  padding: 22px 0 12px;
+  border-bottom: 1px solid var(--border-1);
+  margin-bottom: 16px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 12px;
+  row-gap: 26px;
+}
+@media (min-width: 768px) {
+  .left {
+    flex-basis: 120px;
+    padding-top: 12px;
+  }
+  .left-item {
+    font-size: 13px;
+    padding: 16px 12px 16px 18px;
+  }
+  .right-head {
+    height: 52px;
+  }
+  .cat-banner {
+    aspect-ratio: 16 / 10;
+    margin-top: 16px;
+  }
+  .cat-banner-copy {
+    left: calc(var(--gutter) + 24px);
+    right: calc(var(--gutter) + 24px);
+    bottom: 32px;
+  }
+  .cat-banner-name {
+    font-size: 34px;
+  }
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 24px;
+    row-gap: 40px;
+  }
+}
+@media (min-width: 1024px) {
+  .cat-banner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 40%;
+    grid-template-rows: 100%;
+    aspect-ratio: auto;
+    height: clamp(440px, 34vw, 560px);
+    margin-top: 20px;
+    border-bottom: 1px solid var(--border-1);
+  }
+  .cat-banner img {
+    grid-column: 2;
+    grid-row: 1;
+    object-position: center top;
+  }
+  .cat-banner::after {
+    display: none;
+  }
+  .cat-banner-copy {
+    position: static;
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+    justify-content: center;
+    right: auto;
+    bottom: auto;
+    gap: 14px;
+    padding: 48px 40px 48px calc(var(--gutter) + 32px);
+    color: var(--text-1);
+  }
+  .cat-banner-eyebrow {
+    font-size: 9px;
+    color: var(--text-4);
+  }
+  .cat-banner-name {
+    font-size: clamp(48px, 5vw, 72px);
+    line-height: 1.06;
+  }
+}
+@media (min-width: 1200px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 </style>

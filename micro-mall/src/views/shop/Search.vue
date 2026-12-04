@@ -6,6 +6,7 @@ import { formatPrice } from '@/utils/format'
 import ProductCard from '@/components/ProductCard.vue'
 import SkeletonGrid from '@/components/SkeletonGrid.vue'
 import PageState from '@/components/PageState.vue'
+import EditorialIcon from '@/components/EditorialIcon.vue'
 import ProductFilter from '@/components/ProductFilter.vue'
 
 const route = useRoute()
@@ -172,14 +173,21 @@ onMounted(async () => {
 <template>
   <div class="search-page">
     <van-nav-bar :title="pageTitle" left-arrow fixed placeholder @click-left="router.back()" />
-    <van-search
-      v-model="keyword"
-      placeholder="搜索商品"
-      clearable
-      autofocus
-      @search="onSearch"
-      @update:model-value="onInput"
-    />
+    <div class="search-field">
+      <EditorialIcon name="search" :size="17" />
+      <input
+        v-model="keyword"
+        type="search"
+        placeholder="搜索单品、品类或品牌"
+        autofocus
+        @input="onInput"
+        @keyup.enter="onSearch"
+      />
+      <button v-if="keyword" type="button" class="search-field__clear" aria-label="清空" @click="keyword = ''; onInput()">
+        <EditorialIcon name="close" :size="14" />
+      </button>
+      <button type="button" class="search-field__go" @click="onSearch">搜索</button>
+    </div>
 
     <!-- 输入联想 -->
     <div v-if="mode === 'suggest'" class="suggest">
@@ -255,67 +263,115 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px var(--gutter) 14px;
+  border-bottom: 1px solid var(--border-1);
+  background: var(--bg);
+}
+.search-field :deep(svg) { color: var(--text-4); }
+.search-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  outline: none;
+  font-family: inherit;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  color: var(--text-1);
+  padding: 8px 0;
+}
+.search-field input::placeholder { color: var(--text-5); letter-spacing: 0.04em; }
+.search-field__clear {
+  border: 0;
+  background: transparent;
+  padding: 4px;
+  color: var(--text-4);
+  cursor: pointer;
+}
+.search-field__go {
+  border: 0;
+  background: transparent;
+  padding: 4px 0 4px 10px;
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--text-1);
+  cursor: pointer;
+}
 .search-page {
   padding-bottom: 16px;
+  background: var(--bg);
+  min-height: 100vh;
 }
 .suggest {
-  background: var(--surface);
-  margin: 0 12px;
-  border-radius: var(--radius-md);
+  background: var(--bg);
+  margin: 0;
+  border-radius: 0;
   overflow: hidden;
 }
 .suggest-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--fill-2);
+  gap: 14px;
+  padding: 14px var(--gutter);
+  border-bottom: 1px solid var(--border-1);
   cursor: pointer;
 }
 .suggest-item:last-child {
   border-bottom: none;
 }
 .suggest-item img {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-sm);
+  width: 48px;
+  height: 60px;
+  border-radius: 0;
   object-fit: cover;
   background: var(--fill-2);
 }
 .s-name {
   flex: 1;
   font-size: 13px;
+  color: var(--text-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .s-price {
-  color: var(--brand);
-  font-size: 13px;
-  font-weight: 600;
+  color: var(--text-1);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 400;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 .suggest-none {
-  padding: 16px;
-  font-size: 12px;
-  color: var(--text-4);
-  text-align: center;
+  padding: 24px var(--gutter);
+  font-size: 11px;
+  color: var(--text-5);
+  letter-spacing: 0.04em;
+  text-align: left;
 }
 .discover {
-  padding: 4px 12px;
+  padding: 4px var(--gutter);
 }
 .panel {
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  padding: 12px;
-  margin-top: 10px;
+  background: transparent;
+  border-radius: 0;
+  padding: 18px 0;
+  margin-top: 0;
+  border-bottom: 1px solid var(--border-1);
 }
 .panel-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 14px;
-  font-weight: 600;
-  margin-bottom: 10px;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--text-4);
+  font-weight: 400;
+  margin-bottom: 12px;
 }
 .clear {
   color: var(--text-4);
@@ -328,9 +384,10 @@ onMounted(async () => {
   gap: 8px;
 }
 .tag {
-  padding: 5px 12px;
-  background: var(--fill-1);
-  border-radius: var(--radius-round);
+  padding: 7px 12px;
+  background: transparent;
+  border: 1px solid var(--border-1);
+  border-radius: 0;
   font-size: 12px;
   color: var(--text-2);
   cursor: pointer;
@@ -340,29 +397,32 @@ onMounted(async () => {
   white-space: nowrap;
 }
 .tag.hot {
-  color: var(--brand);
-  background: var(--brand-soft);
+  color: var(--brand-deep);
+  border-color: var(--brand-soft);
+  background: var(--brand-soft-2);
 }
 .sort-bar {
   display: flex;
-  background: var(--surface);
-  padding: 0 12px;
-  margin-top: 2px;
+  background: var(--bg);
+  padding: 0 var(--gutter);
+  border-top: 1px solid var(--border-1);
+  border-bottom: 1px solid var(--border-1);
 }
 .sort-bar span {
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  padding: 10px 0;
-  font-size: 13px;
-  color: var(--text-3);
+  gap: 3px;
+  padding: 13px 0;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--text-4);
   cursor: pointer;
 }
 .sort-bar span.on {
-  color: var(--brand);
-  font-weight: 600;
+  color: var(--text-1);
+  font-weight: 400;
 }
 .filter-entry {
   position: relative;

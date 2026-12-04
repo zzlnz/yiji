@@ -52,20 +52,33 @@ const onRemove = p => {
   <div class="favorites">
     <van-nav-bar title="我的收藏" left-arrow fixed placeholder @click-left="router.back()" />
 
+    <header class="page-head">
+      <p class="eyebrow">SAVED / 收藏</p>
+      <div class="head-row">
+        <h1 class="page-title">我的收藏</h1>
+        <span v-if="list.length" class="count">{{ list.length }} 件</span>
+      </div>
+    </header>
+
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
     <van-skeleton v-if="loading" title :row="3" class="skeleton" />
     <PageState v-else-if="error" type="error" action-text="重试" @action="load" />
-    <PageState v-else-if="!list.length" scene="favorites" description="还没有收藏的商品" action-text="去逛逛" @action="router.push('/')" />
+    <div v-else-if="!list.length" class="empty">
+      <span class="empty-mark">♡</span>
+      <p class="empty-title">还没有收藏的商品</p>
+      <p class="empty-sub">遇到喜欢的单品，轻点收藏即可留存于此。</p>
+      <button class="ghost-btn" @click="router.push('/')">去逛逛</button>
+    </div>
 
     <div v-else class="grid stagger">
-      <div v-for="(p, i) in list" :key="p.id" class="card" :style="{ '--i': i }" @click="router.push(`/product/${p.id}`)">
-        <img :src="p.image" :alt="p.name" loading="lazy" />
-        <div class="name">{{ p.name }}</div>
+      <article v-for="(p, i) in list" :key="p.id" class="card" :style="{ '--i': i }" @click="router.push(`/product/${p.id}`)">
+        <div class="media"><img :src="p.image" :alt="p.name" loading="lazy" /></div>
+        <p class="name">{{ p.name }}</p>
         <div class="bottom">
           <span class="price">{{ formatPrice(p.price) }}</span>
-          <van-icon name="delete-o" class="del" @click.stop="onRemove(p)" />
+          <button class="del" @click.stop="onRemove(p)">移除</button>
         </div>
-      </div>
+      </article>
     </div>
     </van-pull-refresh>
   </div>
@@ -73,56 +86,129 @@ const onRemove = p => {
 
 <style scoped>
 .favorites {
-  padding-bottom: 24px;
+  min-height: 100vh;
+  background: var(--bg);
+  padding-bottom: 32px;
 }
-.skeleton {
-  margin: 12px;
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  padding: 16px 12px;
+.page-head {
+  padding: 22px var(--gutter) 18px;
+  border-bottom: 1px solid var(--border-1);
 }
+.eyebrow {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: .24em;
+  color: var(--text-4);
+}
+.head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 8px;
+}
+.page-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 400;
+  color: var(--text-1);
+}
+.count {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-4);
+}
+.skeleton { margin: 16px var(--gutter); background: transparent; }
+
 .grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
-  margin: 12px;
+  gap: 26px var(--gutter);
+  padding: 22px var(--gutter) 0;
 }
-.card {
-  background: var(--surface);
-  border-radius: var(--radius-md);
+.card { cursor: pointer; }
+.media {
+  aspect-ratio: 4 / 5;
   overflow: hidden;
-  cursor: pointer;
-}
-.card img {
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: cover;
   background: var(--fill-2);
-  display: block;
 }
+.media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform var(--duration-slow) var(--ease-out);
+}
+.card:active .media img { transform: scale(1.02); }
 .name {
+  margin: 10px 0 6px;
   font-size: 13px;
-  line-height: 1.4;
-  height: 2.8em;
+  line-height: 1.5;
+  height: 3em;
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
-  padding: 8px 10px 0;
+  color: var(--text-1);
 }
 .bottom {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  padding: 6px 10px 10px;
+  gap: 8px;
 }
 .price {
-  color: var(--brand);
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
 }
 .del {
-  font-size: 18px;
+  border: 0;
+  background: none;
+  padding: 0 0 2px;
+  font-family: inherit;
+  font-size: 10px;
+  letter-spacing: .06em;
   color: var(--text-4);
-  padding: 2px;
+  border-bottom: 1px solid var(--border-2);
+  cursor: pointer;
+}
+
+.empty {
+  padding: 90px var(--gutter) 0;
+  text-align: center;
+}
+.empty-mark {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 56px;
+  line-height: 1;
+  color: var(--brand);
+}
+.empty-title {
+  margin: 22px 0 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  color: var(--text-1);
+}
+.empty-sub {
+  margin: 10px 0 0;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--text-4);
+}
+.ghost-btn {
+  height: 46px;
+  padding: 0 30px;
+  margin-top: 24px;
+  border: 1px solid var(--border-2);
+  background: transparent;
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 12px;
+  border-radius: 0;
+  cursor: pointer;
 }
 </style>

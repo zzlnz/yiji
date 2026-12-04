@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch src/index.js",
-    "init-db:mysql": "node scripts/init-db.js"
+    "init-db": "node scripts/legacy/init-db.js",
+    "seed:demo": "node scripts/seed/seed-demo-users.mjs",
+    "seed:fashion": "node scripts/seed/apply-fashion.mjs"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

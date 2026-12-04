@@ -1,5 +1,15 @@
 export const formatPrice = n => `¥${Number(n).toFixed(2)}`
 
+// 编辑排版价格：千分位、整数去尾零（商品墙 / 详情主价用；订单与钱包仍用 formatPrice）
+export const formatPriceEditorial = n => {
+  const num = Number(n)
+  if (!Number.isFinite(num)) return '¥—'
+  const fixed = Number.isInteger(num) ? String(num) : num.toFixed(2)
+  const [int, dec] = fixed.split('.')
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  return `¥${grouped}${dec ? '.' + dec : ''}`
+}
+
 export const orderStatusText = {
   pending_payment: '待付款',
   pending_receipt: '待收货',

@@ -1,22 +1,19 @@
 import { ref } from 'vue'
 
-// 主题皮肤：light 经典浅色 / dark 深色模式 / system 跟随系统 / festival 新春限定
-//              ocean 海洋蓝 / forest 森林绿 / minimal 极简灰
-// 模块加载即应用持久化主题，避免首屏闪烁
+// 主题皮肤：只保留 A 静页的暖调家族 —— 暖纸（light）/ 暖墨夜读（dark）/ 跟随系统
+// 旧版本保存的 festival / ocean / forest / minimal 会自然回落到「跟随系统」
 const KEY = 'mall-theme'
 export const THEME_LABELS = {
-  light: '经典浅色', dark: '深色模式', system: '跟随系统', festival: '新春限定',
-  ocean: '海洋蓝', forest: '森林绿', minimal: '极简灰'
+  light: '暖纸',
+  dark: '暖墨',
+  system: '跟随系统'
 }
 
 // 主题缩略色（主题切换页用）
 export const THEME_SWATCHES = {
-  light:   { primary: '#ee0a24', bg: '#ffffff', text: '#171717' },
-  dark:    { primary: '#ff4d5e', bg: '#1c1c1e', text: '#f2f2f7' },
-  festival:{ primary: '#c8102e', bg: '#fffdf7', text: '#2b2118' },
-  ocean:   { primary: '#1989fa', bg: '#ffffff', text: '#0f1d2d' },
-  forest:  { primary: '#07c160', bg: '#ffffff', text: '#0d2818' },
-  minimal: { primary: '#323233', bg: '#ffffff', text: '#171717' }
+  light: { primary: '#a6532f', bg: '#f7f5f1', text: '#1a1815' },
+  dark: { primary: '#cf8a63', bg: '#17150f', text: '#f2efe9' },
+  system: { primary: '#a6532f', bg: '#f7f5f1', text: '#1a1815' }
 }
 
 const mq = typeof matchMedia !== 'undefined' ? matchMedia('(prefers-color-scheme: dark)') : null
@@ -24,14 +21,18 @@ const mq = typeof matchMedia !== 'undefined' ? matchMedia('(prefers-color-scheme
 const saved = localStorage.getItem(KEY)
 // 用户选择的偏好（可能为 system）
 export const theme = ref(THEME_LABELS[saved] ? saved : 'system')
+// 当前实际生效的主题（system 解析后的 light / dark）
+export const effectiveTheme = ref('light')
 
-// 解析实际生效主题并写入 DOM（system → 跟随系统深浅色，其他主题原样应用）
+// 解析实际生效主题并写入 DOM（system → 跟随系统深浅色）
 const applyEffective = () => {
   const effective = theme.value === 'system' ? (mq && mq.matches ? 'dark' : 'light') : theme.value
+  effectiveTheme.value = effective
   document.documentElement.dataset.theme = effective
 }
 
 export const applyTheme = t => {
+  if (!THEME_LABELS[t]) return
   theme.value = t
   localStorage.setItem(KEY, t)
   applyEffective()

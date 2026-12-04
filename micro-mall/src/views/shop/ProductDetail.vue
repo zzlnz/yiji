@@ -1,8 +1,8 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showImagePreview } from 'vant'
-import { getProduct, getProductReviews, getSeckillByProduct, likeReview, getProductQA, askQuestion } from '@/api/shop'
+import { getProduct, getProductReviews, getSeckillByProduct, likeReview, getProductQA, askQuestion, replyQuestion } from '@/api/shop'
 import { generateProductPoster, canvasToDataURL } from '@/utils/sharePoster'
 import { formatPrice, formatTime, formatSku } from '@/utils/format'
 import { sanitizeHtml } from '@/utils/sanitize'
@@ -11,13 +11,22 @@ import { useUserStore } from '@/stores/user'
 import { useFavoritesStore } from '@/stores/favorites'
 import { useHistoryStore } from '@/stores/history'
 import PageState from '@/components/PageState.vue'
-import { flyToCart, vtActive } from '@/utils/motion'
+import PriceTag from '@/components/PriceTag.vue'
+import EditorialIcon from '@/components/EditorialIcon.vue'
+import { flyToCart } from '@/utils/motion'
 import { hapticLight, hapticMedium } from '@/utils/haptics'
 import { COLOR_HEX, splitName } from '@/constants/fashion'
 
 const isColorGroup = name => name === '颜色'
 const colorHex = v => COLOR_HEX[v] || '#C9C9C7'
 const nameParts = computed(() => splitName(product.value?.name || ''))
+const productSpec = computed(() => {
+  const desc = String(product.value?.description || '')
+  const [main = '', after = ''] = desc.split('。')
+  const [fabric = '', fit = ''] = main.split('·').map(t => t.trim())
+  return { fabric, fit, brand: product.value?.brand || after.trim() }
+})
+const freightText = computed(() => (Number(product.value?.freight) > 0 ? formatPrice(product.value.freight) : '包邮'))
 
 const route = useRoute()
 const router = useRouter()
@@ -61,9 +70,24 @@ const matchedSku = computed(() => {
 const currentPrice = computed(() => (matchedSku.value ? matchedSku.value.price : product.value?.price))
 const currentStock = computed(() => (matchedSku.value ? matchedSku.value.stock : product.value?.stock) ?? 0)
 const currentImage = computed(() => matchedSku.value?.image || product.value?.image)
+const albumSwipe = ref(null)
+const albumIndex = ref(0)
+// 变体色有独立主图时，首屏切到该色；不混入默认色细节图，避免图文错色
+const images = computed(() => {
+  if (!product.value) return []
+  const base = product.value.album?.length ? [...product.value.album] : [product.value.image]
+  const variant = matchedSku.value?.image
+  if (variant && product.value.image && variant !== product.value.image) return [variant]
+  return base
+})
+watch(images, () => {
+  albumIndex.value = 0
+  albumSwipe.value?.swipeTo(0)
+})
 const selectedText = computed(() =>
   hasSku.value ? specGroups.value.map(g => selectedSpecs.value[g.name] || `请选择${g.name}`).join(' / ') : (product.value?.specs || '默认')
 )
+const displayColor = computed(() => selectedSpecs.value['颜色'] || nameParts.value.color)
 
 // 秒杀活动：进行中活动可走秒杀价直购
 const seckill = ref(null)
@@ -124,8 +148,10 @@ const reviewTabTitle = computed(() => (reviews.value.count ? `评价(${reviews.v
 // 商品问答
 const qa = ref({ list: [] })
 const qaCount = computed(() => qa.value.list.length)
+const qaAnswered = computed(() => qa.value.list.filter(q => Number(q.is_answered) === 1).length)
 const qaTabTitle = computed(() => qaCount.value ? `问大家(${qaCount.value})` : '问大家')
 const showAsk = ref(false)
+const qaSubmitting = ref(false)
 const askContent = ref('')
 const loadQA = async () => {
   if (!product.value?.id) return
@@ -135,8 +161,10 @@ const loadQA = async () => {
   } catch {}
 }
 const submitQA = async () => {
+  if (qaSubmitting.value) return
   const q = askContent.value.trim()
   if (q.length < 3) { showToast('问题至少 3 个字'); return }
+  qaSubmitting.value = true
   try {
     await askQuestion(product.value.id, q)
     showToast('提问成功，等待买家解答～')
@@ -144,6 +172,32 @@ const submitQA = async () => {
     askContent.value = ''
     await loadQA()
   } catch (e) { showToast(e?.response?.data?.message || '提交失败') }
+  finally { qaSubmitting.value = false }
+}
+
+// 回复别人的回答
+const showReply = ref(false)
+const replyTarget = ref(null)
+const replyContent = ref('')
+const replySubmitting = ref(false)
+const openReply = q => {
+  replyTarget.value = q
+  replyContent.value = ''
+  showReply.value = true
+}
+const submitReply = async () => {
+  if (replySubmitting.value || !replyTarget.value) return
+  const content = replyContent.value.trim()
+  if (content.length < 2) { showToast('回复至少 2 个字'); return }
+  replySubmitting.value = true
+  try {
+    const res = await replyQuestion(product.value.id, replyTarget.value.id, content)
+    showToast(res?.answered ? '回答已发布' : '回复已发布')
+    showReply.value = false
+    replyContent.value = ''
+    await loadQA()
+  } catch (e) { showToast(e?.message || '回复失败') }
+  finally { replySubmitting.value = false }
 }
 
 // 分享海报
@@ -199,11 +253,6 @@ const toggleFav = () => {
   }
 }
 const previewImage = idx => showImagePreview({ images: images.value, startPosition: idx, zoom: true, closeable: true })
-
-const images = computed(() => {
-  if (!product.value) return []
-  return product.value.album?.length ? product.value.album : [product.value.image]
-})
 
 // 视频 + 富文本详情
 const hasVideo = computed(() => !!product.value?.video_url)
@@ -310,7 +359,13 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
 
 <template>
   <div class="detail">
-    <van-nav-bar title="商品详情" left-arrow fixed placeholder @click-left="router.back()" />
+    <div class="pd-bar">
+      <button type="button" class="pd-bar__back" aria-label="返回" @click="router.back()">
+        <EditorialIcon name="arrow-left" :size="18" />
+      </button>
+      <span class="pd-bar__title">单品</span>
+      <button type="button" class="pd-bar__share" @click="openPoster">分享</button>
+    </div>
 
     <div v-if="loading" class="detail-skeleton">
       <div class="sk-album shimmer" />
@@ -318,55 +373,100 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
     </div>
     <PageState v-else-if="error" type="error" action-text="重试" @action="load" />
     <template v-else-if="product">
-      <div v-if="hasVideo" class="video-wrap">
-        <video :src="product.video_url" controls playsinline preload="metadata" :poster="currentImage" class="product-video"></video>
-      </div>
-      <van-swipe class="album" :autoplay="0" indicator-color="var(--brand)">
-        <van-swipe-item v-for="(img, idx) in images" :key="img">
-          <img
-            :src="img"
-            :alt="product.name"
-            :style="idx === 0 && vtActive ? { viewTransitionName: 'product-hero', animation: 'none' } : {}"
-            @click="previewImage(idx)"
-          />
-        </van-swipe-item>
-      </van-swipe>
+      <div class="pd-layout">
+        <div class="pd-gallery">
+          <div v-if="hasVideo" class="video-wrap">
+            <video :src="product.video_url" controls playsinline preload="metadata" :poster="currentImage" class="product-video"></video>
+          </div>
+          <van-swipe ref="albumSwipe" class="album" :autoplay="0" indicator-color="var(--brand)" @change="albumIndex = $event">
+            <van-swipe-item v-for="(img, idx) in images" :key="img">
+              <img
+                :src="img"
+                :alt="product.name"
+                @click="previewImage(idx)"
+              />
+            </van-swipe-item>
+          </van-swipe>
+          <div v-if="images.length > 1" class="album-thumbs" role="tablist" aria-label="商品图集">
+            <button
+              v-for="(img, idx) in images"
+              :key="`thumb-${img}`"
+              type="button"
+              class="album-thumb"
+              :class="{ active: idx === albumIndex }"
+              role="tab"
+              :aria-selected="idx === albumIndex"
+              :aria-label="`查看第 ${idx + 1} 张图`"
+              @click="albumSwipe?.swipeTo(idx)"
+            >
+              <img :src="img" :alt="`${product.name} 图 ${idx + 1}`" loading="lazy" />
+            </button>
+          </div>
+        </div>
 
-      <div class="price-block">
-        <div v-if="buySeckill" class="seckill-banner">
-          <span class="sk-tag">限时秒杀</span>
-          <span class="sk-price">¥{{ Number(seckill.seckill_price).toFixed(2) }}</span>
-          <span class="sk-origin">¥{{ formatPrice(product.original_price || product.price) }}</span>
-          <span class="sk-countdown">{{ fmtCd(seckill.countdown) }}</span>
-          <span class="sk-sold">剩余{{ seckill.remain }}件 · 每人限购{{ seckill.limit_per_user > 0 ? seckill.limit_per_user : '不限' }}</span>
+        <div class="pd-body">
+          <div class="ed-info">
+        <div v-if="buySeckill" class="ed-seckill">
+          <span class="ed-seckill__tag">限时 · 今日</span>
+          <span class="ed-seckill__price">{{ formatPrice(seckill.seckill_price) }}</span>
+          <span class="ed-seckill__old">{{ formatPrice(product.original_price || product.price) }}</span>
+          <span class="ed-seckill__cd">{{ fmtCd(seckill.countdown) }}</span>
+          <span class="ed-seckill__stock">现货 {{ seckill.remain }} 件</span>
         </div>
-        <div v-else class="price-row">
-          <span class="price">{{ formatPrice(currentPrice) }}</span>
-          <span v-if="product.original_price" class="origin">{{ formatPrice(product.original_price) }}</span>
-        </div>
-        <div class="meta">
-          <span>运费：{{ Number(product.freight) > 0 ? formatPrice(product.freight) : '包邮' }}</span>
-          <span :class="{ 'low-stock': currentStock > 0 && currentStock < 10 }">
-            {{ currentStock === 0 ? '已售罄' : currentStock < 10 ? `仅剩${currentStock}件，抢购从速` : `剩余${currentStock}件` }}
-          </span>
-        </div>
-        <div class="title">{{ product.name }}</div>
-        <div class="specs">{{ hasSku ? '已选：' + selectedText : '规格：' + (product.specs || '默认') }}</div>
-      </div>
 
-      <van-cell-group inset class="cells">
-        <van-cell title="发货" :value="`48小时内发货 · ${Number(product.freight) > 0 ? '运费' + formatPrice(product.freight) : '包邮'}`" />
-        <van-cell title="保障" value="正品保证 · 7天无理由退换" />
-      </van-cell-group>
+        <div class="ed-brand">{{ product.brand || productSpec.brand || 'JINGWU' }}</div>
+        <h1 class="ed-title font-display">{{ nameParts.base }}</h1>
+        <div class="ed-note">
+          <span v-if="displayColor">{{ displayColor }}</span>
+          <span v-if="displayColor" class="ed-dot">·</span>
+          <span>{{ hasSku ? '多规格可选' : '单一规格' }}</span>
+        </div>
+
+        <div class="ed-price-row">
+          <PriceTag :value="currentPrice" :original="product.original_price" size="lg" />
+          <span class="ed-stock">{{ currentStock === 0 ? '已售罄' : `现货 ${currentStock} 件` }}</span>
+        </div>
+
+        <dl class="ed-facts">
+          <div class="ed-fact">
+            <dt>品牌</dt>
+            <dd>{{ product.brand || productSpec.brand || '—' }}</dd>
+          </div>
+          <div class="ed-fact">
+            <dt>面料</dt>
+            <dd>{{ productSpec.fabric || '见详情' }}</dd>
+          </div>
+          <div class="ed-fact">
+            <dt>版型</dt>
+            <dd>{{ productSpec.fit || '—' }}</dd>
+          </div>
+          <div class="ed-fact">
+            <dt>发货</dt>
+            <dd>48 小时内 · {{ freightText }}</dd>
+          </div>
+          <div class="ed-fact">
+            <dt>保障</dt>
+            <dd>正品保证 · 7 天无理由</dd>
+          </div>
+        </dl>
+
+        <button type="button" class="ed-select" @click="openSku('cart')">
+          <span class="ed-select__label">已选</span>
+          <span class="ed-select__value">{{ hasSku ? selectedText : (product.specs || '默认') }}</span>
+          <EditorialIcon name="chevron-right" :size="14" />
+        </button>
+      </div>
 
       <van-tabs v-model:active="activeTab" class="tabs">
         <van-tab title="参数">
-          <van-cell-group inset>
-            <van-cell title="品牌" :value="product.brand || '—'" />
-            <van-cell title="价格" :value="formatPrice(currentPrice)" />
-            <van-cell title="规格" :value="hasSku ? selectedText : (product.specs || '—')" />
-            <van-cell title="分类" :value="product.category_name" />
-          </van-cell-group>
+          <dl class="ed-params">
+            <div class="ed-param"><dt>品牌</dt><dd>{{ product.brand || '—' }}</dd></div>
+            <div class="ed-param"><dt>分类</dt><dd>{{ product.category_name || '—' }}</dd></div>
+            <div class="ed-param"><dt>规格</dt><dd>{{ hasSku ? selectedText : (product.specs || '—') }}</dd></div>
+            <div class="ed-param"><dt>面料</dt><dd>{{ productSpec.fabric || '见详情' }}</dd></div>
+            <div class="ed-param"><dt>版型</dt><dd>{{ productSpec.fit || '—' }}</dd></div>
+            <div class="ed-param"><dt>发货</dt><dd>48 小时内 · {{ freightText }}</dd></div>
+          </dl>
         </van-tab>
         <van-tab title="宝贝详情">
           <div v-if="hasRichDetail" class="rich-detail" v-html="safeRich"></div>
@@ -410,43 +510,137 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
         </van-tab>
         <van-tab :title="qaTabTitle">
           <div class="qa-box">
-            <div class="qa-head" @click="showAsk = true">
-              <input v-model="askContent" class="qa-input" placeholder="有疑问？快来问问大家～" readonly />
-            </div>
-            <div v-if="qa.list.length">
-              <div v-for="q in qa.list" :key="q.id" class="qa-item">
-                <div class="q-line">
-                  <van-icon name="chat-o" />
-                  <span class="q-user">{{ q.asker_name || '匿名买家' }}</span>
-                  <span class="q-time">{{ formatTime(q.created_at) }}</span>
-                </div>
-                <div class="q-text">{{ q.question }}</div>
-                <div v-if="q.is_answered" class="a-block">
-                  <div class="a-line">
-                    <van-tag :type="q.answer_by?.includes('客服') ? 'primary' : 'success'" size="medium">
-                      {{ q.answer_by || '热心买家' }}
-                    </van-tag>
-                  </div>
-                  <div class="a-text">{{ q.answer }}</div>
-                </div>
-                <div v-else class="a-block pending">
-                  <van-tag type="warning" size="medium">等待回答</van-tag>
-                </div>
+            <div class="qa-head">
+              <div class="qa-head__main">
+                <h3 class="qa-title">问大家</h3>
+                <p class="qa-sub">买过的人，回答你真正关心的问题。</p>
               </div>
+              <div class="qa-head__count">{{ qaCount }} 问 · {{ qaAnswered }} 答</div>
             </div>
-            <div v-else class="no-review">暂无问答，快来抢首问～</div>
+
+            <div v-if="qa.list.length" class="qa-askbar">
+              <span class="qa-askbar__icon"><van-icon name="chat-o" /></span>
+              <div class="qa-askbar__copy">
+                <div class="qa-askbar__title">还有疑问？</div>
+                <div class="qa-askbar__sub">听听买过的人怎么说</div>
+              </div>
+              <button type="button" class="qa-askbar__btn" @click="showAsk = true">提问</button>
+            </div>
+
+            <div v-if="qa.list.length" class="qa-list">
+              <article v-for="q in qa.list" :key="q.id" class="qa-item">
+                <div class="qa-q">
+                  <span class="qa-mark">Q</span>
+                  <div class="qa-q__main">
+                    <p class="qa-q__text">{{ q.question }}</p>
+                    <div class="qa-q__meta">
+                      <span>{{ q.asker_name || '匿名买家' }}</span>
+                      <span class="qa-dot">·</span>
+                      <time>{{ formatTime(q.created_at) }}</time>
+                    </div>
+                  </div>
+                </div>
+                <div v-if="q.is_answered" class="qa-a">
+                  <span class="qa-mark qa-mark--a">A</span>
+                  <div class="qa-a__main">
+                    <div class="qa-a__by">{{ q.answer_by || '热心买家' }}</div>
+                    <p class="qa-a__text">{{ q.answer }}</p>
+                    <div class="qa-a__foot">
+                      <button type="button" class="qa-reply-trigger" @click="openReply(q)">
+                        <van-icon name="chat-o" /> 回复
+                      </button>
+                      <span v-if="q.reply_count" class="qa-a__reply-count">{{ q.reply_count }} 条回复</span>
+                    </div>
+                  </div>
+                </div>
+                <div v-else class="qa-a qa-a--pending">
+                  <span class="qa-mark qa-mark--a">A</span>
+                  <div class="qa-a__main qa-a__main--pending">
+                    <span>等待回答</span>
+                    <button type="button" class="qa-reply-trigger" @click="openReply(q)">
+                      <van-icon name="chat-o" /> 我来回答
+                    </button>
+                  </div>
+                </div>
+                <div v-if="q.replies && q.replies.length" class="qa-thread">
+                  <div v-for="r in q.replies" :key="r.id" class="qa-reply">
+                    <div class="qa-reply__head">
+                      <span class="qa-reply__by">{{ r.author_name || '匿名买家' }}</span>
+                      <span class="qa-reply__dot">·</span>
+                      <time class="qa-reply__time">{{ formatTime(r.created_at) }}</time>
+                    </div>
+                    <p class="qa-reply__text">{{ r.content }}</p>
+                  </div>
+                </div>
+              </article>
+            </div>
+
+            <div v-else class="qa-empty">
+              <span class="qa-empty__mark">Q</span>
+              <p class="qa-empty__text">还没有人提问，成为第一个吧。</p>
+              <button type="button" class="qa-empty__btn" @click="showAsk = true">我要提问</button>
+            </div>
           </div>
         </van-tab>
       </van-tabs>
+        </div>
+      </div>
 
       <!-- 提问弹窗 -->
-      <van-dialog v-model:show="showAsk" title="向大家提问" show-cancel-button>
+      <van-dialog
+        v-model:show="showAsk"
+        title="向买过的人提问"
+        class="qa-ask-dialog"
+        :close-on-click-overlay="!qaSubmitting"
+      >
         <template #default>
-          <textarea v-model="askContent" class="qa-textarea" maxlength="200" rows="3" placeholder="请描述你的问题，例如：身高 165 穿什么码？" />
+          <div class="qa-ask">
+            <p class="qa-ask__hint">说说身高、体重或穿着场景，更容易得到准确回答。</p>
+            <textarea
+              v-model="askContent"
+              class="qa-ask__textarea"
+              maxlength="200"
+              rows="4"
+              placeholder="例如：身高 165、体重 52，这件大衣选 S 还是 M？"
+            />
+            <div class="qa-ask__count">{{ askContent.length }} / 200</div>
+          </div>
         </template>
         <template #footer>
-          <van-button size="small" @click="showAsk = false">取消</van-button>
-          <van-button size="small" type="primary" @click="submitQA">提交</van-button>
+          <div class="qa-ask__actions">
+            <van-button class="qa-ask__cancel" block :disabled="qaSubmitting" @click="showAsk = false">取消</van-button>
+            <van-button class="qa-ask__submit" block type="primary" :loading="qaSubmitting" @click="submitQA">提交问题</van-button>
+          </div>
+        </template>
+      </van-dialog>
+
+      <!-- 回复弹窗 -->
+      <van-dialog
+        v-model:show="showReply"
+        :title="replyTarget ? (Number(replyTarget.is_answered) === 1 ? `回复 ${replyTarget.answer_by || '这位买家'}` : '回答这个问题') : '回复'"
+        class="qa-ask-dialog"
+        :close-on-click-overlay="!replySubmitting"
+      >
+        <template #default>
+          <div class="qa-ask">
+            <p class="qa-ask__hint">说说你的穿着体验，给其他人一个参考。</p>
+            <textarea
+              v-model="replyContent"
+              class="qa-ask__textarea qa-reply__textarea"
+              maxlength="200"
+              rows="3"
+              :placeholder="replyTarget ? (Number(replyTarget.is_answered) === 1 ? `回复 ${replyTarget.answer_by || '这位买家'}…` : '写下你的回答…') : '写下你的回复…'"
+            />
+            <div class="qa-ask__count">{{ replyContent.length }} / 200</div>
+          </div>
+        </template>
+        <template #footer>
+          <div class="qa-ask__actions">
+            <van-button class="qa-ask__cancel" block :disabled="replySubmitting" @click="showReply = false">取消</van-button>
+            <van-button class="qa-ask__submit" block type="primary" :loading="replySubmitting" @click="submitReply">
+              {{ replyTarget && Number(replyTarget.is_answered) === 1 ? '发布回复' : '提交回答' }}
+            </van-button>
+          </div>
         </template>
       </van-dialog>
 
@@ -465,21 +659,53 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
         </div>
       </van-popup>
 
-      <van-action-bar>
-        <van-action-bar-icon icon="share-o" text="分享" @click="openPoster" />
-        <van-action-bar-icon icon="chat-o" text="客服" @click="contactShop" />
-        <van-action-bar-icon icon="cart-o" text="购物车" :badge="cart.count > 0 ? cart.count : ''" @click="router.push('/cart')" />
-        <van-action-bar-icon :icon="isFav ? 'like' : 'like-o'" :text="isFav ? '已收藏' : '收藏'" :class="{ 'fav-on': isFav, 'heart-beat': favBeat }" @click="toggleFav" />
-        <van-action-bar-button type="warning" text="加入购物车" :disabled="product.stock === 0" @click="openSku('cart')" />
-        <van-action-bar-button type="danger" :text="buySeckill ? '马上抢' : '立即购买'" :disabled="product.stock === 0" @click="buyNow" />
+      <van-action-bar class="pd-actions">
+        <div class="pd-actions__tools">
+          <button type="button" class="pd-tool" @click="contactShop">
+            <span class="pd-tool__icon"><EditorialIcon name="chat" :size="19" /></span>
+            <span class="pd-tool__text">客服</span>
+          </button>
+          <button type="button" class="pd-tool" @click="router.push('/cart')">
+            <span class="pd-tool__icon">
+              <EditorialIcon name="bag" :size="19" />
+              <em v-if="cart.count > 0" class="pd-tool__badge">{{ cart.count }}</em>
+            </span>
+            <span class="pd-tool__text">购物袋</span>
+          </button>
+          <button
+            type="button"
+            class="pd-tool"
+            :class="{ 'is-fav': isFav, 'heart-beat': favBeat }"
+            @click="toggleFav"
+          >
+            <span class="pd-tool__icon"><EditorialIcon name="heart" :size="19" /></span>
+            <span class="pd-tool__text">{{ isFav ? '已收藏' : '收藏' }}</span>
+          </button>
+        </div>
+        <span class="pd-actions__rule" aria-hidden="true"></span>
+        <div class="pd-actions__buy">
+          <button type="button" class="pd-buy pd-buy--line" :disabled="product.stock === 0" @click="openSku('cart')">
+            加入购物袋
+          </button>
+          <button type="button" class="pd-buy pd-buy--solid" :disabled="product.stock === 0" @click="buyNow">
+            {{ buySeckill ? '马上抢' : '立即购买' }}
+          </button>
+        </div>
       </van-action-bar>
 
-      <van-popup v-model:show="showSku" position="bottom" round class="sku-popup">
+      <van-popup v-model:show="showSku" position="bottom" class="sku-popup">
+        <div class="sku-top">
+          <span class="eyebrow">SELECT</span>
+          <span class="sku-top__title font-display">选择规格</span>
+          <button type="button" class="sku-close" aria-label="关闭" @click="showSku = false">
+            <EditorialIcon name="close" :size="18" />
+          </button>
+        </div>
         <div class="sku-head">
           <img ref="skuImgRef" :src="currentImage" :alt="product.name" loading="lazy" />
           <div class="sku-info">
-            <div class="sku-price">{{ formatPrice(currentPrice) }}</div>
-            <div class="sku-stock">库存{{ currentStock }}件</div>
+            <div class="sku-price"><PriceTag :value="currentPrice" :original="product.original_price" size="lg" /></div>
+            <div class="sku-stock">现货 {{ currentStock }} 件</div>
             <div class="sku-selected">{{ hasSku ? '已选：' + selectedText : '规格：' + (product.specs || '默认') }}</div>
           </div>
         </div>
@@ -503,8 +729,8 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
           </template>
         </van-cell>
         <div class="sku-actions">
-          <van-button block round type="danger" :disabled="hasSku && (!allSelected || currentStock === 0)" @click="onSkuConfirm">
-            {{ skuMode === 'cart' ? '加入购物车' : '立即购买' }}
+          <van-button block type="danger" :disabled="hasSku && (!allSelected || currentStock === 0)" @click="onSkuConfirm">
+            {{ skuMode === 'cart' ? '加入购物袋' : '立即购买' }}
           </van-button>
         </div>
       </van-popup>
@@ -514,7 +740,192 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
 
 <style scoped>
 .detail {
-  padding-bottom: 60px;
+  /* 给底部固定操作栏留出空间，避免最后一行参数/评价被压住 */
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+.pd-layout,
+.pd-gallery,
+.pd-body {
+  display: contents;
+}
+.pd-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 var(--gutter);
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-1);
+}
+.pd-bar__back,
+.pd-bar__share {
+  border: 0;
+  background: transparent;
+  padding: 4px 0;
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.pd-bar__back { display: inline-flex; align-items: center; color: var(--text-2); }
+.pd-bar__title {
+  flex: 1;
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: var(--text-4);
+}
+.detail :deep(.van-action-bar) {
+  align-items: stretch;
+  justify-content: center;
+  height: auto;
+  min-height: 0;
+  gap: 0;
+  border-top: 1px solid var(--border-1);
+  background: var(--bg);
+  padding: 8px var(--gutter);
+  padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+}
+.pd-actions__tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+.pd-tool {
+  width: 44px;
+  height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font-family: inherit;
+  cursor: pointer;
+  transition: color var(--duration-base) ease;
+}
+.pd-tool:hover,
+.pd-tool.is-fav {
+  color: var(--brand);
+}
+.pd-tool__icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+}
+.pd-tool.is-fav .pd-tool__icon :deep(svg) {
+  fill: currentColor;
+}
+.pd-tool__text {
+  font-family: var(--font-sans);
+  font-size: 9px;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+.pd-tool__badge {
+  position: absolute;
+  top: -6px;
+  right: -7px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  background: var(--brand);
+  color: var(--bg);
+  font-family: var(--font-mono);
+  font-size: 7px;
+  font-style: normal;
+  line-height: 13px;
+  text-align: center;
+}
+.pd-actions__rule {
+  width: 1px;
+  align-self: center;
+  height: 24px;
+  margin: 0 8px 0 4px;
+  background: var(--border-1);
+}
+.pd-actions__buy {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  max-width: 360px;
+}
+.pd-buy {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 6px;
+  border: 1px solid var(--text-1);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-1);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--duration-base) ease, color var(--duration-base) ease, opacity var(--duration-base) ease;
+}
+.pd-buy--solid {
+  background: var(--action-solid-bg);
+  color: var(--action-solid-fg);
+}
+.pd-buy:hover:not(:disabled) {
+  background: var(--action-solid-bg);
+  color: var(--action-solid-fg);
+}
+.pd-buy--solid:hover:not(:disabled) {
+  background: var(--brand-deep);
+  border-color: var(--brand-deep);
+}
+.pd-buy:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+@media (max-width: 340px) {
+  .pd-tool {
+    width: 40px;
+  }
+  .pd-buy {
+    padding: 0 4px;
+    font-size: 10.5px;
+    letter-spacing: 0.04em;
+  }
+}
+@media (min-width: 768px) {
+  .pd-tool {
+    width: 64px;
+    height: 56px;
+    gap: 7px;
+  }
+  .pd-tool__icon :deep(svg) {
+    width: 21px;
+    height: 21px;
+  }
+  .pd-tool__text {
+    font-size: 10px;
+  }
+  .pd-actions__rule {
+    margin: 0 16px 0 10px;
+  }
+  .pd-actions__buy {
+    max-width: 400px;
+  }
+  .pd-buy {
+    flex: 1;
+    height: 48px;
+    font-size: 13px;
+  }
 }
 .detail-skeleton {
   background: var(--surface);
@@ -531,7 +942,87 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
   object-fit: cover;
   display: block;
   background: var(--fill-2);
-  animation: img-fade 0.3s var(--ease-out) both;
+}
+@media (min-width: 1024px) {
+  .detail {
+    padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px));
+  }
+  .pd-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(400px, 0.92fr);
+    column-gap: clamp(48px, 6vw, 96px);
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 0 clamp(32px, 4vw, 64px);
+    align-items: start;
+  }
+  .pd-gallery {
+    display: block;
+    position: sticky;
+    top: calc(var(--header-h) + 20px);
+    align-self: start;
+  }
+  .album {
+    height: clamp(420px, calc(100vh - 280px), 720px);
+    aspect-ratio: auto;
+    background: var(--fill-2);
+  }
+  .album img {
+    height: 100%;
+    aspect-ratio: auto;
+    object-fit: contain;
+  }
+  .album-thumbs {
+    padding: 12px 0 0;
+  }
+  .album-thumb {
+    flex-basis: 56px;
+  }
+  .pd-body {
+    display: block;
+    min-width: 0;
+    padding-top: 6px;
+  }
+  .ed-info {
+    background: transparent;
+    padding: 0 0 20px;
+  }
+  .ed-title {
+    font-size: clamp(30px, 3vw, 40px);
+  }
+  .ed-facts {
+    column-gap: 28px;
+  }
+  .tabs {
+    margin-top: 18px;
+  }
+}
+.album-thumbs {
+  display: flex;
+  gap: 8px;
+  padding: 10px var(--gutter) 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.album-thumbs::-webkit-scrollbar { display: none; }
+.album-thumb {
+  flex: 0 0 52px;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  opacity: 0.55;
+  cursor: pointer;
+  transition: opacity 0.2s, border-color 0.2s;
+}
+.album-thumb img {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  display: block;
+}
+.album-thumb.active {
+  opacity: 1;
+  border-color: var(--text-1);
 }
 .video-wrap {
   background: #000;
@@ -545,7 +1036,7 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
   display: block;
 }
 .rich-detail {
-  padding: 16px;
+  padding: 20px var(--gutter) 28px;
   font-size: 14px;
   line-height: 1.8;
   color: var(--text-2);
@@ -568,104 +1059,183 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
 /* 颜色色卡 */
 .spec-tag.is-color { display: inline-flex; align-items: center; gap: 7px; }
 .swatch { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.12); flex: 0 0 auto; }
-.price-block {
-  background: var(--surface);
-  padding: 12px;
-  border-radius: var(--radius-lg);
+.ed-info {
+  background: var(--bg);
+  padding: 22px 20px 24px;
 }
-.price-row {
+.ed-seckill {
   display: flex;
   align-items: baseline;
-  gap: 8px;
-}
-.price {
-  color: var(--brand);
-  font-size: var(--fs-20);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.origin {
-  color: var(--text-5);
-  text-decoration: line-through;
-}
-.seckill-banner {
-  background: var(--brand-soft);
-  border-radius: var(--radius-lg);
-  padding: 10px 12px;
-  display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.seckill-banner .sk-tag {
-  background: var(--brand);
-  color: var(--on-brand);
-  font-size: var(--fs-11);
-  padding: 1px 6px;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 16px;
+  background: var(--brand-soft-2);
+  border: 1px solid var(--brand-soft);
   border-radius: var(--radius-xs);
-  font-weight: 600;
 }
-.seckill-banner .sk-price {
-  color: var(--brand);
-  font-size: var(--fs-20);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+.ed-seckill__tag {
+  font-size: var(--fs-11);
+  letter-spacing: 0.14em;
+  color: var(--brand-deep);
 }
-.seckill-banner .sk-origin {
+.ed-seckill__price {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 300;
+  color: var(--brand-deep);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.ed-seckill__old {
+  font-size: 12px;
   color: var(--text-5);
-  font-size: 13px;
   text-decoration: line-through;
 }
-.seckill-banner .sk-countdown {
+.ed-seckill__cd {
   margin-left: auto;
-  font-size: var(--fs-12);
-  color: var(--on-brand);
-  background: var(--brand);
-  padding: 2px 8px;
-  border-radius: var(--radius-xs);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--brand-deep);
   font-variant-numeric: tabular-nums;
 }
-.seckill-banner .sk-bar {
+.ed-seckill__stock {
   flex-basis: 100%;
-  height: 7px;
-  background: var(--brand-soft);
-  border-radius: var(--radius-xs);
-  overflow: hidden;
+  font-size: 11px;
+  color: var(--text-4);
+  letter-spacing: 0.06em;
 }
-.seckill-banner .sk-bar-inner {
-  height: 100%;
-  background: var(--brand-gradient);
+.ed-brand {
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--text-4);
 }
-.seckill-banner .sk-sold {
-  flex-basis: 100%;
-  font-size: var(--fs-11);
-  color: var(--brand);
+.ed-title {
+  margin: 10px 0 0;
+  font-size: 26px;
+  font-weight: 300;
+  line-height: 1.28;
+  letter-spacing: -0.01em;
+  color: var(--text-1);
 }
-.meta {
+.ed-note {
+  margin-top: 8px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--text-4);
+}
+.ed-dot { margin: 0 6px; color: var(--text-5); }
+.ed-price-row {
   display: flex;
+  align-items: flex-end;
   justify-content: space-between;
+  gap: 12px;
+  padding: 18px 0 16px;
+  border-bottom: 1px solid var(--border-1);
+}
+.ed-stock {
+  font-size: 11px;
+  letter-spacing: 0.08em;
   color: var(--text-4);
-  font-size: 12px;
-  margin: 6px 0;
 }
-.title {
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.4;
+.ed-facts {
+  margin: 0;
+  padding: 4px 0 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 20px;
 }
-.specs {
-  font-size: 12px;
-  color: var(--text-4);
-  margin-top: 4px;
+.ed-fact {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-1);
 }
-.cells {
-  margin-top: 10px;
+.ed-fact dt {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--text-5);
+}
+.ed-fact dd {
+  margin: 5px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+  letter-spacing: 0.02em;
+}
+.ed-fact:nth-child(2n) { padding-left: 2px; }
+.ed-select {
+  width: 100%;
+  margin-top: 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  background-color: var(--surface);
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-xs);
+  color: var(--text-2);
+  font-family: inherit;
+  cursor: pointer;
+}
+.ed-select__label {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--text-5);
+}
+.ed-select__value {
+  flex: 1;
+  text-align: left;
+  font-size: 13px;
+  color: var(--text-1);
 }
 .tabs {
-  margin-top: 10px;
+  margin-top: 0;
+}
+.tabs :deep(.van-tabs__wrap) {
+  border-top: 1px solid var(--border-1);
+  border-bottom: 1px solid var(--border-1);
+}
+.tabs :deep(.van-tab) {
+  font-family: var(--font-body);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  padding: 0 6px;
+  color: var(--text-4);
+}
+.tabs :deep(.van-tab--active) {
+  color: var(--text-1);
+}
+.tabs :deep(.van-tabs__line) {
+  width: 18px;
+  height: 1.5px;
+  bottom: 4px;
+  background: var(--brand-deep);
+  border-radius: 0;
+}
+.ed-params {
+  margin: 0;
+  padding: 8px 20px 24px;
+}
+.ed-param {
+  display: flex;
+  gap: 24px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border-1);
+}
+.ed-param dt {
+  flex: 0 0 64px;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--text-5);
+  padding-top: 3px;
+}
+.ed-param dd {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-2);
 }
 .desc {
-  padding: 12px;
+  padding: 16px var(--gutter) 24px;
   font-size: 13px;
   color: var(--text-3);
   line-height: 1.6;
@@ -675,23 +1245,48 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
   display: block;
 }
 .sku-popup {
+  background: var(--bg);
   padding-bottom: 16px;
+  max-height: 86vh;
+  overflow-y: auto;
+}
+.sku-top {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 18px 16px 0;
+}
+.sku-top__title {
+  font-size: 17px;
+  font-weight: 300;
+  letter-spacing: 0.02em;
+  color: var(--text-1);
+}
+.sku-close {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
 }
 .sku-head {
   display: flex;
-  gap: 12px;
+  gap: 14px;
   padding: 16px;
 }
 .sku-head img {
-  width: 80px;
-  height: 80px;
-  border-radius: var(--radius-lg);
+  width: 76px;
+  height: 76px;
+  border-radius: var(--radius-xs);
   object-fit: cover;
 }
 .sku-price {
-  color: var(--brand);
-  font-size: 20px;
-  font-weight: 700;
+  min-height: 22px;
 }
 .sku-stock {
   font-size: 12px;
@@ -700,6 +1295,12 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
 }
 .sku-actions {
   padding: 16px;
+}
+.sku-actions :deep(.van-button) {
+  border-radius: var(--radius-xs);
+  letter-spacing: 0.12em;
+  font-size: 13px;
+  height: 44px;
 }
 .sku-info {
   flex: 1;
@@ -717,8 +1318,9 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
   margin-bottom: 12px;
 }
 .spec-label {
-  font-size: 13px;
-  color: var(--text-3);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--text-5);
   margin-bottom: 8px;
 }
 .spec-values {
@@ -727,20 +1329,19 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
   gap: 8px;
 }
 .spec-tag {
-  padding: 6px 14px;
-  border-radius: var(--radius-sm);
-  background: var(--fill-2);
+  padding: 7px 14px;
+  border-radius: var(--radius-xs);
+  background: transparent;
   font-size: 13px;
   color: var(--text-2);
   cursor: pointer;
-  border: 1px solid transparent;
-  transition: all 0.15s;
+  border: 1px solid var(--border-2);
+  transition: border-color 0.18s var(--ease-out), color 0.18s var(--ease-out);
 }
 .spec-tag.active {
-  color: var(--brand);
+  color: var(--brand-deep);
   border-color: var(--brand);
-  background: var(--surface);
-  font-weight: 600;
+  background: var(--brand-soft-2);
 }
 .spec-tag.disabled {
   color: var(--text-5);
@@ -752,14 +1353,8 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
   color: var(--brand);
   font-weight: 600;
 }
-.fav-on {
-  color: var(--brand);
-}
-.fav-on :deep(.van-action-bar-icon__text) {
-  color: var(--brand);
-}
 .review-box {
-  padding: 12px;
+  padding: 14px var(--gutter) 24px;
 }
 .review-summary {
   display: flex;
@@ -869,19 +1464,200 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
   padding: 32px 0;
 }
 /* 问大家 */
-.qa-head { background: var(--fill-1); border-radius: 20px; padding: 8px 14px; margin: 6px 0 12px; }
-.qa-input { width: 100%; border: none; background: transparent; outline: none; font-size: 13px; color: var(--text-2); cursor: pointer; }
-.qa-item { padding: 12px 0; border-bottom: 1px solid var(--border-1); }
+.qa-box { padding-bottom: 8px; }
+.qa-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px var(--gutter) 14px;
+}
+.qa-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 300;
+  letter-spacing: 0.02em;
+  color: var(--text-1);
+}
+.qa-sub { margin: 5px 0 0; font-size: 11px; line-height: 1.5; color: var(--text-4); }
+.qa-head__count {
+  flex: none;
+  padding-bottom: 2px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--text-4);
+  white-space: nowrap;
+}
+.qa-askbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 var(--gutter);
+  padding: 12px 12px 12px 14px;
+  border: 1px solid var(--border-1);
+  border-radius: 2px;
+  background: var(--fill-1);
+}
+.qa-askbar__icon { display: flex; color: var(--brand); font-size: 16px; }
+.qa-askbar__copy { flex: 1; min-width: 0; }
+.qa-askbar__title { font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.qa-askbar__sub { margin-top: 2px; font-size: 10px; letter-spacing: 0.03em; color: var(--text-4); }
+.qa-askbar__btn {
+  flex: none;
+  min-width: 72px;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--brand-deep);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--brand-deep);
+  font-family: var(--font-body);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+.qa-askbar__btn:hover { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+.qa-list { padding: 4px var(--gutter) 0; }
+.qa-item { padding: 18px 0 20px; border-bottom: 1px solid var(--border-1); }
 .qa-item:last-child { border-bottom: none; }
-.q-line { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-4); margin-bottom: 4px; }
-.q-line .van-icon { font-size: 13px; color: var(--brand); }
-.q-time { margin-left: auto; }
-.q-text { font-size: 14px; color: var(--text-1); line-height: 1.55; margin-bottom: 8px; }
-.a-block { background: var(--fill-1); border-radius: var(--radius-sm); padding: 8px 12px; }
-.a-block.pending { text-align: center; padding: 6px 0; }
-.a-line { margin-bottom: 4px; }
-.a-text { font-size: 13px; color: var(--text-2); line-height: 1.5; }
-.qa-textarea { width: 100%; border: 1px solid var(--border-2); border-radius: var(--radius-sm); padding: 8px; font-size: 14px; resize: none; outline: none; }
+.qa-q { display: flex; gap: 10px; }
+.qa-mark {
+  flex: none;
+  width: 16px;
+  padding-top: 2px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+  color: var(--brand);
+}
+.qa-mark--a { color: var(--text-4); }
+.qa-q__main, .qa-a__main { flex: 1; min-width: 0; }
+.qa-q__text {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 300;
+  line-height: 1.55;
+  color: var(--text-1);
+  word-break: break-word;
+}
+.qa-q__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--text-4);
+}
+.qa-dot { color: var(--border-2); }
+.qa-a {
+  display: flex;
+  gap: 10px;
+  margin: 12px 0 0 26px;
+  padding: 12px 14px;
+  border-left: 1px solid var(--brand);
+  border-radius: 0 2px 2px 0;
+  background: var(--fill-1);
+}
+.qa-a__by { margin-bottom: 4px; font-size: 10px; letter-spacing: 0.06em; color: var(--brand-deep); }
+.qa-a__text { margin: 0; font-size: 13px; line-height: 1.65; color: var(--text-2); word-break: break-word; }
+.qa-a__foot { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.qa-reply-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-4);
+  font-family: var(--font-body);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.qa-reply-trigger .van-icon { font-size: 12px; }
+.qa-reply-trigger:hover { color: var(--brand-deep); }
+.qa-a__reply-count { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.03em; color: var(--text-4); }
+.qa-thread {
+  margin: 8px 0 0 52px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border-1);
+}
+.qa-reply { padding: 8px 0; }
+.qa-reply + .qa-reply { border-top: 1px solid var(--border-1); }
+.qa-reply__head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 10px; letter-spacing: 0.04em; }
+.qa-reply__by { color: var(--text-3); }
+.qa-reply__dot { color: var(--border-2); }
+.qa-reply__time { font-family: var(--font-mono); color: var(--text-4); }
+.qa-reply__text { margin: 4px 0 0; font-size: 12px; line-height: 1.65; color: var(--text-2); word-break: break-word; }
+.qa-reply__textarea { min-height: 84px; }
+.qa-a--pending {
+  align-items: center;
+  border-left-color: var(--border-2);
+  background: transparent;
+  color: var(--text-4);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.qa-a__main--pending { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.qa-empty { padding: 36px var(--gutter) 28px; text-align: center; }
+.qa-empty__mark { display: block; font-family: var(--font-display); font-size: 28px; line-height: 1; color: var(--border-2); }
+.qa-empty__text { margin: 10px 0 14px; font-size: 12px; color: var(--text-4); }
+.qa-empty__btn {
+  height: 38px;
+  padding: 0 18px;
+  border: 1px solid var(--brand-deep);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--brand-deep);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+/* 提问弹窗：按钮分栏、各占一半，避免挤在左下角 */
+:global(.qa-ask-dialog) {
+  width: min(348px, calc(100vw - 40px));
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--bg);
+}
+:global(.qa-ask-dialog .van-dialog__header) {
+  padding: 22px 20px 8px;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 300;
+  letter-spacing: 0.02em;
+  color: var(--text-1);
+}
+:global(.qa-ask-dialog .van-dialog__content) { padding: 0 20px; }
+.qa-ask__hint { margin: 0 0 10px; font-size: 11px; line-height: 1.6; color: var(--text-4); }
+.qa-ask__textarea {
+  display: block;
+  width: 100%;
+  min-height: 108px;
+  padding: 11px 12px;
+  border: 1px solid var(--border-2);
+  border-radius: 2px;
+  background: var(--surface);
+  color: var(--text-1);
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.6;
+  resize: none;
+  outline: none;
+}
+.qa-ask__textarea:focus { border-color: var(--brand-deep); }
+.qa-ask__textarea::placeholder { color: var(--text-4); }
+.qa-ask__count { margin-top: 6px; text-align: right; font-family: var(--font-mono); font-size: 10px; color: var(--text-4); }
+.qa-ask__actions { display: flex; gap: 10px; width: 100%; padding: 4px 20px 20px; }
+.qa-ask__actions :deep(.van-button) { flex: 1; height: 42px; border-radius: 2px; font-size: 13px; letter-spacing: 0.06em; }
+.qa-ask__cancel { background: transparent !important; border: 1px solid var(--border-2) !important; color: var(--text-2) !important; }
+.qa-ask__submit { background: var(--action-solid-bg) !important; border: 0 !important; color: var(--action-solid-fg) !important; }
 /* 分享海报弹窗 */
 .poster-popup { padding: 20px 16px 24px; }
 .poster-title { text-align: center; font-size: 16px; font-weight: 600; margin-bottom: 12px; color: var(--text-1); }

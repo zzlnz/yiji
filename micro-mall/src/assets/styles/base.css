@@ -28,42 +28,37 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* 页面切换过渡动画 */
+/* 页面切换过渡：旧页快速退到纸底，新页在其上柔和浮现。
+   不再让两张整页长时间半透明叠在一起，避免照片重影和中段发灰/发暗的“闪一下”。 */
 .page-enter-active,
-.page-leave-active {
-  transition: opacity 0.22s ease, transform 0.22s ease;
-}
-.page-enter-from {
-  opacity: 0;
-  transform: translateX(12px);
-}
-.page-leave-to {
-  opacity: 0;
-  transform: translateX(-12px);
-}
-
-/* 方向性转场：前进 / 后退区分，统一时长与缓动令牌 */
 .page-forward-enter-active,
+.page-back-enter-active {
+  transition: opacity 0.26s var(--ease-out);
+  position: relative;
+  z-index: 2;
+  background: var(--fill-1);
+  will-change: opacity;
+}
+.page-leave-active,
 .page-forward-leave-active,
-.page-back-enter-active,
 .page-back-leave-active {
-  transition: opacity 0.24s var(--ease-out), transform 0.24s var(--ease-out);
+  /* 旧页快速退到纸底，新页在其上柔和浮现，避免两张照片长时间叠在一起 */
+  transition: opacity 0.1s linear;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 1;
+  pointer-events: none;
 }
-.page-forward-enter-from {
-  opacity: 0;
-  transform: translateX(28px);
-}
-.page-forward-leave-to {
-  opacity: 0;
-  transform: translateX(-16px);
-}
-.page-back-enter-from {
-  opacity: 0;
-  transform: translateX(-28px);
-}
+.page-leave-to,
+.page-forward-leave-to,
 .page-back-leave-to {
   opacity: 0;
-  transform: translateX(16px);
+}
+.page-enter-from,
+.page-forward-enter-from,
+.page-back-enter-from {
+  opacity: 0;
 }
 
 /* ===== 响应式：≥768px 真桌面布局，内容容器拓宽居中，固定栏随容器而非 480px 手机列 ===== */
@@ -101,6 +96,30 @@ body {
   }
 }
 
+/* ===== 顶栏统一：纸面底 / 衬线标题 / 细线分隔 ===== */
+.van-nav-bar {
+  background: var(--bg);
+}
+.van-nav-bar__title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 300;
+  letter-spacing: 0.05em;
+  color: var(--text-1);
+}
+.van-nav-bar__text {
+  color: var(--text-3);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+}
+.van-nav-bar .van-icon {
+  color: var(--text-2);
+}
+.van-nav-bar::after,
+.van-hairline--bottom::after {
+  border-color: var(--border-1);
+}
+
 /* ===== 动效基础：按压反馈 / 列表入场 / 骨架 shimmer ===== */
 .van-button {
   transition: transform var(--duration-fast) var(--ease-out), opacity var(--duration-fast) ease;
@@ -112,7 +131,7 @@ body {
 @keyframes fade-up {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -121,15 +140,15 @@ body {
 }
 /* 列表 stagger 入场：容器加 .stagger，子项设置 --i（序号，延迟封顶 8 项） */
 .stagger > * {
-  animation: fade-up var(--duration-slow) var(--ease-out) both;
-  animation-delay: calc(min(var(--i, 0), 8) * 45ms);
+  animation: fade-up var(--duration-base) var(--ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 8) * 30ms);
 }
 
 /* 图片淡入：商品图 / 轮播图一次性淡入（DESIGN.md §7.3），reduced-motion 块已有全局兜底 */
 @keyframes img-fade {
   from {
     opacity: 0;
-    transform: scale(1.02);
+    transform: scale(1.008);
   }
   to {
     opacity: 1;
@@ -310,9 +329,10 @@ body {
 .van-tabbar-item__icon {
   transition: transform var(--duration-base) var(--ease-out);
 }
-/* tabs 下划线改 1px 细线 */
+/* tabs 下划线改 1px 细线，并下移与文字拉开距离 */
 .van-tabs__line {
   height: 1px;
+  bottom: 4px;
   background: var(--accent);
 }
 .van-tab--active {
@@ -357,22 +377,64 @@ body {
   background: var(--accent);
   opacity: 1;
 }
-/* cell 分组细线 + 留白 */
+/* cell 分组：扁平纸面 + 通栏细线，统一所有内页的列表语言 */
 .van-cell-group--inset {
-  border-radius: var(--radius-lg);
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+  border-top: 1px solid var(--border-1);
+  border-bottom: 1px solid var(--border-1);
   overflow: hidden;
 }
 .van-cell {
-  font-size: var(--fs-14);
-  line-height: 1.5;
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 14px var(--gutter);
+  background: transparent;
+  color: var(--text-2);
 }
-/* 主按钮编辑感：小圆角实底，按压回弹保留 */
+.van-cell__title {
+  color: var(--text-2);
+}
+.van-cell__value {
+  color: var(--text-4);
+  font-size: 12px;
+}
+.van-cell::after {
+  border-color: var(--border-1);
+}
+.van-cell-group--inset .van-cell:last-child::after,
+.van-cell-group--inset .van-cell:last-child {
+  border-bottom: 0;
+}
+/* 底部弹层统一纸面背景，避免默认白卡割裂 */
+.van-popup--bottom {
+  background: var(--bg);
+}
+.van-popup--round.van-popup--bottom {
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+}
+/* 主按钮编辑感：墨色实底，强调色只留给价格与状态 */
 .van-button--primary {
-  background: var(--brand);
-  border-color: var(--brand);
+  background: var(--action-solid-bg) !important;
+  border-color: var(--action-solid-bg) !important;
+  color: var(--action-solid-fg) !important;
+}
+.van-button--danger {
+  background: var(--action-solid-bg) !important;
+  border-color: var(--action-solid-bg) !important;
+  color: var(--action-solid-fg) !important;
+}
+.van-button--warning {
+  background: var(--brand) !important;
+  border-color: var(--brand) !important;
+  color: var(--bg) !important;
 }
 .van-button--round {
-  border-radius: var(--radius-round);
+  border-radius: 0;
+}
+.van-tag {
+  border-radius: 0;
 }
 /* 骨架屏暖调 */
 .van-skeleton__paragraph,
@@ -390,8 +452,8 @@ body {
 /* 图片一次性淡入（加载完成加 .loaded） */
 .fade-img {
   opacity: 0;
-  transform: scale(1.02);
-  transition: opacity var(--duration-slow) var(--ease-out), transform var(--duration-slow) var(--ease-out);
+  transform: scale(1.008);
+  transition: opacity var(--duration-base) var(--ease-out), transform var(--duration-base) var(--ease-out);
 }
 .fade-img.loaded {
   opacity: 1;

@@ -1,0 +1,617 @@
+/* ============================================================
+   A 静页 Quiet Editorial · 结构层
+   目标：把 Vant 的默认「App 皮肤」拆掉，让信息直接落在纸面上。
+   只放结构级覆盖，页面差异留在各页 scoped。
+   ============================================================ */
+
+:root {
+  --section-y: 72px;
+  --header-h: 56px;
+  --tabbar-h: 62px;
+  --measure: 62ch;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --section-y: 104px;
+    --header-h: 64px;
+    --tabbar-h: 58px;
+    --gutter: 32px;
+  }
+}
+@media (min-width: 1200px) {
+  :root {
+    --section-y: 120px;
+    --gutter: 40px;
+  }
+}
+
+/* ===== 页面容器 ===== */
+.editorial-container {
+  width: 100%;
+  max-width: var(--container-max);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.editorial-page {
+  width: 100%;
+  max-width: var(--container-max);
+  margin-inline: auto;
+  padding: 0 var(--gutter) calc(32px + env(safe-area-inset-bottom, 0px));
+}
+
+/* 细线分节：所有以 .ed-section 标记的楼层共享同一节奏 */
+.ed-section {
+  padding-block: var(--section-y);
+  border-top: 1px solid var(--border-1);
+}
+.ed-section:first-of-type {
+  border-top: 0;
+}
+
+/* ===== 排版微调：标题不堆粗 ===== */
+.section-title {
+  font-weight: 400;
+}
+.eyebrow {
+  color: var(--text-2);
+}
+.font-display {
+  font-weight: 400;
+}
+
+/* ============================================================
+   Vant 结构覆盖
+   ============================================================ */
+
+/* --- 导航栏：细线 + 衬线标题 --- */
+.van-nav-bar {
+  background: var(--surface-glass);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.van-nav-bar::after {
+  display: none;
+}
+.van-nav-bar__content {
+  height: 52px;
+  border-bottom: 1px solid var(--border-1);
+}
+.van-nav-bar__title {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 16px;
+  letter-spacing: 0.02em;
+  color: var(--text-1);
+}
+.van-nav-bar__left,
+.van-nav-bar__right {
+  padding: 0 12px;
+}
+.van-nav-bar .van-icon {
+  font-size: 18px;
+  color: var(--text-1);
+}
+.van-nav-bar__text {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+  padding: 0;
+}
+
+/* --- 按钮：锐利小圆角，主操作赤陶实底 --- */
+.van-button {
+  border-radius: 2px;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+.van-button--round {
+  border-radius: 2px;
+}
+.van-button--default {
+  background: transparent;
+  border-color: var(--border-2);
+  color: var(--text-1);
+}
+.van-button--primary,
+.van-button--danger {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--on-brand);
+}
+.van-button--plain.van-button--primary,
+.van-button--plain.van-button--danger {
+  background: transparent;
+  color: var(--brand);
+  border-color: var(--border-2);
+}
+.van-button--small {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+.van-button--large {
+  height: 48px;
+}
+.van-button--block {
+  border-radius: 2px;
+}
+
+/* --- 勾选：方形细线，不用实心圆 --- */
+.van-checkbox__icon .van-icon {
+  width: 16px;
+  height: 16px;
+  line-height: 14px;
+  border: 1px solid var(--border-2);
+  border-radius: 0;
+  background: transparent;
+  color: transparent;
+  font-size: 11px;
+  transition: background var(--duration-fast) ease, border-color var(--duration-fast) ease;
+}
+.van-checkbox__icon--checked .van-icon {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--on-brand);
+}
+.van-checkbox__label {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* --- 单选 --- */
+.van-radio__icon .van-icon {
+  border-radius: 50%;
+  border-color: var(--border-2);
+}
+.van-radio__icon--checked .van-icon {
+  background: var(--brand);
+  border-color: var(--brand);
+}
+
+/* --- 单元格：行式，无白卡 --- */
+.van-cell-group,
+.van-cell-group--inset {
+  margin: 0;
+  background: transparent;
+  border-radius: 0;
+  overflow: visible;
+}
+.van-cell {
+  background: transparent;
+  padding: 14px var(--gutter);
+  border-bottom: 1px solid var(--border-1);
+  font-size: 13px;
+  color: var(--text-1);
+}
+.van-cell-group--inset > .van-cell {
+  padding-inline: var(--gutter);
+}
+.van-cell::after {
+  display: none;
+}
+.van-cell:last-child {
+  border-bottom: 0;
+}
+.van-cell__title {
+  font-weight: 400;
+}
+.van-cell__label {
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.5;
+  margin-top: 2px;
+}
+.van-cell__value {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.van-cell__right-icon {
+  color: var(--text-4);
+  font-size: 14px;
+}
+.van-cell-group__title {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  padding: 20px 0 8px;
+}
+
+/* --- Tabs：细线，字距拉开 --- */
+.van-tabs__wrap {
+  height: 44px;
+}
+.van-tabs__nav {
+  background: transparent;
+  padding: 0;
+}
+.van-tab {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+  padding: 0 14px;
+}
+.van-tab--active {
+  color: var(--text-1);
+  font-weight: 500;
+}
+.van-tabs__line {
+  height: 1px;
+  background: var(--accent);
+  border-radius: 0;
+}
+.van-tabs__content {
+  background: transparent;
+}
+
+/* --- 侧栏：文字列表 + 2px 赤陶细线 --- */
+.van-sidebar {
+  background: transparent;
+  --van-sidebar-font-size: 12px;
+  --van-sidebar-text-color: var(--text-3);
+  --van-sidebar-selected-text-color: var(--text-1);
+  --van-sidebar-selected-background-color: transparent;
+  --van-sidebar-selected-border-color: var(--accent);
+  --van-sidebar-selected-border-width: 2px;
+}
+.van-sidebar-item {
+  padding: 16px 8px 16px 12px;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+}
+.van-sidebar-item--select {
+  font-weight: 500;
+}
+
+/* --- 搜索：透明下划线 --- */
+.van-search {
+  background: transparent;
+  padding: 0;
+}
+.van-search__content {
+  background: transparent;
+  border-bottom: 1px solid var(--border-2);
+  border-radius: 0;
+  padding-left: 0;
+}
+.van-search__content .van-field__left-icon {
+  color: var(--text-3);
+  margin-right: 8px;
+}
+.van-search .van-field__control {
+  font-size: 13px;
+  color: var(--text-1);
+}
+.van-search .van-field__control::placeholder {
+  color: var(--text-3);
+}
+
+/* --- 表单：下划线输入 --- */
+.van-field {
+  background: transparent;
+  padding: 12px 0;
+}
+.van-field::after {
+  border-bottom: 1px solid var(--border-1);
+  left: 0;
+  right: 0;
+}
+.van-field__label {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.van-field__control {
+  color: var(--text-1);
+  font-size: 14px;
+}
+.van-field__control::placeholder {
+  color: var(--text-4);
+}
+.van-field__right-icon {
+  color: var(--text-3);
+}
+
+/* --- 底部提交栏：细线 + 平直按钮 --- */
+.van-submit-bar {
+  background: var(--surface-glass);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border-1);
+  padding: 10px var(--gutter);
+  height: 64px;
+}
+.van-submit-bar__bar {
+  height: 44px;
+}
+.van-submit-bar__text {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.van-submit-bar__price {
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 400;
+}
+.van-submit-bar__button {
+  height: 44px;
+  border-radius: 2px;
+  font-size: 13px;
+  min-width: 120px;
+  background: var(--brand) !important;
+  border: 0 !important;
+}
+
+/* --- 商品操作栏 --- */
+.van-action-bar {
+  background: var(--surface-glass);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border-1);
+  padding: 8px var(--gutter);
+}
+.van-action-bar-icon {
+  width: 44px;
+  color: var(--text-2);
+  font-size: 18px;
+}
+.van-action-bar-icon__text {
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+  margin-top: 2px;
+}
+.van-action-bar-button {
+  height: 42px;
+  border-radius: 2px;
+  font-size: 13px;
+  font-weight: 400;
+}
+.van-action-bar-button--warning {
+  background: transparent;
+  border: 1px solid var(--border-2);
+  color: var(--text-1);
+}
+.van-action-bar-button--danger {
+  background: var(--brand);
+  color: var(--on-brand);
+  border: 0;
+}
+
+/* --- 弹层：去大圆角，顶部细线 --- */
+.van-popup--bottom {
+  border-radius: 0;
+  background: var(--fill-1);
+}
+.van-popup--bottom.van-popup--round {
+  border-radius: 0;
+}
+.van-popup__close-icon {
+  color: var(--text-3);
+  font-size: 18px;
+}
+.van-popup--center.van-popup--round {
+  border-radius: 2px;
+  background: var(--fill-1);
+}
+.van-dialog {
+  border-radius: 2px;
+  background: var(--fill-1);
+}
+.van-dialog__header {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 16px;
+  padding: 22px 16px 10px;
+}
+.van-dialog__message {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.van-dialog__confirm {
+  color: var(--brand);
+}
+
+/* --- 标签：细边框小字 --- */
+.van-tag {
+  background: transparent;
+  color: var(--text-3);
+  border: 1px solid var(--border-1);
+  border-radius: 0;
+  font-size: 10px;
+  line-height: 1.5;
+  padding: 1px 5px;
+}
+.van-tag--primary {
+  color: var(--brand);
+  border-color: var(--border-2);
+}
+.van-tag--danger,
+.van-tag--success,
+.van-tag--warning {
+  background: transparent;
+  color: var(--text-3);
+  border-color: var(--border-1);
+}
+
+/* --- 步进器：细线方块 --- */
+.van-stepper {
+  background: transparent;
+}
+.van-stepper__minus,
+.van-stepper__plus {
+  width: 28px;
+  height: 28px;
+  border-radius: 0;
+  background: transparent;
+  border: 1px solid var(--border-2);
+  color: var(--text-1);
+}
+.van-stepper__minus--disabled,
+.van-stepper__plus--disabled {
+  color: var(--text-5);
+  border-color: var(--border-1);
+}
+.van-stepper__input {
+  width: 36px;
+  height: 28px;
+  margin: 0 4px;
+  background: transparent;
+  border-top: 1px solid var(--border-2);
+  border-bottom: 1px solid var(--border-2);
+  border-radius: 0;
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+/* --- 头像 / 角标 --- */
+.van-badge {
+  background: var(--brand);
+  color: var(--on-brand);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  border-radius: 0;
+  min-width: 14px;
+  height: 14px;
+  line-height: 14px;
+  padding: 0 3px;
+}
+.van-badge--fixed {
+  top: -2px;
+  right: -4px;
+}
+
+/* --- 空态 / 加载 / 骨架 --- */
+.van-empty {
+  padding: 48px 0;
+}
+.van-empty__image {
+  display: none;
+}
+.van-empty__description {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  color: var(--text-3);
+  padding: 0;
+}
+.van-loading__spinner {
+  color: var(--brand);
+}
+.van-skeleton__title,
+.van-skeleton__paragraph {
+  background: var(--fill-2);
+  border-radius: 0;
+}
+.van-list__finished-text,
+.van-list__loading,
+.van-pull-refresh__head {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--text-4);
+}
+
+/* --- 评分 / 步骤条 --- */
+.van-rate__icon {
+  color: var(--accent);
+  font-size: 14px;
+}
+.van-steps {
+  background: transparent;
+}
+.van-step__title {
+  font-size: 12px;
+}
+.van-step--finish .van-step__circle {
+  background: var(--brand);
+}
+
+/* --- 宫格：透明、细线图标 --- */
+.van-grid-item__content {
+  background: transparent;
+  padding: 8px 4px;
+}
+.van-grid-item__icon {
+  font-size: 20px;
+  color: var(--text-1);
+}
+.van-grid-item__text {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--text-2);
+  margin-top: 6px;
+}
+
+/* --- 提示条 --- */
+.van-toast {
+  border-radius: 2px;
+  background: rgba(26, 24, 21, 0.92);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+.van-notice-bar {
+  background: var(--fill-2);
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+/* --- 轮播指示：方形小点 --- */
+.van-swipe__indicator {
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background: var(--text-5);
+  opacity: 0.55;
+}
+.van-swipe__indicator--active {
+  background: var(--accent);
+  opacity: 1;
+}
+
+/* --- 上传 --- */
+.van-uploader__upload {
+  background: transparent;
+  border: 1px dashed var(--border-2);
+  border-radius: 0;
+}
+.van-uploader__preview-image {
+  border-radius: 0;
+}
+
+/* --- 开关 --- */
+.van-switch {
+  border: 1px solid var(--border-2);
+}
+.van-switch--on {
+  border-color: var(--brand);
+}
+
+/* ===== 通用编辑件 ===== */
+.ed-hairline {
+  border-top: 1px solid var(--border-1);
+}
+.ed-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+  border-bottom: 1px solid var(--border-2);
+  padding-bottom: 3px;
+  transition: color var(--duration-base) ease, border-color var(--duration-base) ease;
+}
+.ed-link:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.ed-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
