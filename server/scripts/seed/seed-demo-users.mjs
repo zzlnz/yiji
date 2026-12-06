@@ -1,4 +1,5 @@
 // 演示用户与订单种子：只追加 demo01–demo08，不改商品、分类和既有账号。
+// 时间线：注册从 2025-10 起，已完成订单从 2025-11 起跨 13 个月分布；待付款/待收货/待评价保持近期。
 // 用法：node scripts/seed/seed-demo-users.mjs
 // 重置演示数据：node scripts/seed/seed-demo-users.mjs --reset-demo
 import mysql from 'mysql2/promise'
@@ -19,47 +20,76 @@ const addDays = (d, n) => new Date(d.getTime() + n * DAY)
 const addMinutes = (d, n) => new Date(d.getTime() + n * MINUTE)
 const addHours = (d, n) => new Date(d.getTime() + n * HOUR)
 const money = n => Number(n).toFixed(2)
+// 固定历史时间用本地时区解析，避免 new Date('YYYY-MM-DD HH:mm:ss') 的兼容性问题
+const parseTime = s => {
+  const [date, time = '00:00:00'] = s.split(' ')
+  const [y, m, d] = date.split('-').map(Number)
+  const [hh, mm, ss] = time.split(':').map(Number)
+  return new Date(y, m - 1, d, hh, mm, ss)
+}
+// 让相对时间产生的订单/券不要全部落在同一秒，按 seed 做 ±90 分钟内的确定性扰动
+const varyTime = (d, seed) => new Date(
+  d.getTime()
+  + (((seed * 37) % 180) - 90) * MINUTE
+  + (((seed * 53) % 60) - 30) * 1000
+)
 
 const DEMOS = [
   {
     username: 'demo01', nickname: '林知夏', city: '上海', district: '静安区',
     detail: '愚园路 88 号 3 栋 1202', phone: '13800001001', avatar: '/images/avatars/demo01.svg',
-    prefs: [1, 2, 7, 14, 28, 39], daysAgo: 72, balance: 1260, points: 3280, coupons: [2, 3, 6]
+    prefs: [1, 2, 7, 14, 28, 39], joinedAt: '2025-10-18 21:34:00',
+    completedDates: ['2025-11-11 20:14:00', '2026-03-15 10:32:00'],
+    balance: 1260, points: 3280, coupons: [2, 3, 6]
   },
   {
     username: 'demo02', nickname: '周予安', city: '杭州', district: '西湖区',
     detail: '文三路 199 号 5 幢 702', phone: '13800001002', avatar: '/images/avatars/demo02.svg',
-    prefs: [9, 10, 13, 11, 12, 22, 35], daysAgo: 64, balance: 860, points: 2460, coupons: [2, 3, 6]
+    prefs: [9, 10, 13, 11, 12, 22, 35], joinedAt: '2025-10-26 10:12:00',
+    completedDates: ['2025-11-29 21:07:00', '2026-03-22 19:52:00'],
+    balance: 860, points: 2460, coupons: [2, 3, 6]
   },
   {
     username: 'demo03', nickname: '陈嘉禾', city: '深圳', district: '南山区',
     detail: '科苑南路 2666 号 2 栋 1801', phone: '13800001003', avatar: '/images/avatars/demo03.svg',
-    prefs: [29, 30, 8, 6, 19, 36], daysAgo: 56, balance: 680, points: 1920, coupons: [2, 3, 6]
+    prefs: [29, 30, 8, 6, 19, 36], joinedAt: '2025-11-15 22:05:00',
+    completedDates: ['2025-12-12 20:36:00', '2026-04-10 21:18:00'],
+    balance: 680, points: 1920, coupons: [2, 3, 6]
   },
   {
     username: 'demo04', nickname: '许南枝', city: '成都', district: '锦江区',
     detail: '东大街 188 号 1 单元 902', phone: '13800001004', avatar: '/images/avatars/demo04.svg',
-    prefs: [21, 23, 25, 32, 37, 38], daysAgo: 48, balance: 1540, points: 4120, coupons: [2, 3, 6]
+    prefs: [21, 23, 25, 32, 37, 38], joinedAt: '2025-12-28 19:48:00',
+    completedDates: ['2026-03-06 21:05:00', '2026-06-28 20:47:00'],
+    balance: 1540, points: 4120, coupons: [2, 3, 6]
   },
   {
     username: 'demo05', nickname: '苏晚晴', city: '北京', district: '朝阳区',
     detail: '望京街 10 号院 6 号楼 1503', phone: '13800001005', avatar: '/images/avatars/demo05.svg',
-    prefs: [33, 26, 3, 25, 39, 40], daysAgo: 40, balance: 2180, points: 5360, coupons: [2, 3, 6]
+    prefs: [33, 26, 3, 25, 39, 40], joinedAt: '2025-11-05 14:27:00',
+    completedDates: ['2025-12-20 20:22:00', '2026-10-15 21:09:00'],
+    balance: 2180, points: 5360, coupons: [2, 3, 6]
   },
   {
     username: 'demo06', nickname: '沈亦舟', city: '南京', district: '鼓楼区',
     detail: '中山北路 101 号 4 幢 601', phone: '13800001006', avatar: '/images/avatars/demo06.svg',
-    prefs: [15, 16, 17, 18, 27, 31, 40], daysAgo: 34, balance: 520, points: 1180, coupons: [2, 3, 6]
+    prefs: [15, 16, 17, 18, 27, 31, 40], joinedAt: '2025-12-15 20:16:00',
+    completedDates: ['2026-03-20 20:41:00'],
+    balance: 520, points: 1180, coupons: [2, 3, 6]
   },
   {
     username: 'demo07', nickname: '顾清和', city: '苏州', district: '工业园区',
     detail: '星湖街 328 号 8 幢 1102', phone: '13800001007', avatar: '/images/avatars/demo07.svg',
-    prefs: [39, 37, 38, 40, 5, 20], daysAgo: 28, balance: 980, points: 2240, coupons: [2, 3, 6]
+    prefs: [39, 37, 38, 40, 5, 20], joinedAt: '2026-01-20 11:42:00',
+    completedDates: ['2026-05-09 21:16:00'],
+    balance: 980, points: 2240, coupons: [2, 3, 6]
   },
   {
     username: 'demo08', nickname: '唐可颂', city: '广州', district: '天河区',
     detail: '体育西路 103 号 7 楼 704', phone: '13800001008', avatar: '/images/avatars/demo08.svg',
-    prefs: [5, 19, 29, 25, 37, 39], daysAgo: 22, balance: 1120, points: 1860, coupons: [2, 3, 6]
+    prefs: [5, 19, 29, 25, 37, 39], joinedAt: '2025-11-08 23:09:00',
+    completedDates: ['2026-01-10 20:33:00'],
+    balance: 1120, points: 1860, coupons: [2, 3, 6]
   }
 ]
 
@@ -175,7 +205,7 @@ try {
   let due = 0
   for (let di = 0; di < DEMOS.length; di++) {
     const d = DEMOS[di]
-    const createdAt = daysAgo(d.daysAgo)
+    const createdAt = parseTime(d.joinedAt)
     const [r] = await db.query(
       `INSERT INTO user (username, password_hash, nickname, avatar, phone, status, login_place, created_at)
        VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
@@ -191,11 +221,18 @@ try {
       'INSERT INTO wallet (user_id, balance, points, total_recharged, created_at) VALUES (?, ?, ?, 0, ?)',
       [user.id, d.balance, d.points, fmt(addDays(createdAt, 1))]
     )
-    for (const couponId of d.coupons) {
+    for (let ci = 0; ci < d.coupons.length; ci++) {
+      const couponId = d.coupons[ci]
       const c = couponMap.get(couponId)
       if (!c) continue
-      const receivedAt = daysAgo(3 + (di % 3))
-      const expireAt = addDays(now, Number(c.valid_days) || 7)
+      // 第一张券用于首笔历史订单，领取时间要落在订单之前；其余券保持近期领取
+      const isFirstCoupon = ci === 0
+      const receivedAt = isFirstCoupon
+        ? addDays(parseTime(d.completedDates[0]), -3)
+        : varyTime(daysAgo(3 + (di % 3)), di * 7 + ci)
+      const expireAt = isFirstCoupon
+        ? addDays(receivedAt, Number(c.valid_days) || 7)
+        : addDays(now, Number(c.valid_days) || 7)
       const [uc] = await db.query(
         `INSERT INTO user_coupon (user_id, coupon_id, status, received_at, expire_at)
          VALUES (?, ?, 'unused', ?, ?)`,
@@ -233,16 +270,18 @@ try {
       const status = patterns[di][oi]
       let createdAt
       if (status === 'completed') {
-        createdAt = daysAgo(24 - di * 0.8 + completedSeen * 5)
+        // 历史订单按预设时间线落位：2025-11 起，跨 13 个月
+        const fixed = demo.completedDates[completedSeen] || demo.completedDates[demo.completedDates.length - 1]
+        createdAt = parseTime(fixed)
         completedSeen++
       } else if (status === 'pending_review') {
-        createdAt = daysAgo(10 + (di % 3))
+        createdAt = varyTime(daysAgo(11 + (di % 4)), di * 10 + oi)
       } else if (status === 'pending_receipt') {
-        createdAt = daysAgo(3 + (di % 3))
+        createdAt = varyTime(daysAgo(3 + (di % 3)), di * 10 + oi)
       } else if (status === 'pending_payment') {
-        createdAt = hoursAgo(2 + di * 3)
+        createdAt = varyTime(hoursAgo(4 + di * 2), di * 10 + oi)
       } else {
-        createdAt = daysAgo(8 + (di % 3))
+        createdAt = varyTime(daysAgo(18 + (di % 5)), di * 10 + oi)
       }
       const items = buildItems(demo, oi)
       const goods = items.reduce((s, item) => s + item.price, 0)
@@ -378,7 +417,7 @@ try {
   for (const seed of QA_SEEDS) {
     if (!productMap.has(seed.productId)) continue
     const asker = demos[qaIndex % demos.length]
-    const createdAt = daysAgo(9 + (qaIndex % 4))
+    const createdAt = varyTime(daysAgo(9 + (qaIndex % 4)), qaIndex * 11 + 3)
     const answeredAt = addHours(createdAt, 5)
     const [qa] = await db.query(
       `INSERT INTO product_qa (product_id, user_id, question, answer, answer_by, is_answered, created_at, answered_at)
@@ -435,7 +474,7 @@ try {
       if (!item) continue
       await db.query(
         'INSERT INTO cart_item (user_id, product_id, sku_id, quantity, checked, created_at) VALUES (?, ?, ?, 1, 1, ?)',
-        [demo.id, item.productId, item.skuId, fmt(hoursAgo(6 + i))]
+        [demo.id, item.productId, item.skuId, fmt(varyTime(hoursAgo(6 + i), i * 13 + 5))]
       )
     }
   }

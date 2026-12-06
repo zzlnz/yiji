@@ -1,5 +1,5 @@
 // 微商城 Service Worker：离线可用的资源缓存与接口兜底
-const CACHE_NAME = 'micro-mall-v2'
+const CACHE_NAME = 'micro-mall-v3'
 const PRECACHE = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg']
 // 仅缓存 GET 请求；命中 /api 走网络优先，失败再回退缓存
 const API_RE = /^\/api\//

@@ -12,6 +12,7 @@ import cartRouter from './routes/cart.js'
 import ordersRouter from './routes/orders.js'
 import uploadRouter from './routes/upload.js'
 import statsRouter from './routes/stats.js'
+import analyticsRouter from './routes/analytics.js'
 import adminRouter from './routes/admin.js'
 import messagesRouter from './routes/messages.js'
 import reviewsRouter from './routes/reviews.js'
@@ -165,7 +166,7 @@ app.get('/api/products/:id/qa', async (req, res, next) => {
     if (list.length) {
       const ids = list.map(q => q.id)
       const [replies] = await pool.query(
-        `SELECT r.id, r.qa_id, r.content, r.created_at,
+        `SELECT r.id, r.qa_id, r.parent_id, r.reply_to_name, r.content, r.created_at,
           COALESCE(NULLIF(u.nickname, ''), '匿名买家') AS author_name
          FROM product_qa_reply r LEFT JOIN user u ON u.id = r.user_id
          WHERE r.qa_id IN (?) ORDER BY r.id ASC`,
@@ -226,19 +227,36 @@ app.post('/api/products/:id/qa', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-// 回复问大家里的某条回答
+// 回复问大家里的某条回答，或回复某一条回复
 app.post('/api/products/:id/qa/:qaId/replies', async (req, res, next) => {
   try {
-    const { content } = req.body || {}
+    const { content, parentId } = req.body || {}
     const text = String(content || '').trim()
     if (text.length < 2) return fail(res, '回复至少 2 个字')
     if (text.length > 200) return fail(res, '回复最多 200 个字')
 
     const [[qa]] = await pool.query(
-      'SELECT id, is_answered FROM product_qa WHERE id = ? AND product_id = ?',
+      'SELECT id, is_answered, answer_by FROM product_qa WHERE id = ? AND product_id = ?',
       [req.params.qaId, req.params.id]
     )
     if (!qa) return fail(res, '问题不存在', 404)
+
+    // 回复对象：可以是一条回复（parentId），也可以是回答本身（回答人昵称）
+    let parent = null
+    let replyToName = ''
+    if (parentId) {
+      const [[row]] = await pool.query(
+        `SELECT r.id, r.qa_id, COALESCE(NULLIF(u.nickname, ''), '匿名买家') AS author_name
+         FROM product_qa_reply r LEFT JOIN user u ON u.id = r.user_id
+         WHERE r.id = ?`,
+        [Number(parentId)]
+      )
+      if (!row || Number(row.qa_id) !== Number(qa.id)) return fail(res, '被回复的内容不存在', 404)
+      parent = row
+      replyToName = row.author_name
+    } else if (Number(qa.is_answered)) {
+      replyToName = String(qa.answer_by || '这位买家').slice(0, 50)
+    }
 
     const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
     let userId = null
@@ -265,11 +283,11 @@ app.post('/api/products/:id/qa/:qaId/replies', async (req, res, next) => {
     }
 
     const [r] = await pool.query(
-      'INSERT INTO product_qa_reply (qa_id, user_id, content) VALUES (?, ?, ?)',
-      [qa.id, userId, text]
+      'INSERT INTO product_qa_reply (qa_id, user_id, parent_id, reply_to_name, content) VALUES (?, ?, ?, ?, ?)',
+      [qa.id, userId, parent ? parent.id : null, replyToName.slice(0, 50), text]
     )
     const [[reply]] = await pool.query(
-      `SELECT r.id, r.qa_id, r.content, r.created_at,
+      `SELECT r.id, r.qa_id, r.parent_id, r.reply_to_name, r.content, r.created_at,
         COALESCE(NULLIF(u.nickname, ''), '匿名买家') AS author_name
        FROM product_qa_reply r LEFT JOIN user u ON u.id = r.user_id
        WHERE r.id = ?`,
@@ -487,6 +505,7 @@ app.use('/api/cart', cartRouter)
 app.use('/api/orders', ordersRouter)
 app.use('/api/upload', uploadRouter)
 app.use('/api/stats', statsRouter)
+app.use('/api/analytics', analyticsRouter)
 app.use('/api/admin/media', mediaRouter)
 app.use('/api/admin', adminRouter)
 app.use('/api/messages', messagesRouter)

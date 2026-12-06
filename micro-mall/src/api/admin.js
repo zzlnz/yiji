@@ -74,7 +74,12 @@ export const updateQuickReply = (id, data) => request.put(`/admin/quick-replies/
 export const deleteQuickReply = id => request.delete(`/admin/quick-replies/${id}`)
 
 // 统计
-export const getOverview = () => request.get('/stats/overview')
+export const getOverview = params => request.get('/stats/overview', { params })
+export const getTrend = params => request.get('/stats/trend', { params })
+export const getOrderStatus = params => request.get('/stats/order-status', { params })
+export const getCategorySales = params => request.get('/stats/category-sales', { params })
+export const getProductRanking = params => request.get('/stats/product-ranking', { params })
+export const getFunnel = params => request.get('/stats/funnel', { params })
 export const getMonthly = year => request.get('/stats/monthly', { params: { year } })
 export const getCategoryDistribution = () => request.get('/stats/category-distribution')
 

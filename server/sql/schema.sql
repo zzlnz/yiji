@@ -256,6 +256,22 @@ CREATE TABLE IF NOT EXISTS visit_log (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
+-- 前台行为埋点：访问 → 商品 → 加购 → 下单 → 支付漏斗
+CREATE TABLE IF NOT EXISTS analytics_event (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  session_id VARCHAR(64) NOT NULL,
+  user_id INT NULL,
+  event_type VARCHAR(32) NOT NULL,
+  page_path VARCHAR(255) NULL,
+  product_id INT NULL,
+  order_id INT NULL,
+  metadata TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_event_created (event_type, created_at),
+  KEY idx_session_created (session_id, created_at),
+  KEY idx_product_created (product_id, created_at)
+) ENGINE=InnoDB;
+
 -- 收货地址簿
 CREATE TABLE IF NOT EXISTS address (
   id INT PRIMARY KEY AUTO_INCREMENT,
@@ -426,8 +442,11 @@ CREATE TABLE IF NOT EXISTS product_qa_reply (
   id INT PRIMARY KEY AUTO_INCREMENT,
   qa_id INT NOT NULL,
   user_id INT NULL COMMENT '回复者',
+  parent_id INT NULL COMMENT '被回复的回复ID，回复回答本身时为 NULL',
+  reply_to_name VARCHAR(50) NOT NULL DEFAULT '' COMMENT '被回复人显示名',
   content VARCHAR(500) NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   KEY idx_qa (qa_id),
+  KEY idx_parent (parent_id),
   CONSTRAINT fk_qa_reply_qa FOREIGN KEY (qa_id) REFERENCES product_qa(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;

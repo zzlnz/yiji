@@ -7,8 +7,8 @@ export const getProducts = params => request.get('/products', { params })
 export const getProduct = id => request.get(`/products/${id}`)
 export const getProductReviews = id => request.get(`/products/${id}/reviews`)
 
-// 首页轮播图
-export const getBanners = withCache('banners', () => request.get('/banners'))
+// 首页轮播图：不做缓存，后台改完轮播/专题后刷新首页即可生效
+export const getBanners = () => request.get('/banners')
 
 // 猜你喜欢
 export const getRecommend = params => request.get('/recommend', { params })
@@ -109,7 +109,8 @@ export const getBrands = () => request.get('/brands')
 // 商品问答（问大家）
 export const getProductQA = id => request.get(`/products/${id}/qa`)
 export const askQuestion = (id, question) => request.post(`/products/${id}/qa`, { question })
-export const replyQuestion = (id, qaId, content) => request.post(`/products/${id}/qa/${qaId}/replies`, { content })
+export const replyQuestion = (id, qaId, content, parentId = null) =>
+  request.post(`/products/${id}/qa/${qaId}/replies`, parentId ? { content, parentId } : { content })
 
 // 系统通知（t21 通知中心）
 export const getNotifications = params => request.get('/notifications', { params })

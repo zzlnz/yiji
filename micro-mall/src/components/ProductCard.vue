@@ -161,7 +161,7 @@ onBeforeUnmount(() => clearTimeout(feedbackTimer))
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
   transition: width 0.24s var(--ease-out), background var(--duration-base) ease,
-    color var(--duration-base) ease, border-color var(--duration-base) ease;
+    border-color var(--duration-base) ease;
 }
 .add-inner {
   display: flex;
@@ -207,6 +207,14 @@ onBeforeUnmount(() => clearTimeout(feedbackTimer))
   max-width: 42px;
   opacity: 1;
 }
+/* 深色模式：图标一律保持白色，避免切换主题或悬停过渡时出现黑图标 */
+[data-theme='dark'] .add,
+[data-theme='dark'] .add:hover,
+[data-theme='dark'] .add.is-in-cart,
+[data-theme='dark'] .add.is-celebrating,
+[data-theme='dark'] .add.is-removed {
+  color: #fff;
+}
 .add:hover {
   background: var(--accent);
   border-color: var(--accent);
@@ -222,9 +230,6 @@ onBeforeUnmount(() => clearTimeout(feedbackTimer))
 .add.is-removed:hover {
   border-color: var(--border-2);
   color: var(--text-2);
-}
-[data-theme='dark'] .add:hover {
-  color: #17150f;
 }
 .sr-only {
   position: absolute;

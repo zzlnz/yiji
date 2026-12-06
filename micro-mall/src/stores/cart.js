@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { getCart, addCart, mergeCart, updateCartItem, removeCartItem } from '@/api/shop'
+import { trackEvent } from '@/utils/analytics'
 import { useUserStore } from './user'
 
 const LOCAL_KEY = 'localCart'
@@ -70,6 +71,10 @@ export const useCartStore = defineStore('cart', {
         })
         this.saveLocal()
       }
+      trackEvent('add_cart', {
+        productId: product.id,
+        metadata: { quantity, skuId, price: effPrice }
+      })
     },
     async updateQty(item, quantity) {
       const user = useUserStore()

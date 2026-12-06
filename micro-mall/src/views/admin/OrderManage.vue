@@ -136,6 +136,9 @@ const onSizeChange = () => {
 onMounted(() => {
   window.addEventListener('resize', onResize)
   if (route.query.month) filter.month = String(route.query.month)
+  if (route.query.startDate && route.query.endDate) {
+    filter.dateRange = [String(route.query.startDate), String(route.query.endDate)]
+  }
   if (route.query.status) filter.status = String(route.query.status)
   load()
   loadStats()

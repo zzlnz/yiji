@@ -3,6 +3,7 @@ import { shopRoutes } from './shop'
 import { adminRoutes } from './admin'
 import { trackRouteDirection } from '@/utils/transition'
 import { warmHomeHero } from '@/utils/heroPreload'
+import { trackEvent } from '@/utils/analytics'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -81,6 +82,15 @@ router.onError((error, to) => {
 router.afterEach(to => {
   document.title = to.meta.title ? `${to.meta.title} · 衣集` : '衣集'
   sessionStorage.removeItem(`chunk-reload:${to.fullPath}`)
+
+  // 只统计前台页面，后台操作不计入商城转化漏斗
+  if (!to.path.startsWith('/admin') && !to.path.startsWith('/login')) {
+    trackEvent('page_view', { path: to.fullPath })
+    const productMatch = /^\/product\/(\d+)/.exec(to.path)
+    if (productMatch) {
+      trackEvent('product_view', { path: to.fullPath, productId: Number(productMatch[1]) })
+    }
+  }
 })
 
 // 路由预取（文档 2.4.2）：首屏渲染完成后，在浏览器空闲时段预加载各懒加载页面 chunk，

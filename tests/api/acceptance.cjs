@@ -65,7 +65,7 @@ async function main() {
     add('P02','admin 访问 user 订单接口 403', async () => { const r = await req('GET','/api/orders',null,adminT); assertEq(r.status,403); }),
     add('P03','readonly 访问 /admin/admins 403', async () => { const r = await req('GET','/api/admin/admins',null,readonlyT); assertEq(r.status,403); }),
     add('P04','service 访问 /admin/admins 403', async () => { const r = await req('GET','/api/admin/admins',null,serviceT); assertEq(r.status,403); }),
-    add('P05','readonly 访问 /admin/logs 200', async () => { const r = await req('GET','/api/admin/logs',null,readonlyT); assertEq(r.body.code,0); }),
+    add('P05','readonly 访问 /admin/logs 403', async () => { const r = await req('GET','/api/admin/logs',null,readonlyT); assertEq(r.status,403); }),
     add('P06','admin 访问 /admin/admins 200', async () => { const r = await req('GET','/api/admin/admins',null,adminT); assert(r.body.data.length>=3); }),
     add('P07','无 token 访问 /admin/products 401', async () => { const r = await req('GET','/api/admin/products'); assertEq(r.status,401); }),
     add('P08','无 token 访问 /api/cart 401', async () => { const r = await req('GET','/api/cart'); assertEq(r.status,401); }),
@@ -74,7 +74,7 @@ async function main() {
     add('B01','分类树接口', async () => { const r = await req('GET','/api/categories'); assert(Array.isArray(r.body.data) && r.body.data.length>0); }),
     add('B02','商品列表分页', async () => { const r = await req('GET','/api/products?page=1&pageSize=10'); assert(r.body.data.list.length<=10); assert(r.body.data.total>0); }),
     add('B03','商品详情含 name+image+price', async () => { const r = await req('GET','/api/products/1'); assertEq(r.body.data.id,1); assert(r.body.data.name.length>2); assert(r.body.data.image); }),
-    add('B04','商品关键词搜索', async () => { const r = await req('GET','/api/products?keyword=%E8%8B%B9%E6%9E%9C'); const list = Array.isArray(r.body.data) ? r.body.data : r.body.data?.list; assert(list.length>0); }),
+    add('B04','商品关键词搜索', async () => { const r = await req('GET','/api/products?keyword=' + encodeURIComponent('大衣')); const list = Array.isArray(r.body.data) ? r.body.data : r.body.data?.list; assert(list.length>0); }),
     add('B05','商品 filters 含 brands', async () => { const r = await req('GET','/api/products/filters'); assert(Array.isArray(r.body.data.brands) && r.body.data.brands.length>=3); }),
     add('B06','商品批量查询', async () => { const r = await req('GET','/api/products/batch?ids=1,3,5'); assert(r.body.data.length>=2); }),
     add('B07','商品不存在 404', async () => { const r = await req('GET','/api/products/99999'); assertEq(r.status,404); }),
@@ -164,10 +164,13 @@ async function main() {
     add('N02','标记已读 unread 减 1', async () => {
       const list = (await req('GET','/api/notifications',null,userT)).body.data.list;
       if(list.length>0){
+        const target = list.find(n => !Number(n.is_read)) || list[0];
+        const wasUnread = !Number(target.is_read);
         const before = (await req('GET','/api/notifications',null,userT)).body.data.unread;
-        await req('PUT',`/api/notifications/${list[0].id}/read`,null,userT);
+        await req('PUT',`/api/notifications/${target.id}/read`,null,userT);
         const after = (await req('GET','/api/notifications',null,userT)).body.data.unread;
-        assertEq(after, Math.max(0, before-1), `unread before=${before} after=${after}`);
+        if (wasUnread) assertEq(after, Math.max(0, before-1), `unread before=${before} after=${after}`);
+        else assertEq(after, before, `已读通知重复标记不应改变 unread: ${before}->${after}`);
       }
     }),
     add('N03','全部已读 unread 归零', async () => { await req('PUT','/api/notifications/read-all',null,userT); const r = await req('GET','/api/notifications',null,userT); assertEq(r.body.data.unread, 0); }),

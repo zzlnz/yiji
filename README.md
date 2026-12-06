@@ -4,18 +4,15 @@
 
 从浏览穿搭、选款加购，到领券结算、支付下单和售后处理，一套可跑通前后台完整链路的服饰商城。
 
-<p align="center">
-  <img src="docs/delivery/交付截图/桌面端/01-首页.png" alt="衣集桌面端首页" width="68%" />
-  <img src="docs/delivery/交付截图/移动端/01-首页-整页.png" alt="衣集移动端首页" width="25%" />
-</p>
+> 最后核对：2026-12-06 · 33 张表、32 张交付截图、API 28/28 与 acceptance 57/57 均对应当前运行版本
 
-> 当前版本截图。更多桌面端、移动端和后台截图见 [`docs/delivery/交付截图/`](docs/delivery/交付截图/)。
+界面截图见下方[界面预览](#界面预览)，原图存放在 [`docs/delivery/交付截图/`](docs/delivery/交付截图/)。
 
 ---
 
 ## 项目简介
 
-衣集 YIJI 是一个面向服饰零售场景的全栈微商城，前台采用编辑式杂志排版和低饱和服饰色系，覆盖商品浏览、SKU 选款、购物车、优惠券、结算、支付、订单与售后；后台覆盖商品、订单、营销、内容、用户与客服工作台。
+衣集 YIJI 是一个面向服饰零售场景的全栈垂直电商，前台采用编辑式杂志排版和低饱和服饰色系，覆盖商品浏览、SKU 选款、购物车、优惠券、结算、支付、订单与售后；后台覆盖商品、订单、营销、内容、用户与客服工作台。
 
 项目当前包含 **40 个服饰商品、28 个分类、6 个品牌、287 个 SKU**，使用 MySQL 作为运行时数据库，Express 同时提供 API 和前端静态托管。
 
@@ -40,6 +37,45 @@
 - **营销**：优惠券、秒杀、Banner、专题、文章
 - **用户与内容**：用户管理、评价管理、客服工作台、快捷回复、操作日志
 - **权限**：`admin`、`operator`、`service`、`readonly` 四类角色，按模块控制读写权限
+
+## 界面预览
+
+以下截图取自当前运行版本，原图存放在 [`docs/delivery/交付截图/`](docs/delivery/交付截图/)。
+
+### 桌面端
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/delivery/交付截图/桌面端/01-首页首屏.png" alt="桌面端首页" /><br /><sub>首页 · 编辑式首屏与商品入口</sub></td>
+    <td width="50%"><img src="docs/delivery/交付截图/桌面端/01b-首页商品墙.png" alt="桌面端首页商品墙" /><br /><sub>首页 · 编辑精选商品墙</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/delivery/交付截图/桌面端/11-后台仪表盘.png" alt="后台仪表盘" /><br /><sub>后台 · 今日运营与交易统计</sub></td>
+    <td width="50%"><img src="docs/delivery/交付截图/桌面端/13-商品管理.png" alt="后台商品管理" /><br /><sub>后台 · 商品列表与上下架</sub></td>
+  </tr>
+</table>
+
+### 移动端
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/delivery/交付截图/移动端/02-分类.png" alt="移动端分类" /><br /><sub>分类 · 分类树与商品分组</sub></td>
+    <td width="33%"><img src="docs/delivery/交付截图/移动端/04-详情选色选码.png" alt="移动端商品详情" /><br /><sub>详情 · 颜色与尺码选择</sub></td>
+    <td width="33%"><img src="docs/delivery/交付截图/移动端/05-购物车.png" alt="移动端购物车" /><br /><sub>购物车 · 勾选与数量调整</sub></td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="docs/delivery/交付截图/移动端/06-结算.png" alt="移动端结算" /><br /><sub>结算 · 地址、优惠券与抵扣</sub></td>
+    <td width="33%"><img src="docs/delivery/交付截图/移动端/09-我的.png" alt="移动端个人中心" /><br /><sub>我的 · 资产、订单与服务入口</sub></td>
+  </tr>
+</table>
+
+### 移动端首页整页
+
+<p align="center">
+  <img src="docs/delivery/交付截图/移动端/01b-首页整页.png" alt="移动端首页整页" width="36%" />
+  <br />
+  <sub>首页 · 整页楼层结构（编辑精选 / 本期单品 / 本周榜单 / 造型手记 / 猜你喜欢）</sub>
+</p>
 
 ## 技术栈
 
@@ -67,13 +103,13 @@
 # 建库（如尚未创建）
 mysql -uroot -p123456 -e "CREATE DATABASE IF NOT EXISTS micro_mall DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 
-# 导入当前演示数据（32 表版本）
-mysql -uroot -p123456 micro_mall < artifacts/backups/server-backup/micro-mall-mysql-32tables-20261204-223305.sql
+# 导入当前演示数据（33 表版本，含 analytics_event 埋点表）
+mysql -uroot -p123456 micro_mall < artifacts/backups/server-backup/micro_mall-before-seed-time-20261206-231729.sql
 ```
 
 如果备份文件不存在，请参考 [`docs/delivery/启动说明.md`](docs/delivery/启动说明.md) 完成建库和数据导入。
 
-> 当前备份已包含 `admin_log`，是完整的 32 表版本。`server/sql/migrations/20261204-add-admin-log.sql` 用于把旧 31 表库补齐到当前结构，幂等可重复执行。
+> 当前备份是完整的 **33 表**版本：32 张业务表 + 1 张 `analytics_event` 埋点表。旧 32 表备份 `micro-mall-mysql-32tables-20261204-223305.sql` 保留用于历史回滚；`server/sql/migrations/` 下的迁移可把旧库补齐到当前结构，幂等可重复执行。
 
 默认数据库连接为 `127.0.0.1:3306 / root / 123456 / micro_mall`，可在启动前通过环境变量覆盖：
 
@@ -142,12 +178,19 @@ npm run dev
 
 | 角色 | 用户名 | 说明 |
 |---|---|---|
-| 买家 | `test` | 前台下单、收藏、购物车 |
+| 买家 | `test` | 带完整演示数据：地址、钱包、优惠券、8 笔订单、评价、售后与发票 |
 | 买家（演示数据） | `demo01`–`demo08` | 带昵称、地址、订单、评价的演示账号 |
 | 超级管理员 | `admin` | 后台全部菜单 |
 | 运营 | `operator` | 商品、订单、优惠券、分类、售后等 |
 | 客服 | `service` | 客服工作台、评价回复、售后审批 |
 | 只读运营 | `readonly` | 仪表盘、订单等只读模块 |
+
+重新生成 `test` 的演示数据（会清空并重建该账号的订单、评价、购物车、优惠券、地址、钱包等，不影响 `demo01`–`demo08`）：
+
+```bash
+cd server
+node scripts/seed/reset-test-demo.mjs
+```
 
 后台入口：<http://localhost:5173/admin/login>
 
@@ -164,16 +207,28 @@ web期末大作业/
 │   └── vite.config.js
 ├── server/                  # Express + MySQL 后端
 │   ├── src/                 # 入口、路由、数据库与工具函数
-│   ├── sql/schema.sql       # MySQL 表结构（32 张表）
+│   ├── sql/schema.sql       # MySQL 表结构（33 张表：32 业务 + 1 埋点）
 │   ├── sql/migrations/      # 幂等增量迁移（admin_log 等）
 │   ├── scripts/seed/        # 当前服饰种子与演示账号脚本
 │   ├── scripts/legacy/      # 历史 SQLite / 旧商城脚本
 │   ├── legacy/sqlite/       # 历史 SQLite 数据，仅回滚参考
 │   ├── uploads/             # 本地上传目录
 │   └── package.json
-├── tests/                   # API、后端审计与 E2E 测试
-├── docs/                    # 设计、交付、参考资料、作业原件
-├── artifacts/               # 截图、备份、测试结果（gitignore）
+├── tests/                   # 测试工程
+│   ├── api/                 # API 用例与后端 acceptance 审计
+│   ├── e2e/                 # Puppeteer E2E、后台截图、交付截图刷新脚本
+│   └── README.md            # 测试入口与基线
+├── docs/                    # 文档与素材
+│   ├── assignment/          # 课程作业原件（docx）
+│   ├── delivery/            # 启动说明、测试报告、重构说明
+│   │   └── 交付截图/        # 桌面端 17 张、移动端 15 张（共 32 张）
+│   ├── design/              # DESIGN.md、首页提案与设计过程
+│   └── references/          # 课程要求、过程资料、服饰素材
+├── ppt/                     # 9 页网页 PPT 与项目记录
+├── report_work/             # 报告构建脚本、图表源与过程记录
+├── 答辩提纲.md              # 3 分钟陈述、演示路线与问答
+├── 占智霖202435020352web前端框架技术-期末大作业.docx   # 期末报告
+├── artifacts/               # QA 截图、数据库备份、测试结果（gitignore）
 ├── assets/                  # 高码率音频源文件
 ├── .runtime/                # 运行日志与 PID（gitignore）
 ├── start.sh                 # 一键启停脚本
@@ -198,11 +253,11 @@ web期末大作业/
 
 主要路由模块位于 `server/src/routes/`：
 
-`auth`、`cart`、`orders`、`addresses`、`coupons`、`reviews`、`messages`、`notifications`、`wallet`、`checkin`、`seckill`、`upload`、`stats`、`media`、`admin`。
+`auth`、`cart`、`orders`、`addresses`、`coupons`、`reviews`、`messages`、`notifications`、`wallet`、`checkin`、`seckill`、`upload`、`stats`、`media`、`admin`、`analytics`。
 
-数据库共 32 张表，核心表包括：
+数据库共 33 张表（32 张业务表 + 1 张 `analytics_event` 埋点表），核心表包括：
 
-`user`、`product`、`product_sku`、`product_image`、`category`、`cart_item`、`orders`、`order_item`、`coupon`、`review`、`after_sale`、`message_group`、`wallet`、`seckill`、`article`、`topic`、`admin_user`、`admin_log`。
+`user`、`product`、`product_sku`、`product_image`、`category`、`cart_item`、`orders`、`order_item`、`coupon`、`review`、`after_sale`、`message_group`、`wallet`、`seckill`、`article`、`topic`、`admin_user`、`admin_log`、`analytics_event`。
 
 ## 测试
 
@@ -225,15 +280,22 @@ npm run test:e2e:admin
 
 测试结果和截图写入 `artifacts/test-results/`，完整说明见 [`docs/delivery/测试用例与执行报告.md`](docs/delivery/测试用例与执行报告.md)。
 
-最近一次目录整理后的实测基线：
+交付版截图由 `tests/e2e/refresh-delivery-shots.mjs` 生成，需要前端 5173、后端 3000 已启动，并会临时写入再清空测试账号购物车：
 
-- 前端构建：通过
-- API 28 用例：27/28
-- 后端 acceptance 57 项：55/57
-- C 端 E2E：已打通到支付页，无页面报错
+```bash
+cd tests
+node e2e/refresh-delivery-shots.mjs
+```
+
+最近一次（2026-12-06）实测基线：
+
+- 前端构建：通过（`vite build`）
+- API 28 用例：28/28
+- 后端 acceptance 57 项：57/57
+- C 端 E2E：2/2，已打通到支付页，无页面报错
 - 后台 E2E：通过，商品列表正常显示
 
-F05、P05、B04 属于测试断言或权限口径与当前数据不一致，不是目录移动或构建路径导致的回归，详见测试报告。
+合计 **88/88**（构建 1 + API 28 + acceptance 57 + E2E 2）。2026-12-04 的 F05、P05、B04 三项失败已修复：SKU 断言改为当前 12 个、readonly 权限口径统一、搜索关键词改为服饰词。
 
 ## 文档索引
 
@@ -243,6 +305,8 @@ F05、P05、B04 属于测试断言或权限口径与当前数据不一致，不�
 | [`docs/delivery/启动说明.md`](docs/delivery/启动说明.md) | MySQL 建库、启动、备份与常见问题 |
 | [`docs/delivery/重构说明.md`](docs/delivery/重构说明.md) | 从微商城到衣集的重构记录 |
 | [`docs/delivery/测试用例与执行报告.md`](docs/delivery/测试用例与执行报告.md) | API、验收与 E2E 测试明细 |
+| [`docs/delivery/交付截图/`](docs/delivery/交付截图/) | 桌面端 17 张、移动端 15 张（共 32 张）交付版截图 |
+| [`tests/README.md`](tests/README.md) | 测试脚本入口、依赖与产物位置 |
 | [`docs/design/DESIGN.md`](docs/design/DESIGN.md) | 设计系统与视觉规范 |
 | [`docs/design/proposals/`](docs/design/proposals/) | 三套首页提案与设计过程 |
 | [`docs/references/参考资料/`](docs/references/参考资料/) | 课程要求、过程资料与服饰素材 |

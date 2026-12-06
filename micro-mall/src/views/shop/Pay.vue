@@ -5,6 +5,7 @@ import { showToast, showSuccessToast, showConfirmDialog } from 'vant'
 import { getOrder, payOrder, getWallet } from '@/api/shop'
 import { formatPrice, orderStatusText } from '@/utils/format'
 import { hapticHeavy, hapticError } from '@/utils/haptics'
+import { trackEvent } from '@/utils/analytics'
 
 const route = useRoute()
 const router = useRouter()
@@ -55,6 +56,10 @@ const doPay = async () => {
   payError.value = ''
   try {
     await payOrder(order.value.id, selected.value)
+    trackEvent('pay_success', {
+      orderId: order.value.id,
+      metadata: { method: selected.value, amount: order.value.total_amount }
+    })
     phase.value = 'success'
     hapticHeavy()
     showSuccessToast('支付成功')

@@ -5,6 +5,7 @@ import { showToast } from 'vant'
 import { getProduct, createOrder, getAddresses, getAvailableCoupons, getWallet, getSeckillByProduct } from '@/api/shop'
 import { useCartStore } from '@/stores/cart'
 import { formatPrice, formatSku } from '@/utils/format'
+import { trackEvent } from '@/utils/analytics'
 
 const POINTS_PER_YUAN = 100
 
@@ -145,6 +146,13 @@ const onSubmit = async () => {
   submitting.value = true
   try {
     const order = await createOrder(payload)
+    trackEvent('order_created', {
+      orderId: order.id,
+      metadata: {
+        amount: order.totalAmount ?? order.total_amount,
+        itemCount: lines.value.reduce((n, item) => n + Number(item.quantity || 0), 0)
+      }
+    })
     if (!addresses.value.length) {
       localStorage.setItem('lastAddress', JSON.stringify({ receiver: receiver.value, address: address.value }))
     }
@@ -158,6 +166,7 @@ const onSubmit = async () => {
 }
 
 onMounted(async () => {
+  trackEvent('checkout', { metadata: { direct: isDirect.value } })
   try {
     if (isDirect.value) {
       const p = await getProduct(route.query.productId)

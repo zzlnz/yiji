@@ -289,7 +289,11 @@ const onCheckout = () => {
   border-color: var(--brand-deep);
   color: #fff;
 }
-[data-theme='dark'] .ed-check.on { color: #17150f; }
+[data-theme='dark'] .ed-check.on {
+  background: #a6532f;
+  border-color: #a6532f;
+  color: #fff;
+}
 .cart-skeleton {
   padding: 16px var(--gutter);
 }

@@ -39,6 +39,7 @@ const clearLimit = key => failMap.delete(key)
 
 // ---------- 模拟登录地点（按 IP 哈希映射城市，用于异地登录提示） ----------
 const CITIES = ['北京', '上海', '广州', '深圳', '杭州', '成都', '武汉', '南京', '西安', '重庆']
+const ADMIN_LOGIN_PLACE = '广东'
 const placeOf = ip => {
   let h = 0
   for (let i = 0; i < ip.length; i++) h = (h * 31 + ip.charCodeAt(i)) >>> 0
@@ -59,7 +60,8 @@ router.post('/admin/login', async (req, res, next) => {
       return fail(res, '用户名或密码错误')
     }
     clearLimit(lim.key)
-    const newPlace = placeOf(clientIp(req))
+    // 后台演示统一显示省份，前台用户仍按 IP 映射城市
+    const newPlace = ADMIN_LOGIN_PLACE
     const loginPlaceChanged = !!admin.login_place && admin.login_place !== newPlace
     await pool.query('UPDATE admin_user SET login_time = NOW(), login_place = ? WHERE id = ?', [newPlace, admin.id])
     await pool.query(

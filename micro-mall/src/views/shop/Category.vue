@@ -33,6 +33,10 @@ const fPage = ref(1)
 const fHasMore = ref(true)
 const fLoading = ref(false)
 const fKey = ref(0)
+const fTotal = ref(0)
+const fError = ref(false)
+
+const emptyFilters = () => ({ categoryIds: [], brands: [], priceMin: '', priceMax: '', inStock: false })
 
 const buildFilterParams = () => {
   const p = {}
@@ -44,22 +48,79 @@ const buildFilterParams = () => {
   if (f.inStock) p.inStock = 1
   return p
 }
-const reloadFiltered = () => { fResults.value = []; fPage.value = 1; fHasMore.value = true; fKey.value++ }
+
+const reloadFiltered = () => {
+  fResults.value = []
+  fPage.value = 1
+  fHasMore.value = true
+  fTotal.value = 0
+  fError.value = false
+  fKey.value++
+}
+
 const onLoadFiltered = async () => {
+  fError.value = false
   try {
     const res = await getProducts({ ...buildFilterParams(), page: fPage.value, pageSize: F_PAGE_SIZE })
     const list = res?.list || []
     fResults.value.push(...list)
+    fTotal.value = Number(res?.total ?? fResults.value.length)
     fHasMore.value = !!res?.hasMore
     if (list.length) fPage.value += 1
-  } finally { fLoading.value = false }
+  } catch {
+    fError.value = true
+    fHasMore.value = false
+  } finally {
+    fLoading.value = false
+  }
 }
-const onFilterApply = f => { filters.value = { ...f }; reloadFiltered() }
-const onFilterReset = () => { filters.value = { categoryIds: [], brands: [], priceMin: '', priceMax: '', inStock: false } }
+
+const scrollRightTop = () => {
+  if (rightRef.value) rightRef.value.scrollTop = 0
+}
+
+const setFilters = next => {
+  filters.value = next
+  fError.value = false
+  scrollRightTop()
+  if (activeFilterCount.value > 0) {
+    reloadFiltered()
+  } else {
+    fResults.value = []
+    fPage.value = 1
+    fHasMore.value = true
+    fTotal.value = 0
+  }
+}
+
+const onFilterApply = f => setFilters({ ...f })
+const onFilterReset = () => setFilters(emptyFilters())
+const clearFilters = () => setFilters(emptyFilters())
+const onRetryFiltered = () => reloadFiltered()
+
+const removeChip = chip => {
+  const next = {
+    categoryIds: [...filters.value.categoryIds],
+    brands: [...filters.value.brands],
+    priceMin: filters.value.priceMin,
+    priceMax: filters.value.priceMax,
+    inStock: filters.value.inStock
+  }
+  if (chip.kind === 'category') next.categoryIds = next.categoryIds.filter(id => id !== chip.id)
+  else if (chip.kind === 'brand') next.brands = next.brands.filter(b => b !== chip.id)
+  else if (chip.kind === 'price') {
+    next.priceMin = ''
+    next.priceMax = ''
+  } else if (chip.kind === 'stock') {
+    next.inStock = false
+  }
+  setFilters(next)
+}
 
 // 手动点击左侧时置标志，避免滚动监听反向触发造成循环
 let manualScroll = false
 let scrollTimer = null
+let scrollLockToken = 0
 
 // 右侧长列表：每个一级分类一个块，块内按二级分类分组
 const blocks = computed(() =>
@@ -72,17 +133,83 @@ const blocks = computed(() =>
   }))
 )
 
+const flatCats = computed(() => {
+  const map = new Map()
+  tree.value.forEach(top => {
+    map.set(top.id, top.name)
+    ;(top.children || []).forEach(c => map.set(c.id, c.name))
+  })
+  return map
+})
+
+const productCountByCat = computed(() => {
+  const map = {}
+  products.value.forEach(p => {
+    map[p.category_id] = (map[p.category_id] || 0) + 1
+  })
+  return map
+})
+
+const topCounts = computed(() => {
+  const map = {}
+  tree.value.forEach(top => {
+    let n = productCountByCat.value[top.id] || 0
+    ;(top.children || []).forEach(c => { n += productCountByCat.value[c.id] || 0 })
+    map[top.id] = n
+  })
+  return map
+})
+
+const activeTop = computed(() => tree.value[active.value] || null)
+const activeTopCount = computed(() => activeTop.value ? (topCounts.value[activeTop.value.id] || 0) : 0)
+const headTitle = computed(() => filteredMode.value ? '筛选结果' : (activeTop.value?.name || '全部商品'))
+const headCount = computed(() => filteredMode.value ? fTotal.value : activeTopCount.value)
+
+const priceLabel = (min, max) => {
+  if (min !== '' && max !== '') return '¥' + min + '–' + max
+  if (min !== '') return '¥' + min + ' 以上'
+  return '¥' + max + ' 以下'
+}
+
+const activeChips = computed(() => {
+  const chips = []
+  filters.value.categoryIds.forEach(id => {
+    chips.push({
+      key: 'cat-' + id,
+      kind: 'category',
+      id,
+      label: flatCats.value.get(id) || ('分类 #' + id)
+    })
+  })
+  filters.value.brands.forEach(b => {
+    chips.push({ key: 'brand-' + b, kind: 'brand', id: b, label: b })
+  })
+  const f = filters.value
+  if (f.priceMin !== '' || f.priceMax !== '') {
+    chips.push({ key: 'price', kind: 'price', label: priceLabel(f.priceMin, f.priceMax) })
+  }
+  if (f.inStock) chips.push({ key: 'stock', kind: 'stock', label: '仅看有货' })
+  return chips
+})
+
 const onLeftChange = async index => {
+  if (filteredMode.value) clearFilters()
   active.value = index
   manualScroll = true
+  const token = ++scrollLockToken
   await nextTick()
   const el = rightRef.value
   const target = el?.querySelectorAll('.cat-block')[index]
   if (el && target) {
-    const top = target.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop
-    el.scrollTo({ top, behavior: 'smooth' })
+    const headH = el.querySelector('.right-head')?.offsetHeight || 0
+    const targetTop = target.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - headH
+    el.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' })
   }
-  setTimeout(() => { manualScroll = false }, 600)
+  const unlock = () => {
+    if (token === scrollLockToken) manualScroll = false
+  }
+  if (el && typeof el.addEventListener === 'function') el.addEventListener('scrollend', unlock, { once: true })
+  setTimeout(unlock, 1400)
 }
 
 // 右侧滚动（节流）→ 计算当前块 → 左侧高亮
@@ -93,9 +220,10 @@ const onRightScroll = () => {
     const el = rightRef.value
     if (!el) return
     const containerTop = el.getBoundingClientRect().top
+    const headH = el.querySelector('.right-head')?.offsetHeight || 56
     let idx = 0
     el.querySelectorAll('.cat-block').forEach((b, i) => {
-      if (b.getBoundingClientRect().top - containerTop <= 10) idx = i
+      if (b.getBoundingClientRect().top - containerTop <= headH + 24) idx = i
     })
     active.value = idx
   }, 80)
@@ -145,21 +273,30 @@ onMounted(async () => {
 <template>
   <div class="category-page">
     <nav class="left" aria-label="一级分类">
+      <div v-if="loading && !tree.length" class="left-loading" aria-hidden="true">
+        <span v-for="n in 7" :key="n" class="left-loading-bar" />
+      </div>
       <button
         v-for="(c, i) in tree"
         :key="c.id"
         type="button"
         class="left-item"
-        :class="{ active: active === i }"
+        :class="{ active: active === i && !filteredMode }"
+        :aria-current="active === i && !filteredMode ? 'true' : undefined"
         @click="onLeftChange(i)"
       >
-        {{ c.name }}
+        <span class="left-name">{{ c.name }}</span>
       </button>
     </nav>
 
     <div ref="rightRef" class="right" @scroll="onRightScroll">
       <div class="right-head">
-        <span class="right-title">CATALOGUE</span>
+        <div class="head-left">
+          <span class="right-title">CATALOGUE</span>
+          <span class="head-divider">/</span>
+          <span class="head-current">{{ headTitle }}</span>
+          <span class="head-count">{{ headCount }} 件</span>
+        </div>
         <button type="button" class="filter-entry" :class="{ on: activeFilterCount }" @click="filterShow = true">
           <span>筛选</span>
           <EditorialIcon name="filter" :size="15" />
@@ -167,25 +304,48 @@ onMounted(async () => {
         </button>
       </div>
 
+      <div v-if="activeFilterCount" class="filter-summary">
+        <button
+          v-for="chip in activeChips"
+          :key="chip.key"
+          type="button"
+          class="summary-chip"
+          @click="removeChip(chip)"
+        >
+          <span class="summary-label">{{ chip.label }}</span>
+          <EditorialIcon name="close" :size="11" class="summary-x" />
+        </button>
+        <button type="button" class="summary-clear" @click="clearFilters">清除全部</button>
+      </div>
+
       <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
         <SkeletonGrid v-if="loading && !filteredMode" />
         <PageState v-else-if="error" type="error" action-text="重试" @action="load" />
 
         <template v-else-if="filteredMode">
-          <van-list
-            :key="fKey"
-            v-model:loading="fLoading"
-            :finished="!fHasMore"
-            finished-text="没有更多了"
-            :immediate-check="true"
-            @load="onLoadFiltered"
-          >
-            <template #loading><SkeletonGrid /></template>
-            <div v-if="fResults.length" class="grid stagger">
-              <ProductCard v-for="(p, pi) in fResults" :key="p.id" :product="p" :style="{ '--i': pi }" />
-            </div>
-          </van-list>
-          <PageState v-if="!fResults.length && !fLoading" scene="product" description="没有符合条件的商品" />
+          <PageState v-if="fError" type="error" action-text="重试" @action="onRetryFiltered" />
+          <template v-else>
+            <van-list
+              :key="fKey"
+              v-model:loading="fLoading"
+              :finished="!fHasMore"
+              :finished-text="fResults.length ? '没有更多了' : ''"
+              :immediate-check="true"
+              @load="onLoadFiltered"
+            >
+              <template #loading><SkeletonGrid /></template>
+              <div v-if="fResults.length" class="grid stagger">
+                <ProductCard v-for="(p, pi) in fResults" :key="p.id" :product="p" :style="{ '--i': pi }" />
+              </div>
+            </van-list>
+            <PageState
+              v-if="!fResults.length && !fLoading"
+              scene="product"
+              description="没有符合条件的商品"
+              action-text="清除筛选"
+              @action="clearFilters"
+            />
+          </template>
         </template>
 
         <template v-else>
@@ -200,12 +360,16 @@ onMounted(async () => {
             <div v-else class="top-name font-display">{{ top.name }}</div>
 
             <div v-for="sub in top.children" :key="sub.id" class="sub-block">
-              <div class="sub-name">{{ sub.name }}</div>
+              <div class="sub-name">
+                <span>{{ sub.name }}</span>
+                <span class="sub-count">{{ sub.products.length }}</span>
+              </div>
               <div v-if="sub.products.length" class="grid stagger">
                 <ProductCard v-for="(p, pi) in sub.products" :key="p.id" :product="p" :style="{ '--i': pi }" />
               </div>
-              <van-empty v-else :image-size="60" description="暂无商品" />
+              <div v-else class="sub-empty">暂无商品</div>
             </div>
+            <div v-if="!top.children.length" class="sub-empty">暂无子分类</div>
           </div>
         </template>
       </van-pull-refresh>
@@ -219,10 +383,11 @@ onMounted(async () => {
 .category-page {
   display: flex;
   height: calc(100vh - var(--header-h) - var(--tabbar-h) - env(safe-area-inset-bottom, 0px));
+  height: calc(100svh - var(--header-h) - var(--tabbar-h) - env(safe-area-inset-bottom, 0px));
   background: var(--fill-1);
 }
 .left {
-  flex: 0 0 92px;
+  flex: 0 0 104px;
   height: 100%;
   overflow-y: auto;
   border-right: 1px solid var(--border-1);
@@ -232,16 +397,15 @@ onMounted(async () => {
 .left::-webkit-scrollbar { display: none; }
 .left-item {
   position: relative;
-  display: block;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
   width: 100%;
-  padding: 15px 10px 15px 14px;
+  padding: 13px 10px 13px 14px;
   background: none;
   border: 0;
   text-align: left;
-  font-family: var(--font-display);
-  font-size: 13px;
-  line-height: 1.4;
-  letter-spacing: 0.01em;
   color: var(--text-3);
   cursor: pointer;
   transition: color var(--duration-base) ease;
@@ -250,19 +414,36 @@ onMounted(async () => {
   content: '';
   position: absolute;
   left: 0;
-  top: 12px;
-  bottom: 12px;
+  top: 10px;
+  bottom: 10px;
   width: 2px;
   background: transparent;
   transition: background var(--duration-base) ease;
 }
 .left-item.active {
   color: var(--text-1);
-  font-weight: 500;
 }
 .left-item.active::before {
   background: var(--accent);
 }
+.left-name {
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+}
+.left-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+}
+.left-loading-bar {
+  display: block;
+  height: 15px;
+  background: var(--fill-2);
+}
+.left-loading-bar:nth-child(even) { width: 72%; }
 
 .right {
   flex: 1;
@@ -280,29 +461,60 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   margin: 0 calc(var(--gutter) * -1);
   padding: 0 var(--gutter);
-  height: 44px;
-  background: rgba(247, 245, 241, 0.96);
+  height: 48px;
+  background: var(--surface-glass);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border-1);
 }
-[data-theme='dark'] .right-head {
-  background: rgba(23, 21, 15, 0.96);
+.head-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
 }
 .right-title {
+  flex: none;
   font-family: var(--font-mono);
   font-size: 9px;
   letter-spacing: 0.16em;
   color: var(--text-4);
 }
+.head-divider {
+  flex: none;
+  color: var(--text-5);
+  font-size: 10px;
+}
+.head-current {
+  min-width: 0;
+  max-width: 34vw;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--font-display);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: var(--text-1);
+}
+.head-count {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  color: var(--text-4);
+  white-space: nowrap;
+}
 .filter-entry {
   position: relative;
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 0 3px;
+  min-height: 40px;
+  padding: 8px 0 7px;
   background: none;
   border: 0;
   border-bottom: 1px solid var(--border-2);
@@ -317,7 +529,7 @@ onMounted(async () => {
 }
 .filter-badge {
   position: absolute;
-  top: -7px;
+  top: 2px;
   right: -10px;
   min-width: 13px;
   height: 13px;
@@ -330,6 +542,51 @@ onMounted(async () => {
   line-height: 13px;
   text-align: center;
 }
+
+.filter-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 0 2px;
+}
+.summary-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  max-width: 220px;
+  padding: 0 8px;
+  border: 1px solid var(--border-2);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.summary-chip:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.summary-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.summary-x { flex: none; color: var(--text-4); }
+.summary-chip:hover .summary-x { color: var(--brand); }
+.summary-clear {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--text-4);
+  font-size: 11px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.summary-clear:hover { color: var(--text-1); }
 
 .cat-block { padding-top: 4px; }
 .cat-banner {
@@ -378,13 +635,31 @@ onMounted(async () => {
   padding: 28px 0 10px;
 }
 .sub-name {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 22px 0 12px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border-1);
   font-family: var(--font-display);
   font-size: 12px;
   letter-spacing: 0.1em;
+  color: var(--text-3);
+}
+.sub-count {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
   color: var(--text-4);
-  padding: 22px 0 12px;
-  border-bottom: 1px solid var(--border-1);
-  margin-bottom: 16px;
+}
+.sub-empty {
+  padding: 16px 0 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--text-4);
 }
 .grid {
   display: grid;
@@ -394,16 +669,19 @@ onMounted(async () => {
 }
 @media (min-width: 768px) {
   .left {
-    flex-basis: 120px;
+    flex-basis: 136px;
     padding-top: 12px;
   }
   .left-item {
-    font-size: 13px;
-    padding: 16px 12px 16px 18px;
+    padding: 15px 12px 15px 18px;
+  }
+  .left-name {
+    font-size: 14px;
   }
   .right-head {
-    height: 52px;
+    height: 56px;
   }
+  .head-current { max-width: 28vw; }
   .cat-banner {
     aspect-ratio: 16 / 10;
     margin-top: 16px;
@@ -423,12 +701,20 @@ onMounted(async () => {
   }
 }
 @media (min-width: 1024px) {
+  .category-page {
+    height: calc(100vh - var(--header-h));
+    height: calc(100svh - var(--header-h));
+  }
+  .left {
+    flex-basis: 152px;
+  }
+  .head-current { max-width: 40vw; }
   .cat-banner {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 40%;
     grid-template-rows: 100%;
     aspect-ratio: auto;
-    height: clamp(440px, 34vw, 560px);
+    height: clamp(360px, 28vw, 440px);
     margin-top: 20px;
     border-bottom: 1px solid var(--border-1);
   }
@@ -448,8 +734,8 @@ onMounted(async () => {
     justify-content: center;
     right: auto;
     bottom: auto;
-    gap: 14px;
-    padding: 48px 40px 48px calc(var(--gutter) + 32px);
+    gap: 12px;
+    padding: 40px 32px 40px calc(var(--gutter) + 32px);
     color: var(--text-1);
   }
   .cat-banner-eyebrow {
@@ -457,7 +743,7 @@ onMounted(async () => {
     color: var(--text-4);
   }
   .cat-banner-name {
-    font-size: clamp(48px, 5vw, 72px);
+    font-size: clamp(44px, 4.4vw, 64px);
     line-height: 1.06;
   }
 }
@@ -465,5 +751,13 @@ onMounted(async () => {
   .grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+}
+
+.summary-chip:focus-visible,
+.summary-clear:focus-visible,
+.left-item:focus-visible,
+.filter-entry:focus-visible {
+  outline: 1px solid var(--brand);
+  outline-offset: 2px;
 }
 </style>

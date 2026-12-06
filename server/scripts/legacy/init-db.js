@@ -33,7 +33,7 @@ const ins = async (table, cols, rows) => {
 
 const hash = bcrypt.hashSync('123456', 10)
 await ins('admin_user', ['username', 'password_hash', 'nickname', 'role', 'login_place'], [
-  ['admin', hash, '超级管理员', 'admin', '北京']
+  ['admin', hash, '超级管理员', 'admin', '广东']
 ])
 await ins('user', ['username', 'password_hash', 'nickname'], [
   ['test', hash, '王女士']

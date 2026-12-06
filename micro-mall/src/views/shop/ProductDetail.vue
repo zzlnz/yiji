@@ -175,23 +175,42 @@ const submitQA = async () => {
   finally { qaSubmitting.value = false }
 }
 
-// 回复别人的回答
+// 回复别人的回答，或回复任意一条回复
 const showReply = ref(false)
 const replyTarget = ref(null)
+const replyParent = ref(null)
+const replyToName = ref('')
 const replyContent = ref('')
 const replySubmitting = ref(false)
-const openReply = q => {
+const openReply = (q, reply = null) => {
   replyTarget.value = q
+  replyParent.value = reply
+  replyToName.value = reply
+    ? (reply.author_name || '匿名买家')
+    : (Number(q.is_answered) === 1 ? (q.answer_by || '这位买家') : '')
   replyContent.value = ''
   showReply.value = true
 }
+const replyTitle = computed(() => {
+  if (!replyTarget.value) return '回复'
+  if (!replyParent.value && !Number(replyTarget.value.is_answered)) return '回答这个问题'
+  return `回复 ${replyToName.value || '这位买家'}`
+})
+const replyPlaceholder = computed(() => {
+  if (!replyTarget.value) return '写下你的回复…'
+  if (!replyParent.value && !Number(replyTarget.value.is_answered)) return '写下你的回答…'
+  return `回复 ${replyToName.value || '这位买家'}…`
+})
+const replySubmitText = computed(() =>
+  replyTarget.value && !replyParent.value && !Number(replyTarget.value.is_answered) ? '提交回答' : '发布回复'
+)
 const submitReply = async () => {
   if (replySubmitting.value || !replyTarget.value) return
   const content = replyContent.value.trim()
   if (content.length < 2) { showToast('回复至少 2 个字'); return }
   replySubmitting.value = true
   try {
-    const res = await replyQuestion(product.value.id, replyTarget.value.id, content)
+    const res = await replyQuestion(product.value.id, replyTarget.value.id, content, replyParent.value?.id)
     showToast(res?.answered ? '回答已发布' : '回复已发布')
     showReply.value = false
     replyContent.value = ''
@@ -566,10 +585,19 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
                   <div v-for="r in q.replies" :key="r.id" class="qa-reply">
                     <div class="qa-reply__head">
                       <span class="qa-reply__by">{{ r.author_name || '匿名买家' }}</span>
+                      <template v-if="r.reply_to_name">
+                        <span class="qa-reply__to">回复</span>
+                        <span class="qa-reply__to-name">{{ r.reply_to_name }}</span>
+                      </template>
                       <span class="qa-reply__dot">·</span>
                       <time class="qa-reply__time">{{ formatTime(r.created_at) }}</time>
                     </div>
                     <p class="qa-reply__text">{{ r.content }}</p>
+                    <div class="qa-reply__foot">
+                      <button type="button" class="qa-reply-trigger qa-reply-trigger--sub" @click="openReply(q, r)">
+                        <van-icon name="chat-o" /> 回复
+                      </button>
+                    </div>
                   </div>
                 </div>
               </article>
@@ -617,7 +645,7 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
       <!-- 回复弹窗 -->
       <van-dialog
         v-model:show="showReply"
-        :title="replyTarget ? (Number(replyTarget.is_answered) === 1 ? `回复 ${replyTarget.answer_by || '这位买家'}` : '回答这个问题') : '回复'"
+        :title="replyTitle"
         class="qa-ask-dialog"
         :close-on-click-overlay="!replySubmitting"
       >
@@ -629,7 +657,7 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
               class="qa-ask__textarea qa-reply__textarea"
               maxlength="200"
               rows="3"
-              :placeholder="replyTarget ? (Number(replyTarget.is_answered) === 1 ? `回复 ${replyTarget.answer_by || '这位买家'}…` : '写下你的回答…') : '写下你的回复…'"
+              :placeholder="replyPlaceholder"
             />
             <div class="qa-ask__count">{{ replyContent.length }} / 200</div>
           </div>
@@ -638,7 +666,7 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
           <div class="qa-ask__actions">
             <van-button class="qa-ask__cancel" block :disabled="replySubmitting" @click="showReply = false">取消</van-button>
             <van-button class="qa-ask__submit" block type="primary" :loading="replySubmitting" @click="submitReply">
-              {{ replyTarget && Number(replyTarget.is_answered) === 1 ? '发布回复' : '提交回答' }}
+              {{ replySubmitText }}
             </van-button>
           </div>
         </template>
@@ -1592,9 +1620,14 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
 .qa-reply + .qa-reply { border-top: 1px solid var(--border-1); }
 .qa-reply__head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 10px; letter-spacing: 0.04em; }
 .qa-reply__by { color: var(--text-3); }
+.qa-reply__to { color: var(--text-4); }
+.qa-reply__to-name { color: var(--text-3); }
 .qa-reply__dot { color: var(--border-2); }
 .qa-reply__time { font-family: var(--font-mono); color: var(--text-4); }
 .qa-reply__text { margin: 4px 0 0; font-size: 12px; line-height: 1.65; color: var(--text-2); word-break: break-word; }
+.qa-reply__foot { margin-top: 4px; }
+.qa-reply-trigger--sub { font-size: 10px; color: var(--text-4); }
+.qa-reply-trigger--sub .van-icon { font-size: 11px; }
 .qa-reply__textarea { min-height: 84px; }
 .qa-a--pending {
   align-items: center;

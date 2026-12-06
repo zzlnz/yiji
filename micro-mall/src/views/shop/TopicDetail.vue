@@ -66,14 +66,16 @@ onUnmounted(() => {
     <template v-else-if="topic">
       <figure ref="heroEl" class="hero">
         <img ref="heroImgEl" :src="topic.cover" class="hero-img" decoding="async" @load="onHeroLoaded" />
+        <div class="hero-scrim" aria-hidden="true"></div>
+        <div class="hero-meta">
+          <span>STORY / 专题</span>
+          <span>N°{{ String(topic.id).padStart(2, '0') }}</span>
+        </div>
+        <figcaption class="hero-copy">
+          <h1 class="title">{{ topic.title }}</h1>
+          <p v-if="topic.subtitle" class="subtitle">{{ topic.subtitle }}</p>
+        </figcaption>
       </figure>
-
-      <header class="t-head">
-        <p class="eyebrow">STORY / 专题</p>
-        <h1 class="title">{{ topic.title }}</h1>
-        <p v-if="topic.subtitle" class="subtitle">{{ topic.subtitle }}</p>
-        <p v-if="topic.rule" class="rule-text">{{ topic.rule }}</p>
-      </header>
 
       <section class="products">
         <div class="sec-head">
@@ -97,49 +99,67 @@ onUnmounted(() => {
 }
 .loading { display: block; text-align: center; padding: 60px 0; }
 .hero {
+  position: relative;
   margin: 0;
-  aspect-ratio: 4 / 3;
+  height: clamp(420px, 72vh, 640px);
   overflow: hidden;
   background: var(--fill-2);
+  display: flex;
+  align-items: flex-end;
 }
 .hero-img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: 50% 0%;
   display: block;
   will-change: transform;
 }
-.t-head { padding: 24px var(--gutter) 22px; border-bottom: 1px solid var(--border-1); }
-.eyebrow {
-  margin: 0;
+.hero-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, rgba(20, 18, 14, .42), rgba(20, 18, 14, 0) 22%),
+    linear-gradient(to top, rgba(20, 18, 14, .8), rgba(20, 18, 14, .3) 38%, rgba(20, 18, 14, 0) 68%);
+  pointer-events: none;
+}
+.hero-meta {
+  position: absolute;
+  top: 18px;
+  left: var(--gutter);
+  right: var(--gutter);
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
   font-family: var(--font-mono);
   font-size: 10px;
-  letter-spacing: .24em;
-  color: var(--brand-deep);
+  letter-spacing: .22em;
+  color: rgba(247, 245, 241, .82);
+}
+.hero-copy {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 760px;
+  padding: 0 var(--gutter) 30px;
+  color: #f7f5f1;
 }
 .title {
-  margin: 10px 0 0;
+  margin: 0;
   font-family: var(--font-display);
-  font-size: 34px;
+  font-size: clamp(38px, 4.6vw, 60px);
   font-weight: 400;
-  line-height: 1.2;
-  color: var(--text-1);
+  line-height: 1.08;
+  letter-spacing: .01em;
 }
 .subtitle {
-  margin: 10px 0 0;
+  margin: 12px 0 0;
   font-size: 13px;
   line-height: 1.7;
-  color: var(--text-3);
-}
-.rule-text {
-  margin: 16px 0 0;
-  padding-top: 14px;
-  border-top: 1px solid var(--border-1);
-  font-size: 11px;
-  line-height: 1.7;
-  color: var(--text-4);
-}
-.products { padding: 24px var(--gutter) 0; }
+  color: rgba(247, 245, 241, .8);
+}.products { padding: 30px var(--gutter) 0; }
 .sec-head {
   display: flex;
   justify-content: space-between;
@@ -163,5 +183,13 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 26px var(--gutter);
+}
+
+@media (max-width: 720px) {
+  .hero { height: clamp(400px, 62vh, 520px); }
+  .hero-copy { padding-bottom: 24px; }
+  .title { font-size: 36px; }
+  .subtitle { margin-top: 10px; font-size: 12px; }
+  .hero-meta { top: 14px; }
 }
 </style>

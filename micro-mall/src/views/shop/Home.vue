@@ -30,9 +30,7 @@ const heroLoaded = ref(
   }, {})
 )
 const applyHeroBanners = list => {
-  const visible = Array.isArray(list) && list.length
-    ? list.filter(b => b?.link !== '/topics/1')
-    : []
+  const visible = Array.isArray(list) && list.length ? list : []
   const next = visible.length ? visible : banners.value
   const state = { ...heroLoaded.value }
   next.forEach(b => {
@@ -60,10 +58,16 @@ const heroParts = b => {
 const HERO_DESCS = [
   '羊毛与羊绒的厚度，接住降温后的每一次出门。',
   '美利奴与羊绒的柔软针织，贴身而不厚重。',
-  '利落西装与阔腿裤，给通勤留一点松弛的秩序。'
+  '利落西装与阔腿裤，给通勤留一点松弛的秩序。',
+  '奶油白与沙色叠在一起，柔软也能穿得有骨架。',
+  '工装夹克配原色牛仔，把周末的节奏放慢一点。',
+  '酒红与炭灰压住整身，深色里也留一口呼吸。'
 ]
 const heroDesc = (b, i) => {
   const t = b?.title || ''
+  if (/奶油|沙色/.test(t)) return HERO_DESCS[3]
+  if (/橄榄|工装|牛仔/.test(t)) return HERO_DESCS[4]
+  if (/深色|酒红|炭灰/.test(t)) return HERO_DESCS[5]
   if (/针织|织物|毛衣/.test(t)) return HERO_DESCS[1]
   if (/通勤|城市|西装|阔腿/.test(t)) return HERO_DESCS[2]
   if (/大衣|羊毛|羊绒|冬日/.test(t)) return HERO_DESCS[0]
@@ -134,12 +138,12 @@ const tick = () => {
 const goSeckill = s => router.push(`/product/${s.product_id}?seckill=${s.id}`)
 
 const onRefresh = async () => {
-  await load()
+  await load(true)
   refreshing.value = false
   showToast('已刷新')
 }
 
-const load = async () => {
+const load = async (forceBanners = false) => {
   loading.value = true
   error.value = false
   try {
@@ -147,7 +151,7 @@ const load = async () => {
     const [picks, seckills, bs, recs, newest] = await Promise.all([
       getProducts({ sort: 'sales', limit: 8 }),
       getSeckillList().catch(() => []),
-      getHeroBanners().catch(() => []),
+      getHeroBanners(forceBanners).catch(() => []),
       getRecommend({ viewedIds, limit: 8 }).catch(() => []),
       getProducts({ sort: 'newest', limit: 5 }).catch(() => [])
     ])

@@ -61,3 +61,17 @@ artifacts/
 micro-mall/.shots/
 # 提案中间截图（迁移到 docs 后可重新渲染）
 docs/design/proposals/screenshots/
+
+# 报告生成中间产物、工作副本与本地依赖副本
+report_work/online_edit_work/
+report_work/backend_figures_work/
+report_work/audit_site/
+report_work/vendor/
+
+# 演示页本地计划状态
+ppt/.plan-mode/
+ppt/.dsh-vision-router/
+
+# 一次性调试脚本
+tests/e2e/inspect_mobile_fixed.mjs
+tests/e2e/tmp-reshoot-all.mjs

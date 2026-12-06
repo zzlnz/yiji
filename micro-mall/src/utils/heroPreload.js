@@ -3,8 +3,12 @@ import { getBanners } from '@/api/shop'
 // 首屏 hero 的兜底图与接口图目前是同一组 URL，先按本地图预热，
 // 接口返回后再按真实顺序补一次，避免从详情返回首页时重新经历 0 透明度淡入。
 export const FALLBACK_BANNERS = [
-  { image: '/images/fashion/banners/b2.jpg', title: '织物的温度 · 美利奴与羊绒的柔软日常', link: '/topics/2' },
-  { image: '/images/fashion/banners/b3.jpg', title: '城市与身体 · 利落通勤，从西装到阔腿裤', link: '/topics/3' }
+  { image: '/images/fashion/editorial/topic-cream-sand.jpg', title: '奶油与沙 · 奶油白与沙色的柔软组合', link: '/topics/4' },
+  { image: '/images/fashion/editorial/topic-olive-weekend.jpg', title: '橄榄周末 · 工装与原色牛仔的松弛周末', link: '/topics/5' },
+  { image: '/images/fashion/editorial/topic-deep-silence.jpg', title: '深色留白 · 酒红与炭灰的冬季层次', link: '/topics/6' },
+  { image: '/images/fashion/banners/b1.jpg', title: '羊毛的重量 · 秋冬大衣系列', link: '/topics/1' },
+  { image: '/images/fashion/banners/b2.jpg', title: '织物的温度 · 针织特辑', link: '/topics/2' },
+  { image: '/images/fashion/banners/b3.jpg', title: '城市与身体 · 通勤系列', link: '/topics/3' }
 ]
 
 const loadedImages = new Set()
@@ -73,14 +77,20 @@ function preloadFallbackHero() {
   preloadHeroImage(FALLBACK_BANNERS[0].image, 'high')
 }
 
+// 轮播数据允许复用的时间：太短会重复请求，太长会让后台改动迟迟不生效
+const BANNER_TTL = 30 * 1000
+let bannersFetchedAt = 0
+
 /**
  * 预热首页 hero：本地兜底图先开始，同时拉取轮播接口并按真实顺序补图。
- * 只发一次请求，Home 复用同一个 Promise，避免接口和图片各加载两遍。
+ * 30 秒内复用同一个 Promise；超过则重新拉取，避免首页一直停留在旧轮播。
+ * force = true 用于下拉刷新，强制重新请求。
  */
-export function warmHomeHero() {
-  if (bannersPromise) return bannersPromise
+export function warmHomeHero(force = false) {
+  if (bannersPromise && !force && Date.now() - bannersFetchedAt < BANNER_TTL) return bannersPromise
 
   preloadFallbackHero()
+  bannersFetchedAt = Date.now()
   bannersPromise = getBanners()
     .then(list => {
       if (!Array.isArray(list) || !list.length) return []
@@ -100,7 +110,7 @@ export function warmHomeHero() {
   return bannersPromise
 }
 
-/** 供 Home 的 load() 复用，未预热时自动开始 */
-export function getHeroBanners() {
-  return bannersPromise || warmHomeHero()
+/** 供 Home 的 load() 复用，未预热或已过期时自动重新请求 */
+export function getHeroBanners(force = false) {
+  return warmHomeHero(force)
 }

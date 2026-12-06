@@ -17,18 +17,19 @@ const onSearch = () => {
 }
 
 const services = [
-  { index: '01', label: '分类', to: '/category' },
-  { index: '02', label: '限时', to: '/seckill' },
-  { index: '03', label: '专题', to: '/topics' },
-  { index: '04', label: '品牌馆', to: '/brands' },
-  { index: '05', label: '资讯', to: '/articles' },
-  { index: '06', label: '签到', to: '/checkin' },
-  { index: '07', label: '钱包', to: '/wallet' },
-  { index: '08', label: '积分', to: '/points-mall' },
-  { index: '09', label: '我的订单', to: '/orders' },
-  { index: '10', label: '购物袋', to: '/cart' },
-  { index: '11', label: '我的', to: '/mine' },
-  { index: '12', label: '在线客服', to: '/message' }
+  { index: '01', label: '首页', to: '/' },
+  { index: '02', label: '分类', to: '/category' },
+  { index: '03', label: '限时', to: '/seckill' },
+  { index: '04', label: '专题', to: '/topics' },
+  { index: '05', label: '品牌馆', to: '/brands' },
+  { index: '06', label: '资讯', to: '/articles' },
+  { index: '07', label: '签到', to: '/checkin' },
+  { index: '08', label: '钱包', to: '/wallet' },
+  { index: '09', label: '积分', to: '/points-mall' },
+  { index: '10', label: '我的订单', to: '/orders' },
+  { index: '11', label: '购物袋', to: '/cart' },
+  { index: '12', label: '我的', to: '/mine' },
+  { index: '13', label: '在线客服', to: '/message' }
 ]
 
 const go = to => {

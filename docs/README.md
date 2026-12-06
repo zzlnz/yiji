@@ -1,6 +1,6 @@
 # 衣集 YIJI · 文档中心
 
-> 最后核对：2026-12-04  
+> 最后核对：2026-12-06
 > 适用代码：当前工作区（`micro-mall/` + `server/`，MySQL `micro_mall`）  
 > 本页只负责文档导航、当前事实和阅读顺序；具体操作以对应文档为准。
 
@@ -13,7 +13,6 @@
 | 3 | [`delivery/测试用例与执行报告.md`](delivery/测试用例与执行报告.md) | 要跑验收、核对当前测试基线 |
 | 4 | [`design/DESIGN.md`](design/DESIGN.md) | 要改界面：色彩、字体、布局、动效规范 |
 | 5 | [`../tests/README.md`](../tests/README.md) | 要跑 API / acceptance / E2E |
-| 6 | [`delivery/PPT生成说明.md`](delivery/PPT生成说明.md) | 要生成答辩 PPT 或准备讲稿 |
 
 ## 当前事实卡
 
@@ -22,15 +21,15 @@
 | 项目名 | 衣集 YIJI |
 | 前端 | Vue 3 + Vite 6 + Vant 4 + Element Plus 2 + Pinia + ECharts + GSAP |
 | 后端 | Express 4 + MySQL 8 + JWT + bcryptjs + multer |
-| 数据库 | `micro_mall`，32 张表 |
+| 数据库 | `micro_mall`，33 张表（32 业务 + 1 `analytics_event` 埋点） |
 | 数据规模 | 40 个在售商品 / 28 个分类（7 + 21）/ 6 个品牌 / 287 个 SKU |
 | 端口 | 前端 `5173`，后端 `3000`，MySQL `3306` |
 | 前端入口 | <http://localhost:5173> |
 | 后台入口 | <http://localhost:5173/admin/login> |
 | API | <http://localhost:3000/api> |
-| 最近构建 | `npm run build` 通过，约 6.78s |
-| 最近测试 | API 27/28；acceptance 55/57；C 端 E2E 到支付页；后台 E2E 通过 |
-| 文档状态 | 2026-12-04 全面核对 |
+| 最近构建 | `npm run build` 通过（12-06 22:58 产出 `dist`） |
+| 最近测试 | API 28/28；acceptance 57/57；E2E 2/2；合计 88/88（12-06 复测） |
+| 文档状态 | 2026-12-06 全面核对 |
 
 ## 文档状态
 
@@ -40,10 +39,10 @@
 |---|---|
 | [`../README.md`](../README.md) | 项目总览、快速开始、账号、目录、API、测试入口 |
 | [`delivery/启动说明.md`](delivery/启动说明.md) | MySQL 建库/导入、启停、生产模式、FAQ |
-| [`delivery/测试用例与执行报告.md`](delivery/测试用例与执行报告.md) | 2026-12-04 当前基线 + 2026-12-03 历史用例明细 |
+| [`delivery/测试用例与执行报告.md`](delivery/测试用例与执行报告.md) | 2026-12-06 当前基线 + 2026-12-03 历史用例明细 |
 | [`design/DESIGN.md`](design/DESIGN.md) | A · 静页 Quiet Editorial 设计系统 |
-| [`delivery/PPT生成说明.md`](delivery/PPT生成说明.md) | 答辩 PPT 内容稿、版式规范、讲稿与 Q&A |
 | [`../tests/README.md`](../tests/README.md) | 测试脚本入口、依赖、产物位置 |
+| [`MD文档总览与漂移审计.md`](MD文档总览与漂移审计.md) | 全部 md 的留存判定与漂移清单（12-06） |
 
 ### 历史记录
 
@@ -70,34 +69,34 @@
 
 ## 当前测试口径
 
-最近一次目录整理后的复测结果：
+2026-12-06 复测结果：
 
-- 构建：通过（约 6.78s）
-- API 28 用例：27/28
-- 后端 acceptance 57 项：55/57
-- C 端 E2E：购物车 → 结算 → 支付页，无页面报错
+- 构建：通过（`vite build`，12-06 22:58 产出 `dist`）
+- API 28 用例：28/28
+- 后端 acceptance 57 项：57/57
+- C 端 E2E：2/2，购物车 → 结算 → 支付页，无页面报错
 - 后台 E2E：通过，40 个商品正常显示
+- 合计：**88/88**（构建 1 + API 28 + acceptance 57 + E2E 2）
 
-失败项说明：
+2026-12-04 的三项失败已修复，仅作为历史记录保留：
 
-| 编号 | 现象 | 性质 |
+| 编号 | 当时现象 | 处理 |
 |---|---|---|
-| F05 | 测试仍按商品 1 的 9 个 SKU 断言，当前为 12 个 | 测试基线过期 |
-| P05 | `readonly` 访问 `/api/admin/logs` 返回 403，文档曾写“日志只读” | 权限与文档口径冲突 |
-| B04 | acceptance 搜索旧商城关键词「苹果」，当前为服饰库 | 测试关键词过期 |
-
-这些不是目录重构或构建路径导致的运行时回归。处理计划见 `delivery/测试用例与执行报告.md` 末尾和项目 README 的「尚未解决」说明。
+| F05 | 仍按商品 1 的 9 个 SKU 断言，当前为 12 个 | 断言改为 12 个 SKU |
+| P05 | `readonly` 访问 `/api/admin/logs` 返回 403，文档曾写“日志只读” | 统一权限口径：日志不向只读角色开放 |
+| B04 | acceptance 搜索旧商城关键词「苹果」，当前为服饰库 | 关键词改为服饰词 |
 
 ## 数据库迁移与备份
 
-- 2026-12-04 已补 `admin_log` 幂等迁移：`server/sql/migrations/20261204-add-admin-log.sql`，并同步到 `server/sql/schema.sql`。
-- 新备份：`artifacts/backups/server-backup/micro-mall-mysql-32tables-20261204-223305.sql`，已导入临时库验证为 **32 张表 / 40 商品 / admin_log 可用**。
+- 2026-12-06 新增 `analytics_event` 幂等迁移：`server/sql/migrations/20261206-add-analytics-event.sql`，`schema.sql` 已含该表。
+- 当前备份：`artifacts/backups/server-backup/micro_mall-before-seed-time-20261206-231729.sql`，**33 表**（32 业务 + 1 埋点）/ 40 商品 / 含数据，作为完整重建入口。
+- 2026-12-04 的 32 表备份 `micro-mall-mysql-32tables-20261204-223305.sql` 保留用于历史回滚；`admin_log` 迁移可把旧库补齐到 32 表。
 - 旧 31 表备份 `micro-mall-mysql-20261203-180942.sql` 保留用于历史回滚，不再作为完整重建入口；该文件内部含 `USE micro_mall`，不要直接导入临时库。
 
-## 文档检查结果（2026-12-04）
+## 文档检查结果（2026-12-06）
 
-- 本次检查范围内 Markdown 文件：30 个。
-- 相对链接与图片检查：**0 个缺失**。
+- 本次检查范围内 Markdown 文件：**36 个**（含本页与审计文档）。
+- 相对链接与图片检查：**0 个缺失**（README 的 8 张旧截图名已换为 12-06 文件名）。
 - 旧路径/旧数字命中：仅存在于已标注的历史文档或迁移说明中，不再作为当前操作依据。
 - 当前事实卡与 MySQL 实际值、构建结果、测试基线一致。
 
@@ -112,7 +111,7 @@
    - 测试脚本：`tests/`
    - 历史 SQLite：`server/legacy/sqlite/`
 4. **应用根不动**：`micro-mall/`、`server/` 保持当前布局；移动文件前先检查 Vite `@` 别名、静态托管和数据库图片路径。
-5. **测试结果带日期**：不要把 2026-12-03 的 28/28、273 SKU、31 张表当成当前值。
+5. **测试结果带日期**：不要把 2026-12-03 的 273 SKU、31 张表当成当前值；当前 2026-12-06 基线为 API 28/28、acceptance 57/57。
 
 ## 快速链接
 
@@ -120,6 +119,5 @@
 - 测试报告：[`delivery/测试用例与执行报告.md`](delivery/测试用例与执行报告.md)
 - 设计系统：[`design/DESIGN.md`](design/DESIGN.md)
 - 目录重构记录：[`delivery/重构说明.md`](delivery/重构说明.md)
-- PPT 生成说明：[`delivery/PPT生成说明.md`](delivery/PPT生成说明.md)
 - 课程要求：[`references/参考资料/初版要求.md`](references/参考资料/初版要求.md)
 - 作业原件：[`assignment/web前端框架技术-期末大作业.docx`](assignment/web前端框架技术-期末大作业.docx)
