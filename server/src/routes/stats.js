@@ -171,18 +171,21 @@ router.get('/overview', async (req, res, next) => {
       pool.query('SELECT COUNT(*) AS n FROM orders').then(([rows]) => rows)
     ])
 
+    const totals = {
+      productCount: num(productCount?.n),
+      categoryCount: num(categoryCount?.n),
+      visitCount: num(visitCount?.n),
+      userCount: num(userCount?.n),
+      orderCount: num(orderCount?.n)
+    }
+
     ok(res, {
       range: rangeData(range),
       current,
       previous,
       delta,
-      totals: {
-        productCount: num(productCount?.n),
-        categoryCount: num(categoryCount?.n),
-        visitCount: num(visitCount?.n),
-        userCount: num(userCount?.n),
-        orderCount: num(orderCount?.n)
-      }
+      totals,
+      ...totals
     })
   } catch (e) { next(e) }
 })

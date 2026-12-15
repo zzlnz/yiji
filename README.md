@@ -97,17 +97,14 @@
 
 ### 1. 准备数据库
 
-当前工作区带有 MySQL 备份，可直接导入：
+项目已随仓提供可直接导入的完整演示数据库 SQL（33 表版本，含建库语句与 `analytics_event` 埋点表）：
 
 ```bash
-# 建库（如尚未创建）
-mysql -uroot -p123456 -e "CREATE DATABASE IF NOT EXISTS micro_mall DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-
-# 导入当前演示数据（33 表版本，含 analytics_event 埋点表）
-mysql -uroot -p123456 micro_mall < artifacts/backups/server-backup/micro_mall-before-seed-time-20261206-231729.sql
+# 直接导入当前演示数据（内置 CREATE DATABASE IF NOT EXISTS micro_mall）
+mysql --default-character-set=utf8mb4 -uroot -p123456 < server/sql/micro_mall-current.sql
 ```
 
-如果备份文件不存在，请参考 [`docs/delivery/启动说明.md`](docs/delivery/启动说明.md) 完成建库和数据导入。
+完整说明与常见问题请参考 [`docs/delivery/启动说明.md`](docs/delivery/启动说明.md)（Windows 用户请参考 [`docs/delivery/Windows平台运行说明.md`](docs/delivery/Windows平台运行说明.md)）。
 
 > 当前备份是完整的 **33 表**版本：32 张业务表 + 1 张 `analytics_event` 埋点表。旧 32 表备份 `micro-mall-mysql-32tables-20261204-223305.sql` 保留用于历史回滚；`server/sql/migrations/` 下的迁移可把旧库补齐到当前结构，幂等可重复执行。
 
@@ -207,26 +204,28 @@ web期末大作业/
 │   └── vite.config.js
 ├── server/                  # Express + MySQL 后端
 │   ├── src/                 # 入口、路由、数据库与工具函数
-│   ├── sql/schema.sql       # MySQL 表结构（33 张表：32 业务 + 1 埋点）
-│   ├── sql/migrations/      # 幂等增量迁移（admin_log 等）
+│   ├── sql/                 # schema.sql（33 表）、micro_mall-current.sql（完整演示 SQL）与 migrations/
 │   ├── scripts/seed/        # 当前服饰种子与演示账号脚本
+│   ├── scripts/report/      # 报告分析数据导出脚本
 │   ├── scripts/legacy/      # 历史 SQLite / 旧商城脚本
 │   ├── legacy/sqlite/       # 历史 SQLite 数据，仅回滚参考
 │   ├── uploads/             # 本地上传目录
 │   └── package.json
-├── tests/                   # 测试工程
+├── tests/                   # 测试与报告渲染工程
 │   ├── api/                 # API 用例与后端 acceptance 审计
-│   ├── e2e/                 # Puppeteer E2E、后台截图、交付截图刷新脚本
+│   ├── e2e/                 # Puppeteer 业务 E2E 与交付截图刷新脚本
+│   ├── report/              # 报告图表、架构图与代码图渲染脚本
 │   └── README.md            # 测试入口与基线
 ├── docs/                    # 文档与素材
 │   ├── assignment/          # 课程作业原件（docx）
-│   ├── delivery/            # 启动说明、测试报告、重构说明
+│   ├── delivery/            # 启动说明、Windows 运行说明、测试报告、重构说明
 │   │   └── 交付截图/        # 桌面端 17 张、移动端 15 张（共 32 张）
 │   ├── design/              # DESIGN.md、首页提案与设计过程
 │   └── references/          # 课程要求、过程资料、服饰素材
 ├── ppt/                     # 9 页网页 PPT 与项目记录
-├── report_work/             # 报告构建脚本、图表源与过程记录
+├── report_work/             # 报告主构建脚本、辅助 scripts/ 与图表 HTML 源
 ├── 答辩提纲.md              # 3 分钟陈述、演示路线与问答
+├── 账号密码清单.md          # 前后台与数据库演示账号速查
 ├── 占智霖202435020352web前端框架技术-期末大作业.docx   # 期末报告
 ├── artifacts/               # QA 截图、数据库备份、测试结果（gitignore）
 ├── assets/                  # 高码率音频源文件
@@ -303,13 +302,15 @@ node e2e/refresh-delivery-shots.mjs
 |---|---|
 | [`docs/README.md`](docs/README.md) | 项目文档导航与维护约定 |
 | [`docs/delivery/启动说明.md`](docs/delivery/启动说明.md) | MySQL 建库、启动、备份与常见问题 |
+| [`docs/delivery/Windows平台运行说明.md`](docs/delivery/Windows平台运行说明.md) | Windows 10/11 环境配置与手动启动完整指南 |
+| [`账号密码清单.md`](账号密码清单.md) | 前台买家、后台四角色及数据库演示账号速查 |
 | [`docs/delivery/重构说明.md`](docs/delivery/重构说明.md) | 从微商城到衣集的重构记录 |
 | [`docs/delivery/测试用例与执行报告.md`](docs/delivery/测试用例与执行报告.md) | API、验收与 E2E 测试明细 |
 | [`docs/delivery/交付截图/`](docs/delivery/交付截图/) | 桌面端 17 张、移动端 15 张（共 32 张）交付版截图 |
 | [`tests/README.md`](tests/README.md) | 测试脚本入口、依赖与产物位置 |
 | [`docs/design/DESIGN.md`](docs/design/DESIGN.md) | 设计系统与视觉规范 |
 | [`docs/design/proposals/`](docs/design/proposals/) | 三套首页提案与设计过程 |
-| [`docs/references/参考资料/`](docs/references/参考资料/) | 课程要求、过程资料与服饰素材 |
+| [`docs/references/`](docs/references/) | 课程要求、过程资料与服饰素材 |
 | [`docs/assignment/web前端框架技术-期末大作业.docx`](docs/assignment/web前端框架技术-期末大作业.docx) | 课程作业原件 |
 
 ## 已知限制

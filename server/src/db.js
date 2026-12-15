@@ -9,3 +9,8 @@ export const pool = mysql.createPool({
   waitForConnections: true,
   connectionLimit: 10
 })
+
+// 云端 TiDB 默认会话时区为 UTC，统一为东八区，保证 NOW() 与本地时间解析一致
+pool.on('connection', conn => {
+  conn.query("SET time_zone = '+08:00'")
+})

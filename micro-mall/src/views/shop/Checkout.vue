@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { getProduct, createOrder, getAddresses, getAvailableCoupons, getWallet, getSeckillByProduct } from '@/api/shop'
 import { useCartStore } from '@/stores/cart'
-import { formatPrice, formatSku } from '@/utils/format'
+import { formatPrice, formatSku, formatDate } from '@/utils/format'
 import { trackEvent } from '@/utils/analytics'
 
 const POINTS_PER_YUAN = 100
@@ -495,7 +495,7 @@ onMounted(async () => {
             <div class="coupon-name">{{ c.name }}
               <span class="coupon-amount">{{ c.type === 'discount' ? `${(Number(c.discount) * 10).toFixed(1)}折` : `-¥${Number(c.amount)}` }}</span>
             </div>
-            <div class="coupon-cond">{{ Number(c.min_amount) > 0 ? `满${Number(c.min_amount)}可用 · ` : '' }}{{ String(c.expire_at).replace('T', ' ').slice(0, 10) }} 到期</div>
+            <div class="coupon-cond">{{ Number(c.min_amount) > 0 ? `满${Number(c.min_amount)}可用 · ` : '' }}{{ formatDate(c.expire_at) }} 到期</div>
           </div>
           <van-icon v-if="coupon?.id === c.id" name="success" class="pick-check" />
         </div>

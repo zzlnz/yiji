@@ -22,10 +22,19 @@ body,
 
 body {
   margin: 0;
-  font-family: var(--font-sans);
+  font-family: var(--font-serif);
   background: var(--fill-1);
   color: var(--text-1);
   -webkit-tap-highlight-color: transparent;
+}
+
+/* 表单控件默认不继承页面字体（浏览器给黑体），统一继承 C 端衬线基线 */
+button,
+input,
+optgroup,
+select,
+textarea {
+  font-family: inherit;
 }
 
 /* 页面切换过渡：旧页快速退到纸底，新页在其上柔和浮现。

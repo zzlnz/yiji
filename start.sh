@@ -100,7 +100,7 @@ check_db() {
     local cnt=$("$MYSQL_BIN" -uroot -p123456 -N -e "SELECT COUNT(*) FROM micro_mall.product;" 2>/dev/null)
     log "MySQL 连接正常，micro_mall 商品数 ${cnt:-?}"
   else
-    warn "无法连接 MySQL(micro_mall)。请先启动 MySQL 并导入数据：mysql -uroot -p123456 micro_mall < artifacts/backups/server-backup/<备份文件>.sql"
+    warn "无法连接 MySQL(micro_mall)。请先启动 MySQL 并导入数据：mysql --default-character-set=utf8mb4 -uroot -p123456 < server/sql/micro_mall-current.sql"
   fi
 }
 

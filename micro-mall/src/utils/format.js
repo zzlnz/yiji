@@ -32,8 +32,29 @@ export const afterSaleTypeText = {
   return_refund: '退货退款'
 }
 
-export const formatTime = t => (t ? String(t).replace('T', ' ').slice(0, 16) : '')
+const pad2 = n => String(n).padStart(2, '0')
+const BEIJING_OFFSET = 8 * 60 * 60 * 1000
+
+// 统一时间展示：接口返回的 UTC ISO（带 Z）固定换算为东八区（Asia/Shanghai），
+// 不跟随浏览器所在时区；已经是 MySQL 本地时间字符串（YYYY-MM-DD HH:mm:ss，无时区）则原样展示。
+export const formatTime = (t, withSeconds = false) => {
+  if (t === null || t === undefined || t === '') return ''
+  if (typeof t === 'string') {
+    const s = t.trim()
+    if (/^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2})?)?$/.test(s)) {
+      return s.replace('T', ' ').slice(0, withSeconds ? 19 : 16)
+    }
+  }
+  const d = t instanceof Date ? t : new Date(t)
+  if (Number.isNaN(d.getTime())) {
+    return String(t).replace('T', ' ').slice(0, withSeconds ? 19 : 16)
+  }
+  const bj = new Date(d.getTime() + BEIJING_OFFSET)
+  const base = `${bj.getUTCFullYear()}-${pad2(bj.getUTCMonth() + 1)}-${pad2(bj.getUTCDate())} ${pad2(bj.getUTCHours())}:${pad2(bj.getUTCMinutes())}`
+  return withSeconds ? `${base}:${pad2(bj.getUTCSeconds())}` : base
+}
 export const formatDateTime = formatTime
+export const formatDate = t => formatTime(t).slice(0, 10)
 
 // 解析 product.specs：新版规格组 JSON，旧版纯文本返回 null
 export const parseSpecGroups = specs => {

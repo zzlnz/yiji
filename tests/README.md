@@ -1,6 +1,16 @@
 # 测试脚本
 
-> 最后核对：2026-12-06。测试统一从项目根目录的 `tests/` 运行，产物写入 `artifacts/test-results/`。
+> 最后核对：2026-12-16。测试统一从项目根目录的 `tests/` 运行，产物写入 `artifacts/test-results/`。
+
+## 目录结构
+
+```text
+tests/
+├── api/      # API 28 用例（test-runner.mjs）与后端全量审计（acceptance.cjs）
+├── e2e/      # C 端业务 E2E（flow-test.mjs）、后台 E2E（admin-test.mjs）与交付截图脚本（refresh-delivery-shots.mjs）
+├── report/   # 报告图表、架构图、代码图与插图渲染脚本（Puppeteer）
+└── README.md
+```
 
 ## 安装
 

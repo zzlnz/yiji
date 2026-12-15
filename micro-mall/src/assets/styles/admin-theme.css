@@ -51,6 +51,17 @@
   --el-border-radius-base: 6px;
   --el-font-family: var(--font-sans, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif);
 }
+/* B 端保持高密度无衬线：C 端 body 已统一衬线，后台壳层与浮层单独回退 sans */
+.admin-layout,
+.admin-login,
+.el-dialog,
+.el-drawer,
+.el-message,
+.el-message-box,
+.el-notification,
+.el-popper {
+  font-family: var(--font-sans);
+}
 /* 后台主按钮去渐变实底赤陶已由变量驱动；表格表头暖纸底 */
 .el-table th.el-table__cell {
   background: var(--admin-fill);

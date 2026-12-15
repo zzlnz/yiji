@@ -12,6 +12,8 @@ export const config = {
     user: process.env.DB_USER || 'root',
     password: process.env.DB_PASSWORD ?? '123456',
     database: process.env.DB_NAME || 'micro_mall',
+    // 统一按东八区解析数据库时间，避免 UTC 云端库与本机时区不一致导致订单被误判超时
+    timezone: '+08:00',
     // 云数据库（TiDB Cloud 等）强制 TLS；本地 MySQL 默认关闭
     ssl: process.env.DB_SSL === '1'
   },

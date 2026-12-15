@@ -7,6 +7,7 @@ import AdminTableCard from '@/components/admin/AdminTableCard.vue'
 import AdminMobileList from '@/components/admin/AdminMobileList.vue'
 import { getAdminLogs, exportAdminLogs } from '@/api/admin'
 import { exportCsv } from '@/utils/exportCsv'
+import { formatTime } from '@/utils/format'
 
 const state = reactive({ list: [], total: 0, page: 1, pageSize: 20, action: '', keyword: '' })
 const loading = ref(false)
@@ -78,7 +79,7 @@ const onExport = async () => {
     const data = await exportAdminLogs({ action: state.action, keyword: state.keyword })
     const headers = ['时间', '管理员', '角色', '操作类型', '操作对象', 'IP', '详情']
     const rows = (data.list || []).map(l => ([
-      l.created_at?.replace?.('T', ' ')?.slice(0, 19) || '',
+      formatTime(l.created_at, true),
       l.admin_name || '',
       roleLabel(l.role),
       ACTION_LABELS[l.action] || l.action,
@@ -126,7 +127,7 @@ onMounted(loadList)
     <AdminTableCard :loading="loading">
       <el-table :data="state.list" stripe class="admin-desktop-table">
       <el-table-column prop="created_at" label="时间" width="165">
-        <template #default="{ row }">{{ row.created_at?.replace?.('T', ' ')?.slice(0, 19) || row.created_at }}</template>
+        <template #default="{ row }">{{ formatTime(row.created_at, true) }}</template>
       </el-table-column>
       <el-table-column prop="admin_name" label="管理员" width="100" />
       <el-table-column label="角色" width="110">
@@ -158,7 +159,7 @@ onMounted(loadList)
           <div class="amc-head">
             <div class="amc-prod-body">
               <div class="amc-title">{{ ACTION_LABELS[row.action] || row.action }}</div>
-              <div class="amc-sub">{{ row.created_at?.replace?.('T', ' ')?.slice(0, 19) || row.created_at }}</div>
+              <div class="amc-sub">{{ formatTime(row.created_at, true) }}</div>
             </div>
             <el-button link type="primary" size="small" class="amc-detail-btn" @click="openLog(row)">详情</el-button>
           </div>
@@ -204,7 +205,7 @@ onMounted(loadList)
     <el-drawer v-model="logDrawer" class="admin-log-drawer" title="日志详情" size="480px">
       <template v-if="activeLog">
         <el-descriptions :column="1" border size="small">
-          <el-descriptions-item label="时间">{{ activeLog.created_at?.replace?.('T', ' ')?.slice(0, 19) || activeLog.created_at }}</el-descriptions-item>
+          <el-descriptions-item label="时间">{{ formatTime(activeLog.created_at, true) }}</el-descriptions-item>
           <el-descriptions-item label="管理员">{{ activeLog.admin_name }}</el-descriptions-item>
           <el-descriptions-item label="角色">{{ roleLabel(activeLog.role) }}</el-descriptions-item>
           <el-descriptions-item label="操作">{{ ACTION_LABELS[activeLog.action] || activeLog.action }}</el-descriptions-item>

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { getMyCoupons } from '@/api/shop'
+import { formatDate } from '@/utils/format'
 import PageState from '@/components/PageState.vue'
 
 const router = useRouter()
@@ -38,7 +39,7 @@ const load = async () => {
 }
 onMounted(load)
 
-const dateOnly = t => String(t || '').replace('T', ' ').slice(0, 10)
+const dateOnly = t => formatDate(t)
 </script>
 
 <template>

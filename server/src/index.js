@@ -37,6 +37,7 @@ app.use((req, res, next) => {
 })
 
 const ok = (res, data) => res.json({ code: 0, message: 'ok', data })
+const fail = (res, message, status = 400) => res.status(status).json({ code: status, message })
 
 app.get('/api/health', (req, res) => {
   ok(res, { service: 'micro-mall-server', time: new Date().toISOString() })
@@ -230,18 +231,20 @@ app.post('/api/products/:id/qa', async (req, res, next) => {
 // 回复问大家里的某条回答，或回复某一条回复
 app.post('/api/products/:id/qa/:qaId/replies', async (req, res, next) => {
   try {
-    const { content, parentId } = req.body || {}
+    const { content, parentId, target } = req.body || {}
     const text = String(content || '').trim()
     if (text.length < 2) return fail(res, '回复至少 2 个字')
     if (text.length > 200) return fail(res, '回复最多 200 个字')
 
     const [[qa]] = await pool.query(
-      'SELECT id, is_answered, answer_by FROM product_qa WHERE id = ? AND product_id = ?',
+      `SELECT q.id, q.is_answered, q.answer_by, COALESCE(NULLIF(u.nickname, ''), '匿名买家') AS asker_name
+       FROM product_qa q LEFT JOIN user u ON u.id = q.user_id
+       WHERE q.id = ? AND q.product_id = ?`,
       [req.params.qaId, req.params.id]
     )
     if (!qa) return fail(res, '问题不存在', 404)
 
-    // 回复对象：可以是一条回复（parentId），也可以是回答本身（回答人昵称）
+    // 回复对象：一条回复（parentId）／提问人（target=question）／回答本身（回答人昵称）
     let parent = null
     let replyToName = ''
     if (parentId) {
@@ -254,6 +257,8 @@ app.post('/api/products/:id/qa/:qaId/replies', async (req, res, next) => {
       if (!row || Number(row.qa_id) !== Number(qa.id)) return fail(res, '被回复的内容不存在', 404)
       parent = row
       replyToName = row.author_name
+    } else if (target === 'question') {
+      replyToName = String(qa.asker_name || '这位买家').slice(0, 50)
     } else if (Number(qa.is_answered)) {
       replyToName = String(qa.answer_by || '这位买家').slice(0, 50)
     }

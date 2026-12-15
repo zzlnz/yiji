@@ -175,34 +175,51 @@ const submitQA = async () => {
   finally { qaSubmitting.value = false }
 }
 
-// 回复别人的回答，或回复任意一条回复
+// 回复提问人、回答人，或任意一条回复
 const showReply = ref(false)
 const replyTarget = ref(null)
 const replyParent = ref(null)
 const replyToName = ref('')
+const replyMode = ref('answer') // answer=回复回答人 question=回复提问人 reply=回复某条回复
 const replyContent = ref('')
 const replySubmitting = ref(false)
 const openReply = (q, reply = null) => {
   replyTarget.value = q
   replyParent.value = reply
-  replyToName.value = reply
-    ? (reply.author_name || '匿名买家')
-    : (Number(q.is_answered) === 1 ? (q.answer_by || '这位买家') : '')
+  if (reply) {
+    replyMode.value = 'reply'
+    replyToName.value = reply.author_name || '匿名买家'
+  } else if (Number(q.is_answered) === 1) {
+    replyMode.value = 'answer'
+    replyToName.value = q.answer_by || '这位买家'
+  } else {
+    replyMode.value = 'answer'
+    replyToName.value = ''
+  }
+  replyContent.value = ''
+  showReply.value = true
+}
+// 针对“问题本身”回复，目标是提问人
+const openReplyToQuestion = q => {
+  replyTarget.value = q
+  replyParent.value = null
+  replyMode.value = 'question'
+  replyToName.value = q.asker_name || '这位买家'
   replyContent.value = ''
   showReply.value = true
 }
 const replyTitle = computed(() => {
   if (!replyTarget.value) return '回复'
-  if (!replyParent.value && !Number(replyTarget.value.is_answered)) return '回答这个问题'
+  if (replyMode.value === 'answer' && !Number(replyTarget.value.is_answered)) return '回答这个问题'
   return `回复 ${replyToName.value || '这位买家'}`
 })
 const replyPlaceholder = computed(() => {
   if (!replyTarget.value) return '写下你的回复…'
-  if (!replyParent.value && !Number(replyTarget.value.is_answered)) return '写下你的回答…'
+  if (replyMode.value === 'answer' && !Number(replyTarget.value.is_answered)) return '写下你的回答…'
   return `回复 ${replyToName.value || '这位买家'}…`
 })
 const replySubmitText = computed(() =>
-  replyTarget.value && !replyParent.value && !Number(replyTarget.value.is_answered) ? '提交回答' : '发布回复'
+  replyTarget.value && replyMode.value === 'answer' && !Number(replyTarget.value.is_answered) ? '提交回答' : '发布回复'
 )
 const submitReply = async () => {
   if (replySubmitting.value || !replyTarget.value) return
@@ -210,13 +227,31 @@ const submitReply = async () => {
   if (content.length < 2) { showToast('回复至少 2 个字'); return }
   replySubmitting.value = true
   try {
-    const res = await replyQuestion(product.value.id, replyTarget.value.id, content, replyParent.value?.id)
+    const res = await replyQuestion(
+      product.value.id,
+      replyTarget.value.id,
+      content,
+      replyParent.value?.id,
+      replyMode.value === 'question' ? 'question' : null
+    )
     showToast(res?.answered ? '回答已发布' : '回复已发布')
     showReply.value = false
     replyContent.value = ''
     await loadQA()
   } catch (e) { showToast(e?.message || '回复失败') }
   finally { replySubmitting.value = false }
+}
+
+// 底部操作栏下滑隐藏、上滑恢复：避免固定栏压住问大家/评价列表的“回复”按钮并吞掉点击
+const barHidden = ref(false)
+let barLastY = 0
+const handlePageScroll = () => {
+  const y = window.scrollY || document.documentElement.scrollTop || 0
+  const dy = y - barLastY
+  if (Math.abs(dy) < 6) return
+  const nearBottom = y + window.innerHeight >= document.documentElement.scrollHeight - 40
+  barHidden.value = dy > 0 && y > 200 && !nearBottom
+  barLastY = y
 }
 
 // 分享海报
@@ -372,8 +407,15 @@ const load = async () => {
   }
 }
 
-onMounted(() => { load(); seckillTimer = setInterval(tick, 1000) })
-onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
+onMounted(() => {
+  load()
+  seckillTimer = setInterval(tick, 1000)
+  window.addEventListener('scroll', handlePageScroll, { passive: true })
+})
+onUnmounted(() => {
+  if (seckillTimer) clearInterval(seckillTimer)
+  window.removeEventListener('scroll', handlePageScroll)
+})
 </script>
 
 <template>
@@ -556,6 +598,14 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
                       <span>{{ q.asker_name || '匿名买家' }}</span>
                       <span class="qa-dot">·</span>
                       <time>{{ formatTime(q.created_at) }}</time>
+                      <button
+                        v-if="q.is_answered"
+                        type="button"
+                        class="qa-reply-trigger qa-reply-trigger--q"
+                        @click.stop="openReplyToQuestion(q)"
+                      >
+                        <van-icon name="chat-o" /> 回复提问
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -565,7 +615,7 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
                     <div class="qa-a__by">{{ q.answer_by || '热心买家' }}</div>
                     <p class="qa-a__text">{{ q.answer }}</p>
                     <div class="qa-a__foot">
-                      <button type="button" class="qa-reply-trigger" @click="openReply(q)">
+                      <button type="button" class="qa-reply-trigger" @click.stop="openReply(q)">
                         <van-icon name="chat-o" /> 回复
                       </button>
                       <span v-if="q.reply_count" class="qa-a__reply-count">{{ q.reply_count }} 条回复</span>
@@ -576,7 +626,7 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
                   <span class="qa-mark qa-mark--a">A</span>
                   <div class="qa-a__main qa-a__main--pending">
                     <span>等待回答</span>
-                    <button type="button" class="qa-reply-trigger" @click="openReply(q)">
+                    <button type="button" class="qa-reply-trigger" @click.stop="openReply(q)">
                       <van-icon name="chat-o" /> 我来回答
                     </button>
                   </div>
@@ -594,7 +644,7 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
                     </div>
                     <p class="qa-reply__text">{{ r.content }}</p>
                     <div class="qa-reply__foot">
-                      <button type="button" class="qa-reply-trigger qa-reply-trigger--sub" @click="openReply(q, r)">
+                      <button type="button" class="qa-reply-trigger qa-reply-trigger--sub" @click.stop="openReply(q, r)">
                         <van-icon name="chat-o" /> 回复
                       </button>
                     </div>
@@ -687,7 +737,7 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
         </div>
       </van-popup>
 
-      <van-action-bar class="pd-actions">
+      <van-action-bar class="pd-actions" :class="{ 'is-hidden': barHidden }">
         <div class="pd-actions__tools">
           <button type="button" class="pd-tool" @click="contactShop">
             <span class="pd-tool__icon"><EditorialIcon name="chat" :size="19" /></span>
@@ -814,7 +864,17 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
   background: var(--bg);
   padding: 8px var(--gutter);
   padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  /* 只有真实控件接收点击：栏内留白不吞掉列表里探出来的“回复”按钮 */
+  pointer-events: none;
+  transition: transform 0.24s ease, opacity 0.24s ease;
 }
+.detail :deep(.van-action-bar) > * { pointer-events: auto; }
+.detail :deep(.van-action-bar.is-hidden) {
+  transform: translateY(110%);
+  opacity: 0;
+  pointer-events: none;
+}
+.detail :deep(.van-action-bar.is-hidden) > * { pointer-events: none; }
 .pd-actions__tools {
   display: flex;
   align-items: center;
@@ -852,7 +912,7 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
   fill: currentColor;
 }
 .pd-tool__text {
-  font-family: var(--font-sans);
+  font-family: var(--font-serif);
   font-size: 9px;
   line-height: 1.2;
   letter-spacing: 0.08em;
@@ -897,7 +957,7 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
   border-radius: 0;
   background: transparent;
   color: var(--text-1);
-  font-family: var(--font-sans);
+  font-family: var(--font-serif);
   font-size: 11px;
   letter-spacing: 0.06em;
   white-space: nowrap;
@@ -1599,14 +1659,18 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 0;
+  /* 点击热区放大到 ~55×30，负外边距抵消，视觉位置不变 */
+  padding: 7px 8px;
+  margin: -7px 0 -7px -8px;
   border: 0;
+  border-radius: 2px;
   background: none;
   color: var(--text-4);
   font-family: var(--font-body);
   font-size: 11px;
   letter-spacing: 0.04em;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 .qa-reply-trigger .van-icon { font-size: 12px; }
 .qa-reply-trigger:hover { color: var(--brand-deep); }
@@ -1628,6 +1692,17 @@ onUnmounted(() => { if (seckillTimer) clearInterval(seckillTimer) })
 .qa-reply__foot { margin-top: 4px; }
 .qa-reply-trigger--sub { font-size: 10px; color: var(--text-4); }
 .qa-reply-trigger--sub .van-icon { font-size: 11px; }
+/* 问题行右侧的“回复提问”：回复对象是提问人 */
+.qa-reply-trigger--q {
+  margin-left: auto;
+  margin-right: -7px;
+  padding: 5px 7px;
+  margin-top: -5px;
+  margin-bottom: -5px;
+  font-size: 10px;
+  color: var(--text-4);
+}
+.qa-reply-trigger--q .van-icon { font-size: 11px; }
 .qa-reply__textarea { min-height: 84px; }
 .qa-a--pending {
   align-items: center;

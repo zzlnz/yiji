@@ -5,6 +5,7 @@ import { getMessageGroups, markNotificationRead, markAllNotificationsRead } from
 import { useMessageStore } from '@/stores/message'
 import { useNotificationStore } from '@/stores/notification'
 import PageState from '@/components/PageState.vue'
+import { formatTime, formatDate } from '@/utils/format'
 import { showConfirmDialog, showToast } from 'vant'
 
 const router = useRouter()
@@ -21,10 +22,11 @@ const notifFilter = ref('all') // all / order / coupon / activity
 
 const shortTime = t => {
   if (!t) return ''
-  const s = String(t)
-  const today = new Date().toISOString().slice(0, 10)
-  if (s.startsWith(today)) return s.slice(11, 16)
-  return s.slice(5, 10)
+  const full = formatTime(t)
+  if (!full) return ''
+  const today = formatDate(new Date())
+  if (full.startsWith(today)) return full.slice(11, 16)
+  return full.slice(5, 10)
 }
 
 // -------- 客服会话 --------

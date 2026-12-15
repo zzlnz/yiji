@@ -13,7 +13,7 @@ import {
 } from '@/api/admin'
 import { useUserStore } from '@/stores/user'
 import { canWrite } from '@/constants/admin'
-import { formatPrice, formatTime } from '@/utils/format'
+import { formatPrice, formatTime, formatDate } from '@/utils/format'
 
 const route = useRoute()
 const user = useUserStore()
@@ -294,7 +294,7 @@ const exportCsv = async () => {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `orders-${new Date().toISOString().slice(0, 10)}.csv`
+    a.download = `orders-${formatDate(new Date())}.csv`
     a.click()
     URL.revokeObjectURL(url)
     ElMessage.success('已开始下载')

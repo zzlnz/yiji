@@ -109,8 +109,12 @@ export const getBrands = () => request.get('/brands')
 // 商品问答（问大家）
 export const getProductQA = id => request.get(`/products/${id}/qa`)
 export const askQuestion = (id, question) => request.post(`/products/${id}/qa`, { question })
-export const replyQuestion = (id, qaId, content, parentId = null) =>
-  request.post(`/products/${id}/qa/${qaId}/replies`, parentId ? { content, parentId } : { content })
+export const replyQuestion = (id, qaId, content, parentId = null, target = null) => {
+  const body = { content }
+  if (parentId) body.parentId = parentId
+  if (target) body.target = target
+  return request.post(`/products/${id}/qa/${qaId}/replies`, body)
+}
 
 // 系统通知（t21 通知中心）
 export const getNotifications = params => request.get('/notifications', { params })
