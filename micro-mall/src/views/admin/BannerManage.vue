@@ -10,7 +10,7 @@ const list = ref([])
 const loading = ref(false)
 const load = async () => {
   loading.value = true
-  try { list.value = await getAdminBanners() } finally { loading.value = false }
+  try { list.value = await getAdminBanners() } catch (e) { ElMessage.error(e.message || '加载失败') } finally { loading.value = false }
 }
 onMounted(load)
 
@@ -50,17 +50,23 @@ const onStatusChange = async (row, val) => {
     await updateBannerStatus(row.id, next)
     ElMessage.success(next ? '已上线' : '已下线')
     load()
-  } catch { row.status = next ? 0 : 1; load() }
+  } catch (e) {
+    row.status = next ? 0 : 1
+    ElMessage.error(e.message || '操作失败')
+    load()
+  }
 }
 
 // 删除
 const onDelete = async row => {
   try {
     await ElMessageBox.confirm(`确定删除轮播「${row.title || row.id}」吗？`, '提示', { type: 'warning' })
+  } catch { return }
+  try {
     await deleteBanner(row.id)
     ElMessage.success('已删除')
     load()
-  } catch { /* 取消 */ }
+  } catch (e) { ElMessage.error(e.message || '删除失败') }
 }
 
 // 媒体库选图

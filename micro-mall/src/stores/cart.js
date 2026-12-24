@@ -103,7 +103,7 @@ export const useCartStore = defineStore('cart', {
         await removeCartItem(item.id)
         this.items = this.items.filter(i => i.id !== item.id)
       } else {
-        this.local = this.local.filter(i => i.productId !== item.productId)
+        this.local = this.local.filter(i => i.id !== item.id)
         this.saveLocal()
       }
     },
@@ -120,7 +120,12 @@ export const useCartStore = defineStore('cart', {
     // 登录/注册成功后调用：合并本地车并清空
     async mergeIfNeeded() {
       if (this.local.length) {
-        this.items = await mergeCart(this.local.map(i => ({ productId: i.productId, quantity: i.quantity, skuId: i.skuId || 0 })))
+        this.items = await mergeCart(this.local.map(i => ({
+          productId: i.productId,
+          quantity: i.quantity,
+          skuId: i.skuId || 0,
+          checked: i.checked ? 1 : 0
+        })))
         this.local = []
         this.saveLocal()
       } else {

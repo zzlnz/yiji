@@ -7,7 +7,9 @@
 export function exportCsv(headers, rows, filename = 'export.csv') {
   const escape = v => {
     if (v === null || v === undefined) return ''
-    const s = String(v)
+    let s = String(v)
+    // 防 CSV 公式注入：以 = + - @ \t \r 开头时前置单引号
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`
     // 引号 / 换行 / 逗号 都用双引号包裹 + 双引号转义
     if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`
     return s

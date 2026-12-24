@@ -27,7 +27,7 @@ onMounted(load)
   <div class="article-detail">
     <van-nav-bar title="资讯详情" left-arrow @click-left="router.back()" />
     <van-loading v-if="loading" class="loading" />
-    <PageState v-else-if="error" scene="error" :text="error" />
+    <PageState v-else-if="error" type="error" :text="error" />
     <template v-else-if="article">
       <header class="header">
         <p class="eyebrow">JOURNAL / {{ article.category || '资讯' }}</p>

@@ -59,7 +59,7 @@ const typeReply = reply => {
 onBeforeUnmount(finishTyping)
 
 const openWidget = async () => {
-  if (!user.isLogin) {
+  if (!user.isUser) {
     showToast('请先登录后再联系客服')
     return
   }
@@ -113,7 +113,7 @@ watch(keyboardInset, () => scrollBottom())
 
 <template>
   <div
-    v-if="user.isLogin && shown"
+    v-if="user.isUser && shown"
     class="fw-fab"
     role="button"
     tabindex="0"

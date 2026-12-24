@@ -174,8 +174,18 @@ const compressImage = file => new Promise((resolve, reject) => {
   reader.readAsDataURL(file)
 })
 
+const selectAndConfirm = item => {
+  if (props.multiple) {
+    if (!selected.value.includes(item.url)) selected.value.push(item.url)
+  } else {
+    selected.value = [item.url]
+  }
+  confirm()
+}
+
 const confirm = () => {
-  const allPicked = selected.value.map(url => shownItems.value.find(x => x.url === url) || { url })
+  const pool = [...items.value, ...recent.value]
+  const allPicked = selected.value.map(url => pool.find(x => x.url === url) || { url })
   if (!allPicked.length) return ElMessage.warning('请先选择图片')
   rememberRecent(allPicked)
   emit('confirm', props.multiple ? allPicked.map(x => x.url) : allPicked[0].url)
@@ -254,7 +264,7 @@ watch(() => props.modelValue, v => { if (v) onOpen() })
           role="button"
           tabindex="0"
           @click="toggle(item)"
-          @dblclick="toggle(item); confirm()"
+          @dblclick="selectAndConfirm(item)"
         >
           <div class="media-thumb">
             <el-image :src="item.url" fit="cover" :loading="index < 12 ? 'eager' : 'lazy'" />

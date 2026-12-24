@@ -62,7 +62,7 @@ onUnmounted(() => {
   <div class="topic-detail" :class="skinClass">
     <van-nav-bar title="专题" left-arrow @click-left="router.back()" />
     <van-loading v-if="loading" class="loading" />
-    <PageState v-else-if="error" scene="error" :text="error" />
+    <PageState v-else-if="error" type="error" :text="error" />
     <template v-else-if="topic">
       <figure ref="heroEl" class="hero">
         <img ref="heroImgEl" :src="topic.cover" class="hero-img" decoding="async" @load="onHeroLoaded" />

@@ -14,7 +14,7 @@ const optionalUserId = req => {
   if (!token) return null
   try {
     const payload = jwt.verify(token, config.jwtSecret)
-    return payload?.id || null
+    return payload?.role === 'user' && payload?.type !== 'refresh' ? (payload.id || null) : null
   } catch {
     return null
   }

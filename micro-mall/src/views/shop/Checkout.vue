@@ -52,7 +52,7 @@ const discount = computed(() => {
     const d = goods.value * (1 - Number(c.discount))
     return Math.min(d, goods.value)
   }
-  return Math.min(Number(c.amount), goods.value + freight.value)
+  return Math.min(Number(c.amount), goods.value)
 })
 const payableBase = computed(() => goods.value + freight.value - discount.value)
 const wantPoints = computed(() => Math.max(0, Math.floor(Number(pointsToUse.value) || 0)))
@@ -120,7 +120,7 @@ const onSubmit = async () => {
   }
 
   payload.remark = remark.value.trim()
-  if (coupon.value) payload.couponId = coupon.value.id
+  if (coupon.value) payload.couponId = coupon.value.record_id
   payload.useBalance = useBalance.value
   payload.pointsToUse = pointsValue.value * POINTS_PER_YUAN
   if (seckill.value) payload.seckillId = seckill.value.id
@@ -176,7 +176,7 @@ onMounted(async () => {
       let sk = null
       try { sk = await getSeckillByProduct(route.query.productId) } catch { sk = null }
       const skId = Number(route.query.seckillId) || 0
-      const useSeckill = !!(sk && sk.status === 'active' && (!skId || sk.id === skId))
+      const useSeckill = !!(sid === 0 && sk && sk.status === 'active' && (!skId || sk.id === skId))
       seckill.value = useSeckill ? sk : null
       lines.value = [{
         ...p,
@@ -197,9 +197,14 @@ onMounted(async () => {
         return
       }
     }
+    const categoryAmounts = {}
+    for (const l of lines.value) {
+      const cid = Number(l.category_id)
+      if (cid) categoryAmounts[cid] = (categoryAmounts[cid] || 0) + Number(l.price) * Number(l.quantity)
+    }
     const [addrs, avail, w] = await Promise.all([
       getAddresses(),
-      getAvailableCoupons(goods.value, lines.value.map(l => l.category_id).filter(Boolean)),
+      getAvailableCoupons(goods.value, lines.value.map(l => l.category_id).filter(Boolean), categoryAmounts),
       getWallet().catch(() => null)
     ])
     addresses.value = Array.isArray(addrs) ? addrs : []
@@ -490,14 +495,14 @@ onMounted(async () => {
           <div class="pick-main">不使用优惠券</div>
           <van-icon v-if="!coupon" name="success" class="pick-check" />
         </div>
-        <div v-for="c in coupons" :key="c.id" class="pick-item" @click="pickCoupon(c)">
+        <div v-for="c in coupons" :key="c.record_id" class="pick-item" @click="pickCoupon(c)">
           <div class="pick-main">
             <div class="coupon-name">{{ c.name }}
               <span class="coupon-amount">{{ c.type === 'discount' ? `${(Number(c.discount) * 10).toFixed(1)}折` : `-¥${Number(c.amount)}` }}</span>
             </div>
             <div class="coupon-cond">{{ Number(c.min_amount) > 0 ? `满${Number(c.min_amount)}可用 · ` : '' }}{{ formatDate(c.expire_at) }} 到期</div>
           </div>
-          <van-icon v-if="coupon?.id === c.id" name="success" class="pick-check" />
+          <van-icon v-if="coupon?.record_id === c.record_id" name="success" class="pick-check" />
         </div>
         <div v-if="!coupons.length" class="coupon-empty">当前订单金额暂无可用优惠券</div>
       </div>

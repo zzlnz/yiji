@@ -27,14 +27,21 @@ export const getWallet = async (userId) => {
 }
 
 // 变更积分：delta 正为获得，负为消耗；返回变更后余额
-export const changePoints = async (conn, userId, delta, type, remark = '', refId = null) => {
+export const changePoints = async (conn, userId, delta, type, remark = '', refId = null, options = {}) => {
   const w = await ensureWallet(conn, userId)
-  const next = w.points + Number(delta)
-  if (next < 0) throw new Error('积分不足')
+  const rawDelta = Number(delta)
+  let actualDelta = rawDelta
+  let next = w.points + rawDelta
+  if (rawDelta < 0 && next < 0) {
+    if (!options.allowFloor) throw new Error('积分不足')
+    if (w.points <= 0) return 0
+    actualDelta = -w.points
+    next = 0
+  }
   await conn.query('UPDATE wallet SET points = ? WHERE user_id = ?', [next, userId])
   await conn.query(
     'INSERT INTO points_log (user_id, change_amount, balance_after, type, remark, ref_id) VALUES (?, ?, ?, ?, ?, ?)',
-    [userId, delta, next, type, remark, refId]
+    [userId, actualDelta, next, type, remark, refId]
   )
   return next
 }

@@ -6,6 +6,7 @@ import { getChat, sendMessage } from '@/api/shop'
 import { useMessageStore } from '@/stores/message'
 import { useKeyboardInset } from '@/composables/useKeyboardInset'
 import { formatTime } from '@/utils/format'
+import EditorialIcon from '@/components/EditorialIcon.vue'
 
 const route = useRoute()
 const router = useRouter()

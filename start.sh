@@ -58,12 +58,12 @@ do_status() {
   echo "===================================="
   echo " 衣集 · 服务状态"
   echo "===================================="
-  echo -n " 后端 (3000) : "; $s_running && echo -e "${GREEN}运行中${NC} (PID $(cat "$SERVER_PID"))" || echo -e "${RED}未启动${NC}"
-  echo -n " 前端 (5173) : "; $v_running && echo -e "${GREEN}运行中${NC} (PID $(cat "$VITE_PID"))" || echo -e "${RED}未启动${NC}"
+  echo -n " 后端 (3030) : "; $s_running && echo -e "${GREEN}运行中${NC} (PID $(cat "$SERVER_PID"))" || echo -e "${RED}未启动${NC}"
+  echo -n " 前端 (6100) : "; $v_running && echo -e "${GREEN}运行中${NC} (PID $(cat "$VITE_PID"))" || echo -e "${RED}未启动${NC}"
   echo "===================================="
 
   if $s_running; then
-    hc=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/health 2>/dev/null || echo "000")
+    hc=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3030/api/health 2>/dev/null || echo "000")
     echo "  /api/health : HTTP $hc"
   fi
 }
@@ -123,7 +123,7 @@ install_deps() {
 
 # ---------- 启动后端 ----------
 start_server() {
-  step "启动后端 (端口 3000)"
+  step "启动后端 (端口 3030)"
   cd "$SERVER_DIR"
 
   # 杀掉残留
@@ -141,7 +141,7 @@ start_server() {
   while [ $waited -lt 15 ]; do
     sleep 1
     waited=$((waited + 1))
-    if curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/health 2>/dev/null | grep -q 200; then
+    if curl -s -o /dev/null -w '%{http_code}' http://localhost:3030/api/health 2>/dev/null | grep -q 200; then
       log "后端已启动 (PID $pid, 耗时 ${waited}s)"
       return
     fi
@@ -152,7 +152,7 @@ start_server() {
 
 # ---------- 启动前端 ----------
 start_client() {
-  step "启动前端 (端口 5173)"
+  step "启动前端 (端口 6100)"
   cd "$CLIENT_DIR"
 
   if [ -f "$VITE_PID" ]; then
@@ -168,7 +168,7 @@ start_client() {
   while [ $waited -lt 20 ]; do
     sleep 1
     waited=$((waited + 1))
-    if curl -s -o /dev/null -w '%{http_code}' http://localhost:5173/ 2>/dev/null | grep -q 200; then
+    if curl -s -o /dev/null -w '%{http_code}' http://localhost:6100/ 2>/dev/null | grep -q 200; then
       log "前端已启动 (PID $pid, 耗时 ${waited}s)"
       return
     fi
@@ -184,9 +184,9 @@ banner() {
  衣集 YIJI · 启动完成
 ====================================
 
- 前端 (Vite)  : http://localhost:5173
- 后台管理      : http://localhost:5173/admin/login
- 后端 (API)   : http://localhost:3000/api
+ 前端 (Vite)  : http://localhost:6100
+ 后台管理      : http://localhost:6100/admin/login
+ 后端 (API)   : http://localhost:3030/api
  数据库       : MySQL micro_mall (root/123456)
 
  测试账号:

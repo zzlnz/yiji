@@ -39,13 +39,23 @@ const dmPool = [
 ]
 const userNames = ['小可爱', '剁手达人', '甜甜圈', '路人甲', '喵喵酱', '买手阿姨', '学生党', '宝妈一枚']
 
+const tempTimers = new Set()
+const trackTimeout = (fn, ms) => {
+  const id = setTimeout(() => {
+    tempTimers.delete(id)
+    fn()
+  }, ms)
+  tempTimers.add(id)
+  return id
+}
+
 const spawnDanmaku = text => {
   const id = ++dmId
   const top = 10 + Math.random() * 50
   const dur = 7 + Math.random() * 5
   const color = ['#f2ede4', '#e8d9cd', '#d9b79e', '#cf8a63'][Math.floor(Math.random() * 4)]
   danmakus.value.push({ id, text, top, dur, color })
-  setTimeout(() => { danmakus.value = danmakus.value.filter(d => d.id !== id) }, dur * 1000 + 300)
+  trackTimeout(() => { danmakus.value = danmakus.value.filter(d => d.id !== id) }, dur * 1000 + 300)
 }
 const sendDanmaku = () => {
   const t = inputText.value.trim()
@@ -64,7 +74,7 @@ const popHeart = e => {
   const id = ++heartId
   const drift = (Math.random() - 0.5) * 100
   hearts.value.push({ id, x, y, drift })
-  setTimeout(() => { hearts.value = hearts.value.filter(h => h.id !== id) }, 1500)
+  trackTimeout(() => { hearts.value = hearts.value.filter(h => h.id !== id) }, 1500)
 }
 const likeOnce = e => { e?.stopPropagation?.(); popHeart(e) }
 
@@ -129,10 +139,15 @@ onMounted(async () => {
       price: Number(p.price), origin: Number(p.original_price) || Number(p.price),
       tag: '直播热销'
     }))
-    products.value = [...skItems, ...hotItems].slice(0, 8)
+    const seen = new Set()
+    products.value = [...skItems, ...hotItems].filter(p => {
+      if (seen.has(p.id)) return false
+      seen.add(p.id)
+      return true
+    }).slice(0, 8)
   } catch { /* 忽略，仍可看直播氛围 */ }
   // 初始弹幕
-  for (let i = 0; i < 5; i++) setTimeout(() => spawnDanmaku(`${userNames[Math.floor(Math.random()*userNames.length)]}：${dmPool[Math.floor(Math.random()*dmPool.length)]}`), i * 700)
+  for (let i = 0; i < 5; i++) trackTimeout(() => spawnDanmaku(`${userNames[Math.floor(Math.random()*userNames.length)]}：${dmPool[Math.floor(Math.random()*dmPool.length)]}`), i * 700)
   dmTimer = setInterval(() => {
     spawnDanmaku(`${userNames[Math.floor(Math.random()*userNames.length)]}：${dmPool[Math.floor(Math.random()*dmPool.length)]}`)
   }, 1500)
@@ -144,6 +159,8 @@ onMounted(async () => {
 })
 onUnmounted(() => {
   clearInterval(dmTimer); clearInterval(capTimer); clearInterval(tickTimer)
+  tempTimers.forEach(id => clearTimeout(id))
+  tempTimers.clear()
 })
 </script>
 

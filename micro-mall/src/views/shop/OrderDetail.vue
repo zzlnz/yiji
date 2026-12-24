@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showConfirmDialog, showDialog } from 'vant'
 import { getOrder, cancelOrder, receiveOrder, applyInvoice } from '@/api/shop'
-import { formatPrice, orderStatusText, formatTime, formatSku } from '@/utils/format'
+import { formatPrice, orderStatusText, afterSaleStatusText, formatTime, formatSku } from '@/utils/format'
 import OrderActions from '@/components/OrderActions.vue'
 import PageState from '@/components/PageState.vue'
 
@@ -189,6 +189,8 @@ onMounted(async () => {
           </div>
         </div>
         <van-cell v-if="Number(order.discount_amount) > 0" title="优惠券减免" :value="`-${formatPrice(order.discount_amount)}`" value-class="discount-value" />
+        <van-cell v-if="Number(order.points_used) > 0" title="积分抵扣" :value="`-${formatPrice(Number(order.points_used) / 100)}`" value-class="discount-value" />
+        <van-cell v-if="Number(order.balance_used) > 0" title="余额支付" :value="formatPrice(order.balance_used)" />
         <van-cell title="实付款" :value="formatPrice(order.total_amount)" />
       </div>
 
@@ -206,7 +208,7 @@ onMounted(async () => {
           </van-cell>
           <van-cell v-if="order.invoice.status === 'issued'" title="查看发票" is-link @click="viewInvoice" />
         </template>
-        <van-cell v-else title="申请开票" label="电子普通发票，下单后可补开" is-link @click="openApplyInvoice" />
+        <van-cell v-else-if="!['pending_payment', 'cancelled'].includes(order.status)" title="申请开票" label="电子普通发票，下单后可补开" is-link @click="openApplyInvoice" />
       </van-cell-group>
 
       <div class="card logistics-card">
@@ -255,7 +257,8 @@ onMounted(async () => {
 
       <van-cell-group v-if="order.afterSale" inset class="card" title="售后信息">
         <van-cell title="申请原因" :value="order.afterSale.reason" />
-        <van-cell title="处理状态" :value="order.afterSale.status === 'processing' ? '处理中' : '已退款'" />
+        <van-cell title="处理状态" :value="afterSaleStatusText[order.afterSale.status] || order.afterSale.status" />
+        <van-cell v-if="order.afterSale.status === 'rejected' && order.afterSale.reject_reason" title="拒绝原因" :value="order.afterSale.reject_reason" />
         <van-cell title="退款金额" :value="formatPrice(order.afterSale.refund_amount)" />
         <van-cell title="申请时间" :value="formatTime(order.afterSale.created_at)" />
         <van-cell v-if="order.afterSale.handled_at" title="处理时间" :value="formatTime(order.afterSale.handled_at)" />

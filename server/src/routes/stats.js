@@ -29,9 +29,13 @@ const RANGE_LABELS = {
   custom: '自定义'
 }
 
+const bjToday = () => {
+  const bj = new Date(Date.now() + 8 * 3600_000)
+  return new Date(bj.getUTCFullYear(), bj.getUTCMonth(), bj.getUTCDate())
+}
+
 const resolveRange = query => {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+  const today = bjToday()
   let key = String(query.range || '30d')
   let start
   let end = today
@@ -95,7 +99,7 @@ const queryRange = async (sql, range) => {
 const metricsFor = async range => {
   const [salesRows, submittedRows, refundRows, userRows] = await Promise.all([
     queryRange(
-      `SELECT COALESCE(SUM(total_amount), 0) AS gmv,
+      `SELECT COALESCE(SUM(total_amount + balance_used), 0) AS gmv,
               COUNT(*) AS paidOrders,
               COUNT(DISTINCT user_id) AS payingUsers
        FROM orders
@@ -106,7 +110,7 @@ const metricsFor = async range => {
       `SELECT COUNT(*) AS submittedOrders,
               COALESCE(SUM(paid_at IS NOT NULL), 0) AS paidCreatedOrders
        FROM orders
-       WHERE created_at >= ? AND created_at < ? AND status <> 'cancelled'`,
+       WHERE created_at >= ? AND created_at < ?`,
       range
     ),
     queryRange(
@@ -229,8 +233,7 @@ const bucketLabel = (date, granularity) => {
 
 // 周/月趋势固定看最近 12 个完整周期，不随上方经营周期筛选变化
 const fixedTrendRange = granularity => {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+  const today = bjToday()
 
   if (granularity === 'month') {
     const currentMonth = startOfMonth(today)
@@ -280,7 +283,7 @@ router.get('/trend', async (req, res, next) => {
 
     const [rows] = await pool.query(
       `SELECT ${bucketExpr} AS bucket,
-              COALESCE(SUM(total_amount), 0) AS amount,
+              COALESCE(SUM(total_amount + balance_used), 0) AS amount,
               COUNT(*) AS count
        FROM orders
        WHERE paid_at >= ? AND paid_at < ? AND status <> 'cancelled'
@@ -323,7 +326,7 @@ router.get('/order-status', async (req, res, next) => {
   try {
     const range = resolveRange(req.query)
     const rows = await queryRange(
-      `SELECT status, COUNT(*) AS count, COALESCE(SUM(total_amount), 0) AS amount
+      `SELECT status, COUNT(*) AS count, COALESCE(SUM(total_amount + balance_used), 0) AS amount
        FROM orders
        WHERE created_at >= ? AND created_at < ?
        GROUP BY status`,
@@ -477,9 +480,9 @@ router.get('/funnel', async (req, res, next) => {
 /* 兼容旧首页图表：年度月度成交额 / 商品数量分布 */
 router.get('/monthly', async (req, res, next) => {
   try {
-    const year = Number(req.query.year) || new Date().getFullYear()
+    const year = Number(req.query.year) || bjToday().getFullYear()
     const [rows] = await pool.query(
-      `SELECT MONTH(paid_at) AS month, SUM(total_amount) AS amount, COUNT(*) AS count
+      `SELECT MONTH(paid_at) AS month, SUM(total_amount + balance_used) AS amount, COUNT(*) AS count
        FROM orders WHERE YEAR(paid_at) = ? AND status != 'cancelled'
        GROUP BY MONTH(paid_at)`,
       [year]
@@ -495,10 +498,10 @@ router.get('/monthly', async (req, res, next) => {
 router.get('/category-distribution', async (req, res, next) => {
   try {
     const [rows] = await pool.query(
-      `SELECT pc.id, pc.name, COUNT(p.id) AS count
+      `SELECT pc.id, pc.name, COUNT(DISTINCT p.id) AS count
        FROM category pc
        LEFT JOIN category cc ON cc.parent_id = pc.id
-       LEFT JOIN product p ON p.category_id = cc.id
+       LEFT JOIN product p ON (p.category_id = cc.id OR p.category_id = pc.id)
        WHERE pc.level = 1
        GROUP BY pc.id, pc.name ORDER BY count DESC, pc.id`
     )

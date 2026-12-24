@@ -1,6 +1,6 @@
 <script setup>
 import { reactive, ref } from 'vue'
-import { showToast, ImagePreview } from 'vant'
+import { showToast, showImagePreview } from 'vant'
 import { reviewOrder, applyAfterSale, uploadProof } from '@/api/shop'
 import { formatPrice } from '@/utils/format'
 
@@ -42,7 +42,7 @@ const afterRead = async item => {
     f.status = 'uploading'
     f.message = '上传中…'
     try {
-      const url = await uploadProof(f.file)
+      const { url } = await uploadProof(f.file)
       f.url = url
       f.status = 'done'
       f.message = ''
@@ -53,8 +53,8 @@ const afterRead = async item => {
     }
   }
 }
-const previewImage = index => ImagePreview({ images: asImages.value.map(f => f.url).filter(Boolean), startPosition: index, zoom: true, closeable: true })
-const previewReviewImage = index => ImagePreview({ images: reviewImages.value.map(f => f.url).filter(Boolean), startPosition: index, zoom: true, closeable: true })
+const previewImage = (file, detail) => showImagePreview({ images: asImages.value.map(f => f.url).filter(Boolean), startPosition: detail?.index || 0, closeable: true })
+const previewReviewImage = (file, detail) => showImagePreview({ images: reviewImages.value.map(f => f.url).filter(Boolean), startPosition: detail?.index || 0, closeable: true })
 
 const submitReview = async () => {
   submitting.value = true

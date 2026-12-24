@@ -10,7 +10,7 @@ const list = ref([])
 const loading = ref(false)
 const load = async () => {
   loading.value = true
-  try { list.value = await getAdminArticles() } finally { loading.value = false }
+  try { list.value = await getAdminArticles() } catch (e) { ElMessage.error(e.message || '加载失败') } finally { loading.value = false }
 }
 onMounted(load)
 
@@ -35,7 +35,7 @@ const openEdit = async row => {
       category: full.category, relatedProductIds: full.related_product_ids || '',
       author: full.author, content: full.content || '', sort: full.sort, status: full.status
     })
-  } catch (e) { ElMessage.error(e.message || '加载失败') }
+  } catch (e) { ElMessage.error(e.message || '加载失败'); return }
   isEdit.value = true
   dialogVisible.value = true
 }
@@ -58,13 +58,15 @@ const save = async () => {
 const onStatusChange = async (row, val) => {
   const next = val ? 1 : 0
   try { await updateArticleStatus(row.id, next); ElMessage.success(next ? '已发布' : '已存草稿'); load() }
-  catch { load() }
+  catch (e) { ElMessage.error(e.message || '操作失败'); load() }
 }
 const onDelete = async row => {
   try {
     await ElMessageBox.confirm(`确定删除文章「${row.title}」吗？`, '提示', { type: 'warning' })
+  } catch { return }
+  try {
     await deleteArticle(row.id); ElMessage.success('已删除'); load()
-  } catch { /* 取消 */ }
+  } catch (e) { ElMessage.error(e.message || '删除失败') }
 }
 const mediaVisible = ref(false)
 const onMediaConfirm = url => { form.cover = Array.isArray(url) ? url[0] : url }

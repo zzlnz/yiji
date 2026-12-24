@@ -94,6 +94,10 @@ const emptyForm = () => ({
   multiSpec: false, specGroups: [], skus: []
 })
 const form = reactive(emptyForm())
+const specInputs = reactive({})
+const resetSpecInputs = () => {
+  Object.keys(specInputs).forEach(k => delete specInputs[k])
+}
 
 /* ---------- 多规格 SKU ---------- */
 // 把规格组合归一化为可比较的 key
@@ -137,9 +141,11 @@ const addSpecGroup = () => {
 }
 const removeSpecGroup = i => {
   form.specGroups.splice(i, 1)
+  resetSpecInputs()
 }
-const addSpecValue = (group, val) => {
-  const v = (val || '').trim()
+const addSpecValue = (group, gi) => {
+  const v = (specInputs[gi] || '').trim()
+  specInputs[gi] = ''
   if (!v || group.values.includes(v)) return
   group.values.push(v)
   // 通过重新赋值触发 watch（直接 push 已能被 deep 捕获，这里保险地整体重写）
@@ -169,6 +175,7 @@ const toggleMultiSpec = val => {
 const openAdd = () => {
   isEdit.value = false
   Object.assign(form, emptyForm())
+  resetSpecInputs()
   dialogVisible.value = true
 }
 
@@ -177,6 +184,7 @@ const openEdit = async row => {
     const detail = await getAdminProduct(row.id)
     const specGroups = detail.specGroups || null
     isEdit.value = true
+    resetSpecInputs()
     Object.assign(form, emptyForm(), {
       id: row.id,
       name: row.name,
@@ -266,7 +274,6 @@ const onAlbumDrop = i => {
 const save = async () => {
   if (!form.name.trim()) return ElMessage.warning('请输入商品名称')
   if (!form.categoryId) return ElMessage.warning('请选择所属分类')
-  if (form.price == null || form.price < 0) return ElMessage.warning('请输入正确的价格')
   if (form.multiSpec) {
     if (!form.specGroups.length) return ElMessage.warning('请至少添加一个规格组')
     for (const g of form.specGroups) {
@@ -274,6 +281,16 @@ const save = async () => {
       if (!g.values.length) return ElMessage.warning(`规格组「${g.name}」请至少添加一个规格值`)
     }
     if (!form.skus.length) return ElMessage.warning('未生成 SKU，请检查规格组')
+    for (const s of form.skus) {
+      if (s.price == null || !Number.isFinite(Number(s.price)) || Number(s.price) < 0) {
+        return ElMessage.warning(`请填写「${formatSku(s.specs)}」的正确价格`)
+      }
+      if (s.stock == null || !Number.isFinite(Number(s.stock)) || Number(s.stock) < 0) {
+        return ElMessage.warning(`请填写「${formatSku(s.specs)}」的正确库存`)
+      }
+    }
+  } else if (form.price == null || form.price < 0) {
+    return ElMessage.warning('请输入正确的价格')
   }
   const imageUrls = [...new Set([
     form.image,
@@ -291,15 +308,24 @@ const save = async () => {
   }
   saving.value = true
   try {
+    const cleanSpecGroups = form.specGroups.map(g => ({ name: g.name.trim(), values: [...g.values] }))
+    const activeSkus = form.skus.filter(s => s.status !== 0)
+    const pricePool = activeSkus.length ? activeSkus : form.skus
+    const derivedPrice = form.multiSpec && pricePool.length
+      ? Math.min(...pricePool.map(s => Number(s.price) || 0))
+      : form.price
+    const derivedStock = form.multiSpec
+      ? activeSkus.reduce((sum, s) => sum + (Number(s.stock) || 0), 0)
+      : form.stock
     const payload = {
       name: form.name.trim(),
       categoryId: form.categoryId,
-      price: form.price,
+      price: derivedPrice,
       originalPrice: form.originalPrice,
-      stock: form.stock,
+      stock: derivedStock,
       freight: form.freight,
       brand: form.brand,
-      specs: form.multiSpec ? JSON.stringify(form.specGroups) : form.specs,
+      specs: form.multiSpec ? JSON.stringify(cleanSpecGroups) : form.specs,
       description: form.description,
       videoUrl: form.videoUrl,
       richDetail: form.richDetail,
@@ -526,11 +552,11 @@ const batchAction = async action => {
                 <div class="tag-list">
                   <el-tag v-for="(v, vi) in g.values" :key="vi" closable @close="removeSpecValue(g, vi)" style="margin-right: 6px">{{ v }}</el-tag>
                   <el-input
-                    v-model="g._input"
+                    v-model="specInputs[gi]"
                     placeholder="输入后回车添加"
                     size="small"
                     style="width: 130px"
-                    @keyup.enter="addSpecValue(g, g._input); g._input = ''"
+                    @keyup.enter="addSpecValue(g, gi)"
                   />
                 </div>
                 <el-button link type="danger" @click="removeSpecGroup(gi)">删除组</el-button>

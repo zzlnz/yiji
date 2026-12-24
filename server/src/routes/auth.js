@@ -19,17 +19,23 @@ const signRefresh = user =>
 const MAX_FAIL = 5
 const LOCK_MS = 60_000
 const failMap = new Map() // key -> { count, lockUntil }
-const clientIp = req => (String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || 'unknown')
+const clientIp = req => String(req.ip || req.socket?.remoteAddress || 'unknown')
 const checkLimit = (role, username, req) => {
   const key = `${role}:${username}:${clientIp(req)}`
   const rec = failMap.get(key)
-  if (rec && rec.lockUntil && Date.now() < rec.lockUntil) {
-    return { locked: true, sec: Math.ceil((rec.lockUntil - Date.now()) / 1000), key }
+  if (rec && rec.lockUntil) {
+    if (Date.now() < rec.lockUntil) {
+      return { locked: true, sec: Math.ceil((rec.lockUntil - Date.now()) / 1000), key }
+    }
+    failMap.delete(key)
   }
   return { locked: false, key }
 }
 const recordFail = key => {
-  const rec = failMap.get(key) || { count: 0, lockUntil: 0 }
+  let rec = failMap.get(key)
+  if (!rec || (rec.lockUntil && Date.now() >= rec.lockUntil)) {
+    rec = { count: 0, lockUntil: 0 }
+  }
   rec.count += 1
   if (rec.count >= MAX_FAIL) rec.lockUntil = Date.now() + LOCK_MS
   failMap.set(key, rec)
@@ -163,13 +169,14 @@ router.post('/refresh', async (req, res, next) => {
     const ADMIN_ROLES = new Set(['admin', 'operator', 'service', 'readonly'])
     const isAdmin = ADMIN_ROLES.has(payload.role)
     const table = isAdmin ? 'admin_user' : 'user'
-    const [rows] = await pool.query(`SELECT id, username${isAdmin ? '' : ', status'} FROM ${table} WHERE id = ?`, [payload.id])
+    const [rows] = await pool.query(`SELECT id, username, ${isAdmin ? 'role' : 'status'} FROM ${table} WHERE id = ?`, [payload.id])
     const u = rows[0]
     if (!u) return fail(res, '账号不存在', 401)
     if (!isAdmin && u.status === 0) return fail(res, '账号已被禁用', 403)
+    const nextRole = isAdmin ? u.role : 'user'
     ok(res, {
-      token: signToken({ id: u.id, username: u.username, role: payload.role }),
-      refreshToken: signRefresh({ id: u.id, username: u.username, role: payload.role })
+      token: signToken({ id: u.id, username: u.username, role: nextRole }),
+      refreshToken: signRefresh({ id: u.id, username: u.username, role: nextRole })
     })
   } catch (e) { next(e) }
 })

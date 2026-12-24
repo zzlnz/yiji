@@ -90,20 +90,22 @@ const loadQuickReplies = async () => {
 }
 
 const loadMessages = async ({ silent = false } = {}) => {
-  if (!activeId.value) return
+  const targetId = activeId.value
+  if (!targetId) return
   if (!silent) loadingMessages.value = true
   const stick = nearBottom()
   try {
-    const msgs = await getChatMessages(activeId.value)
+    const msgs = await getChatMessages(targetId)
+    if (activeId.value !== targetId) return
     const changed = msgs.length !== messages.value.length || msgs[msgs.length - 1]?.id !== messages.value[messages.value.length - 1]?.id
     messages.value = msgs
-    const s = sessions.value.find(x => x.user_id === activeId.value)
+    const s = sessions.value.find(x => x.user_id === targetId)
     if (s) s.unread = 0
     if (changed && (stick || !silent)) scrollBottom()
   } catch (e) {
-    if (!silent) ElMessage.error(e.message)
+    if (!silent && activeId.value === targetId) ElMessage.error(e.message)
   } finally {
-    if (!silent) loadingMessages.value = false
+    if (!silent && activeId.value === targetId) loadingMessages.value = false
   }
 }
 
@@ -127,14 +129,17 @@ const refresh = async () => {
 
 const send = async () => {
   const content = text.value.trim()
-  if (!content || !activeId.value || sending.value) return
+  const targetId = activeId.value
+  if (!content || !targetId || sending.value) return
   sending.value = true
   try {
-    const row = await sendChatReply(activeId.value, content)
-    messages.value.push(row)
-    text.value = ''
+    const row = await sendChatReply(targetId, content)
+    if (activeId.value === targetId) {
+      messages.value.push(row)
+      text.value = ''
+    }
     await loadSessions({ silent: true })
-    scrollBottom()
+    if (activeId.value === targetId) scrollBottom()
   } catch (e) {
     ElMessage.error(e.message)
   } finally {
@@ -201,21 +206,26 @@ const saveEdit = async q => {
 const delQr = async q => {
   try {
     await ElMessageBox.confirm('确定删除该快捷回复？', '删除快捷回复', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' })
+  } catch { return }
+  try {
     await deleteQuickReply(q.id)
     await loadQuickReplies()
-  } catch { /* 取消 */ }
+  } catch (e) { ElMessage.error(e.message || '删除失败') }
 }
 const moveQr = async (index, step) => {
   const target = index + step
   if (target < 0 || target >= quickReplies.value.length) return
-  const a = quickReplies.value[index]
-  const b = quickReplies.value[target]
-  const aSort = Number(a.sort) || 0
-  const bSort = Number(b.sort) || 0
+  const reordered = quickReplies.value.slice()
+  const [item] = reordered.splice(index, 1)
+  reordered.splice(target, 0, item)
   savingQr.value = true
   try {
-    await updateQuickReply(a.id, { content: a.content, sort: bSort })
-    await updateQuickReply(b.id, { content: b.content, sort: aSort })
+    for (let i = 0; i < reordered.length; i++) {
+      const q = reordered[i]
+      if (Number(q.sort) !== i) {
+        await updateQuickReply(q.id, { content: q.content, sort: i })
+      }
+    }
     await loadQuickReplies()
   } catch (e) { ElMessage.error(e.message) } finally { savingQr.value = false }
 }

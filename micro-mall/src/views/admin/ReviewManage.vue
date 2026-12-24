@@ -19,6 +19,8 @@ const load = async () => {
     const res = await getAdminReviews({ ...query })
     list.value = res.list || []
     total.value = res.total || 0
+  } catch (e) {
+    ElMessage.error(e.message || '加载失败')
   } finally {
     loading.value = false
   }
@@ -35,7 +37,10 @@ const onEssence = async (row, val) => {
     await setReviewEssence(row.id, next)
     row.is_essence = next
     ElMessage.success(next ? '已设为精华' : '已取消精华')
-  } catch { row.is_essence = next ? 0 : 1 }
+  } catch (e) {
+    row.is_essence = next ? 0 : 1
+    ElMessage.error(e.message || '操作失败')
+  }
 }
 
 // 显示 / 隐藏
@@ -46,7 +51,11 @@ const onStatusChange = async (row, val) => {
     await updateReviewStatus(row.id, next)
     ElMessage.success(next ? '已显示' : '已隐藏')
     load()
-  } catch { row.status = next ? 0 : 1; load() }
+  } catch (e) {
+    row.status = next ? 0 : 1
+    ElMessage.error(e.message || '操作失败')
+    load()
+  }
 }
 
 // 商家回复
@@ -71,10 +80,12 @@ const submitReply = async () => {
 const onDelete = async row => {
   try {
     await ElMessageBox.confirm(`确定删除该条评价吗？此操作不可恢复。`, '提示', { type: 'warning' })
+  } catch { return }
+  try {
     await deleteReview(row.id)
     ElMessage.success('已删除')
     load()
-  } catch { /* 取消 */ }
+  } catch (e) { ElMessage.error(e.message || '删除失败') }
 }
 </script>
 

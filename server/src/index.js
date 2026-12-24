@@ -76,8 +76,12 @@ app.get('/api/products', async (req, res, next) => {
     if (keyword) { where.push('p.name LIKE ?'); params.push(`%${keyword}%`) }
     if (isNew) where.push('p.is_new = 1')
     if (isHot) where.push('p.is_hot = 1')
-    if (priceMin) { where.push('p.price >= ?'); params.push(Number(priceMin)) }
-    if (priceMax) { where.push('p.price <= ?'); params.push(Number(priceMax)) }
+    if (priceMin !== undefined && priceMin !== '' && Number.isFinite(Number(priceMin))) {
+      where.push('p.price >= ?'); params.push(Number(priceMin))
+    }
+    if (priceMax !== undefined && priceMax !== '' && Number.isFinite(Number(priceMax))) {
+      where.push('p.price <= ?'); params.push(Number(priceMax))
+    }
     if (brand) { where.push('p.brand = ?'); params.push(brand) }
     if (inStock === '1') where.push('p.stock > 0')
     // 排序白名单，防注入；默认综合（销量优先）
@@ -100,9 +104,10 @@ app.get('/api/products', async (req, res, next) => {
       return ok(res, { list: rows, total, page: pg, pageSize: ps, hasMore: offset + rows.length < total })
     }
 
+    const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100)
     const [rows] = await pool.query(
       `SELECT p.*, c.name AS category_name FROM product p LEFT JOIN category c ON c.id = p.category_id ${whereSql} ORDER BY ${orderBy} LIMIT ?`,
-      [...params, Number(limit)]
+      [...params, safeLimit]
     )
     ok(res, rows)
   } catch (e) { next(e) }
@@ -189,13 +194,20 @@ app.get('/api/products/:id/qa', async (req, res, next) => {
 
 app.post('/api/products/:id/qa', async (req, res, next) => {
   try {
+    const productId = Number(req.params.id)
+    if (!Number.isInteger(productId) || productId < 1) {
+      return res.status(400).json({ code: 400, message: '商品参数错误' })
+    }
+    const [prods] = await pool.query('SELECT id FROM product WHERE id = ? AND is_on_sale = 1', [productId])
+    if (!prods.length) {
+      return res.status(404).json({ code: 404, message: '商品不存在或已下架' })
+    }
     const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
     let userId = null
     if (token) {
       try {
-        const jwt = await import('jsonwebtoken')
         const decoded = jwt.verify(token, config.jwtSecret)
-        userId = decoded.role === 'user' ? decoded.id : null
+        userId = decoded.role === 'user' && decoded.type !== 'refresh' ? decoded.id : null
       } catch {}
     }
     const { question } = req.body || {}
@@ -204,7 +216,7 @@ app.post('/api/products/:id/qa', async (req, res, next) => {
     }
     const [r] = await pool.query(
       'INSERT INTO product_qa (product_id, user_id, question) VALUES (?, ?, ?)',
-      [req.params.id, userId, String(question).trim().slice(0, 500)]
+      [productId, userId, String(question).trim().slice(0, 500)]
     )
     // 50% 概率自动给一个"模拟已购买家"的回答，丰富问答体验
     if (Math.random() > 0.5) {
@@ -449,7 +461,12 @@ app.get('/api/recommend', async (req, res, next) => {
     let userId = null
     const header = req.headers.authorization || ''
     const token = header.startsWith('Bearer ') ? header.slice(7) : ''
-    if (token) { try { userId = jwt.verify(token, config.jwtSecret).id } catch { /* 忽略无效 token */ } }
+    if (token) {
+      try {
+        const decoded = jwt.verify(token, config.jwtSecret)
+        if (decoded.role === 'user' && decoded.type !== 'refresh') userId = decoded.id
+      } catch { /* 忽略无效 token */ }
+    }
 
     const signalCats = new Set()
     if (viewedIds.length) {
@@ -529,7 +546,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 // 找前端静态目录：开发模式下是项目根的 micro-mall/dist，部署模式下前端直接在 cwd
 const candidateDirs = [
   path.resolve(process.cwd(), 'public'),                // 部署：dist/public 存放前端构建产物
-  path.resolve(process.cwd()),                          // FunctionWeb：cwd 就是打包后的 dist/ 根
   path.resolve(__dirname, '../../micro-mall/dist'),     // 开发：server/src → micro-mall/dist
   path.resolve(__dirname, '../../micro-mall-dist'),     // 旧部署：server/src → micro-mall-dist
   path.resolve(process.cwd(), 'micro-mall-dist'),       // 旧部署：cwd/micro-mall-dist

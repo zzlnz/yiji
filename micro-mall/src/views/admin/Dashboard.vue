@@ -13,7 +13,7 @@ import {
   getAdminOrderStats, getAdminAfterSales
 } from '@/api/admin'
 import { formatTime, formatPrice, formatPriceEditorial } from '@/utils/format'
-import { theme } from '@/utils/theme'
+import { effectiveTheme } from '@/utils/theme'
 
 echarts.use([LineChart, BarChart, FunnelChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
 
@@ -162,7 +162,7 @@ const analysisParams = () => {
 }
 
 const chartInk = () => {
-  const dark = theme.value === 'dark'
+  const dark = effectiveTheme.value === 'dark'
   return {
     axis: dark ? '#b0a99d' : '#6f6a62',
     grid: dark ? '#3f3931' : '#ded6c8',
@@ -259,7 +259,7 @@ const renderTrend = () => {
         lineStyle: { color: ink.primary, width: 2 },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: theme.value === 'dark' ? 'rgba(207,138,99,0.30)' : 'rgba(166,83,47,0.24)' },
+            { offset: 0, color: effectiveTheme.value === 'dark' ? 'rgba(207,138,99,0.30)' : 'rgba(166,83,47,0.24)' },
             { offset: 1, color: 'rgba(166,83,47,0.01)' }
           ])
         }
@@ -270,7 +270,7 @@ const renderTrend = () => {
         yAxisIndex: 1,
         barMaxWidth: 18,
         data: points.map(p => p.count),
-        itemStyle: { color: theme.value === 'dark' ? '#8299a8' : '#9fb2c0', borderRadius: [3, 3, 0, 0] }
+        itemStyle: { color: effectiveTheme.value === 'dark' ? '#8299a8' : '#9fb2c0', borderRadius: [3, 3, 0, 0] }
       }
     ]
   })
@@ -284,7 +284,7 @@ const renderStatus = () => {
     return
   }
   const ink = chartInk()
-  const statusColors = theme.value === 'dark'
+  const statusColors = effectiveTheme.value === 'dark'
     ? ['#d7a266', '#8299a8', '#9a9186', '#6fa08c', '#cf6a58', '#69635b']
     : ['#c8843c', '#9fb2c0', '#8a8378', '#4f7a68', '#a6532f', '#6f6a62']
   statusChart.setOption({
@@ -385,7 +385,7 @@ const renderFunnel = () => {
   if (!funnelRef.value) return
   if (!funnelChart) funnelChart = echarts.init(funnelRef.value)
   const ink = chartInk()
-  const colors = theme.value === 'dark'
+  const colors = effectiveTheme.value === 'dark'
     ? ['#cf8a63', '#c58a54', '#b58e68', '#8299a8', '#6fa08c']
     : ['#a6532f', '#b9643a', '#c8843c', '#9fb2c0', '#4f7a68']
   funnelChart.setOption({
@@ -510,16 +510,17 @@ onMounted(async () => {
   loadOps()
   initCharts()
   window.addEventListener('resize', onResize)
-  watch(theme, () => renderAll())
+  watch(effectiveTheme, () => renderAll())
   await loadAnalysis()
 })
 
 onBeforeUnmount(() => {
+  analysisSeq += 1
   window.removeEventListener('resize', onResize)
-  trendChart?.dispose()
-  statusChart?.dispose()
-  categoryChart?.dispose()
-  funnelChart?.dispose()
+  trendChart?.dispose(); trendChart = null
+  statusChart?.dispose(); statusChart = null
+  categoryChart?.dispose(); categoryChart = null
+  funnelChart?.dispose(); funnelChart = null
 })
 </script>
 

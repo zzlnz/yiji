@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { showToast } from 'vant'
 import { getProducts } from '@/api/shop'
@@ -120,6 +120,7 @@ const removeChip = chip => {
 // 手动点击左侧时置标志，避免滚动监听反向触发造成循环
 let manualScroll = false
 let scrollTimer = null
+let unlockTimer = null
 let scrollLockToken = 0
 
 // 右侧长列表：每个一级分类一个块，块内按二级分类分组
@@ -209,7 +210,8 @@ const onLeftChange = async index => {
     if (token === scrollLockToken) manualScroll = false
   }
   if (el && typeof el.addEventListener === 'function') el.addEventListener('scrollend', unlock, { once: true })
-  setTimeout(unlock, 1400)
+  if (unlockTimer) clearTimeout(unlockTimer)
+  unlockTimer = setTimeout(unlock, 1400)
 }
 
 // 右侧滚动（节流）→ 计算当前块 → 左侧高亮
@@ -267,6 +269,10 @@ onMounted(async () => {
   await nextTick()
   const saved = takeScrollPos('/category')
   if (saved && rightRef.value) rightRef.value.scrollTop = saved
+})
+onBeforeUnmount(() => {
+  if (scrollTimer) { clearTimeout(scrollTimer); scrollTimer = null }
+  if (unlockTimer) { clearTimeout(unlockTimer); unlockTimer = null }
 })
 </script>
 

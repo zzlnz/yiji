@@ -21,15 +21,23 @@ const cannedReply = text => {
 // 消息群组列表
 router.get('/groups', async (req, res, next) => {
   try {
-    // 每个群组的未读数只统计客服发给当前用户、且用户尚未读的消息
+    // 每个群组的摘要和未读数严格按当前用户隔离，避免私信泄露给其他用户
     const [rows] = await pool.query(
-      `SELECT g.*,
+      `SELECT g.id, g.name, g.avatar,
+        COALESCE(
+          (SELECT cr.content FROM chat_record cr WHERE cr.user_id = ? AND cr.group_id = g.id ORDER BY cr.id DESC LIMIT 1),
+          g.last_content
+        ) AS last_content,
+        COALESCE(
+          (SELECT cr.created_at FROM chat_record cr WHERE cr.user_id = ? AND cr.group_id = g.id ORDER BY cr.id DESC LIMIT 1),
+          g.last_time
+        ) AS last_time,
         (SELECT COUNT(*) FROM chat_record cr
          WHERE cr.user_id = ? AND cr.group_id = g.id
            AND cr.sender = 'service' AND cr.is_read = 0) AS unread
        FROM message_group g
-       ORDER BY g.last_time DESC, g.id`,
-      [req.user.id]
+       ORDER BY last_time DESC, g.id`,
+      [req.user.id, req.user.id, req.user.id]
     )
     ok(res, rows)
   } catch (e) { next(e) }
@@ -65,26 +73,24 @@ router.get('/:groupId', async (req, res, next) => {
 // 发送消息：入库 + 客服自动回复入库，更新群组摘要
 router.post('/:groupId', async (req, res, next) => {
   try {
-    const { content } = req.body || {}
-    if (!content || !content.trim()) return fail(res, '消息内容不能为空')
-    if (content.length > 500) return fail(res, '消息不能超过 500 字')
+    const text = String(req.body?.content || '').trim()
+    if (!text) return fail(res, '消息内容不能为空')
+    if (text.length > 500) return fail(res, '消息不能超过 500 字')
     const [groups] = await pool.query('SELECT * FROM message_group WHERE id = ?', [req.params.groupId])
     if (!groups.length) return fail(res, '消息群组不存在', 404)
 
     const [userResult] = await pool.query(
       'INSERT INTO chat_record (user_id, group_id, sender, content) VALUES (?, ?, ?, ?)',
-      [req.user.id, req.params.groupId, 'user', content.trim()]
+      [req.user.id, req.params.groupId, 'user', text]
     )
-    const reply = cannedReply(content)
+    const reply = cannedReply(text)
     // 自动回复会立即出现在用户当前聊天窗口，直接标记为已读，避免用户自己发消息后出现红点
     const [replyResult] = await pool.query(
       'INSERT INTO chat_record (user_id, group_id, sender, content, is_read) VALUES (?, ?, ?, ?, ?)',
       [req.user.id, req.params.groupId, 'service', reply, 1]
     )
-    await pool.query('UPDATE message_group SET last_content = ?, last_time = NOW() WHERE id = ?',
-      [reply, req.params.groupId])
     ok(res, {
-      userMsg: { id: userResult.insertId, sender: 'user', content: content.trim(), created_at: new Date() },
+      userMsg: { id: userResult.insertId, sender: 'user', content: text, created_at: new Date() },
       replyMsg: { id: replyResult.insertId, sender: 'service', content: reply, created_at: new Date() }
     })
   } catch (e) { next(e) }

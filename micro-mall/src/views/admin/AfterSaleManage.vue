@@ -297,7 +297,7 @@ onMounted(load)
           <el-input-number
             v-model="approveForm.refundAmount"
             :min="0.01"
-            :max="approveTarget?.order_amount || approveTarget?.refund_amount || 99999"
+            :max="Number(approveTarget?.order_amount || approveTarget?.refund_amount) || 99999"
             :precision="2"
             :step="1"
             style="width: 100%"

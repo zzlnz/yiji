@@ -26,7 +26,12 @@ const fmtCd = sec => {
   return `${h}:${m}:${s}`
 }
 let timer = null
-const tick = () => list.value.forEach(s => { if (s.countdown > 0) s.countdown -= 1 })
+const tick = () => list.value.forEach(s => {
+  if (s.countdown > 0) {
+    s.countdown -= 1
+    if (s.countdown <= 0 && s.status === 'active') s.status = 'ended'
+  }
+})
 
 onMounted(async () => {
   if (route.query.tab) active.value = String(route.query.tab)

@@ -10,7 +10,7 @@ const list = ref([])
 const loading = ref(false)
 const load = async () => {
   loading.value = true
-  try { list.value = await getAdminTopics() } finally { loading.value = false }
+  try { list.value = await getAdminTopics() } catch (e) { ElMessage.error(e.message || '加载失败') } finally { loading.value = false }
 }
 onMounted(load)
 
@@ -32,7 +32,7 @@ const openEdit = async row => {
       id: full.id, title: full.title, subtitle: full.subtitle, cover: full.cover,
       rule: full.rule, productIds: full.product_ids || '', skin: full.skin || '', sort: full.sort, status: full.status
     })
-  } catch (e) { ElMessage.error(e.message || '加载失败') }
+  } catch (e) { ElMessage.error(e.message || '加载失败'); return }
   isEdit.value = true
   dialogVisible.value = true
 }
@@ -54,13 +54,15 @@ const save = async () => {
 const onStatusChange = async (row, val) => {
   const next = val ? 1 : 0
   try { await updateTopicStatus(row.id, next); ElMessage.success(next ? '已上线' : '已下线'); load() }
-  catch { load() }
+  catch (e) { ElMessage.error(e.message || '操作失败'); load() }
 }
 const onDelete = async row => {
   try {
     await ElMessageBox.confirm(`确定删除专题「${row.title}」吗？`, '提示', { type: 'warning' })
+  } catch { return }
+  try {
     await deleteTopic(row.id); ElMessage.success('已删除'); load()
-  } catch { /* 取消 */ }
+  } catch (e) { ElMessage.error(e.message || '删除失败') }
 }
 const mediaVisible = ref(false)
 const onMediaConfirm = url => { form.cover = Array.isArray(url) ? url[0] : url }

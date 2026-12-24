@@ -21,6 +21,8 @@ const load = async () => {
     const res = await getAdminSeckills({ ...query })
     list.value = res.list || []
     total.value = res.total || 0
+  } catch (e) {
+    ElMessage.error(e.message || '加载失败')
   } finally {
     loading.value = false
   }
@@ -79,7 +81,7 @@ const openEdit = row => {
   Object.assign(form, {
     product_id: row.product_id, seckill_price: Number(row.seckill_price),
     stock: Number(row.stock), limit_per_user: Number(row.limit_per_user),
-    start_time: row.start_time, end_time: row.end_time,
+    start_time: formatTime(row.start_time, true), end_time: formatTime(row.end_time, true),
     sort: Number(row.sort), status: Number(row.status)
   })
   // 回填商品选项，使 el-select 能显示名称
@@ -109,15 +111,21 @@ const onStatusChange = async (row, val) => {
     await updateSeckillStatus(row.id, next)
     ElMessage.success(next ? '已启用' : '已停用')
     load()
-  } catch { row.status = next ? 0 : 1; load() }
+  } catch (e) {
+    row.status = next ? 0 : 1
+    ElMessage.error(e.message || '操作失败')
+    load()
+  }
 }
 const onDelete = async row => {
   try {
     await ElMessageBox.confirm(`确定删除「${row.product_name}」的秒杀活动吗？`, '提示', { type: 'warning' })
+  } catch { return }
+  try {
     await deleteSeckill(row.id)
     ElMessage.success('已删除')
     load()
-  } catch { /* 取消 */ }
+  } catch (e) { ElMessage.error(e.message || '删除失败') }
 }
 </script>
 

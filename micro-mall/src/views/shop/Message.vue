@@ -109,7 +109,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (groupsTimer) clearInterval(groupsTimer)
 })
-watch(tab, v => v === '1' && loadNotif())
 watch(notifFilter, () => loadNotif())
 </script>
 
@@ -124,7 +123,7 @@ watch(notifFilter, () => loadNotif())
     </header>
 
     <!-- 顶部 Tabs -->
-    <van-tabs v-model:active="tab" :animation="false" sticky offset-top="57px" @change="onSwitchTab">
+    <van-tabs v-model:active="tab" :animated="false" sticky offset-top="57px" @change="onSwitchTab">
       <van-tab title="客服会话" name="0">
         <div v-if="loading" class="skeleton-list">
           <van-skeleton v-for="n in 3" :key="n" title :row="1" avatar />

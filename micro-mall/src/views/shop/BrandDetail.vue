@@ -8,8 +8,8 @@ import ProductCard from '@/components/ProductCard.vue'
 const route = useRoute()
 const router = useRouter()
 
-const brandName = decodeURIComponent(route.params.name || '')
-const brand = ref({ name: brandName, icon: '🏷️', story: '', productCount: 0 })
+const brandName = computed(() => decodeURIComponent(route.params.name || ''))
+const brand = ref({ name: brandName.value, icon: '🏷️', story: '', productCount: 0 })
 const products = ref([])
 const loading = ref(true)
 
@@ -17,12 +17,12 @@ onMounted(async () => {
   // 查品牌元数据（icon + story）
   try {
     const { list } = await getBrands()
-    const found = list.find(b => b.name === brandName)
+    const found = list.find(b => b.name === brandName.value)
     if (found) brand.value = found
   } catch {}
   // 查旗下商品
   try {
-    const data = await getProducts({ brand: brandName, limit: 50 })
+    const data = await getProducts({ brand: brandName.value, limit: 50 })
     products.value = Array.isArray(data) ? data : data.list || []
   } catch {} finally { loading.value = false }
 })
@@ -47,7 +47,6 @@ onMounted(async () => {
         v-for="p in products"
         :key="p.id"
         :product="p"
-        @click="router.push(`/product/${p.id}`)"
       />
     </div>
   </div>

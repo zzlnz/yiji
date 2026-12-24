@@ -13,7 +13,7 @@ import {
 } from '@/api/admin'
 import { useUserStore } from '@/stores/user'
 import { canWrite } from '@/constants/admin'
-import { formatPrice, formatTime, formatDate } from '@/utils/format'
+import { formatPrice, formatTime, formatDate, afterSaleStatusText } from '@/utils/format'
 
 const route = useRoute()
 const user = useUserStore()
@@ -187,10 +187,17 @@ const timelineSteps = computed(() => {
   }
   if (d.received_at) steps.push({ label: '确认收货', time: d.received_at, note: '' })
   if (d.afterSale) {
+    const asLabel = ['done', 'completed'].includes(d.afterSale.status)
+      ? '售后退款完成'
+      : d.afterSale.status === 'rejected'
+        ? '售后申请已拒绝'
+        : '售后处理中'
     steps.push({
-      label: ['done', 'completed'].includes(d.afterSale.status) ? '售后退款完成' : '售后处理中',
+      label: asLabel,
       time: d.afterSale.handled_at || d.afterSale.created_at,
-      note: d.afterSale.reason || ''
+      note: d.afterSale.status === 'rejected' && d.afterSale.reject_reason
+        ? d.afterSale.reject_reason
+        : (d.afterSale.reason || '')
     })
   }
   if (d.status === 'completed' && !d.afterSale) steps.push({ label: '订单完成', time: d.received_at || d.paid_at, note: '' })
@@ -295,8 +302,10 @@ const exportCsv = async () => {
     const a = document.createElement('a')
     a.href = url
     a.download = `orders-${formatDate(new Date())}.csv`
+    document.body.appendChild(a)
     a.click()
-    URL.revokeObjectURL(url)
+    document.body.removeChild(a)
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
     ElMessage.success('已开始下载')
   } catch (e) {
     ElMessage.error(e.message)
@@ -485,9 +494,15 @@ const exportCsv = async () => {
             <el-descriptions :column="1" border size="small">
               <el-descriptions-item label="申请原因">{{ detail.afterSale.reason }}</el-descriptions-item>
               <el-descriptions-item label="处理状态">
-                <el-tag :type="['done', 'completed'].includes(detail.afterSale.status) ? 'success' : 'warning'" size="small">
-                  {{ ['done', 'completed'].includes(detail.afterSale.status) ? '已退款' : '处理中' }}
+                <el-tag
+                  :type="['done', 'completed'].includes(detail.afterSale.status) ? 'success' : detail.afterSale.status === 'rejected' ? 'danger' : 'warning'"
+                  size="small"
+                >
+                  {{ afterSaleStatusText[detail.afterSale.status] || detail.afterSale.status }}
                 </el-tag>
+              </el-descriptions-item>
+              <el-descriptions-item v-if="detail.afterSale.status === 'rejected' && detail.afterSale.reject_reason" label="拒绝原因">
+                {{ detail.afterSale.reject_reason }}
               </el-descriptions-item>
               <el-descriptions-item label="退款金额">{{ formatPrice(detail.afterSale.refund_amount) }}</el-descriptions-item>
               <el-descriptions-item label="申请时间">{{ formatTime(detail.afterSale.created_at) }}</el-descriptions-item>

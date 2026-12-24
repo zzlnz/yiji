@@ -30,9 +30,11 @@ const doReceive = async c => {
   try {
     await receiveCoupon(c.id)
     showToast('领取成功')
-    c.held = true
-    c.canReceive = false
+    c.held = (Number(c.held) || 0) + 1
     if (typeof c.received_count === 'number') c.received_count += 1
+    c.limited = c.per_user_limit > 0 && c.held >= c.per_user_limit
+    c.soldOut = c.total_count > 0 && c.received_count >= c.total_count
+    c.canReceive = !c.limited && !c.soldOut && (c.type !== 'new_user' || c.isNewUser)
   } catch (e) {
     showToast(e?.message || '领取失败')
   } finally {
@@ -42,9 +44,8 @@ const doReceive = async c => {
 
 const btnText = c => {
   if (c.soldOut) return '已领完'
-  if (c.held) return '已领取'
   if (c.type === 'new_user' && !c.isNewUser) return '仅限新人'
-  if (c.limited) return '已达上限'
+  if (c.limited) return c.per_user_limit === 1 ? '已领取' : '已达上限'
   return '立即领取'
 }
 const btnDisabled = c => !c.canReceive

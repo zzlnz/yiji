@@ -19,6 +19,8 @@ const load = async () => {
     const data = await getAdminInvoices(query)
     list.value = data.list
     total.value = data.total
+  } catch (e) {
+    ElMessage.error(e.message || '加载失败')
   } finally {
     loading.value = false
   }

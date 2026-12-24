@@ -36,6 +36,8 @@ const load = async () => {
     })
     rows.value = data.list
     total.value = data.total
+  } catch (e) {
+    ElMessage.error(e.message || '加载失败')
   } finally {
     loading.value = false
   }
@@ -52,6 +54,8 @@ const openDetail = async row => {
   detail.value = null
   try {
     detail.value = await getAdminUser(row.id)
+  } catch (e) {
+    ElMessage.error(e.message || '加载详情失败')
   } finally {
     detailLoading.value = false
   }
@@ -71,10 +75,12 @@ const onStatusChange = async (row, val) => {
   }
   try {
     await updateUserStatus(row.id, val)
+    row.status = val
     ElMessage.success(val === 0 ? '已禁用' : '已启用')
     if (detail.value && detail.value.id === row.id) detail.value.status = val
   } catch (e) {
     row.status = old
+    ElMessage.error(e.message || '操作失败')
   }
 }
 
@@ -93,7 +99,9 @@ const onResetPassword = async row => {
       '重置成功',
       { type: 'success', confirmButtonText: '我知道了' }
     )
-  } catch { /* request 已统一提示 */ }
+  } catch (e) {
+    ElMessage.error(e.message || '重置失败')
+  }
 }
 
 onMounted(load)

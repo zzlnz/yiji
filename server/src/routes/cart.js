@@ -23,21 +23,17 @@ const CART_SELECT = `SELECT ci.id, ci.product_id AS productId, ci.sku_id AS skuI
 // 统一附加 skuSpecs 展示文本
 const decorate = rows => rows.map(r => ({ ...r, skuSpecsText: skuSpecText(r.skuSpecs) }))
 
-// SQLite 兼容的加购累加：现有 cart_item 没有唯一索引，不能用
-// ON DUPLICATE KEY UPDATE / ON CONFLICT(...) DO UPDATE；改为显式查再写（参数化）。
-// 语义与 MySQL 版一致：已有同商品同 SKU 行时数量累加且不超过库存 cap。
-const addToCart = async (userId, productId, skuId, qty, cap) => {
-  const [[existing]] = await pool.query(
-    'SELECT id, quantity FROM cart_item WHERE user_id = ? AND product_id = ? AND sku_id = ?',
-    [userId, productId, skuId]
+// 原子加购累加：MySQL 8 `cart_item` 含唯一索引 uk_user_product_sku，
+// 使用 ON DUPLICATE KEY UPDATE 避免并发双击触发 ER_DUP_ENTRY
+const addToCart = async (userId, productId, skuId, qty, cap, checked = 1) => {
+  if (cap <= 0 || qty < 1) return
+  const safeQty = Math.min(qty, cap)
+  await pool.query(
+    `INSERT INTO cart_item (user_id, product_id, sku_id, quantity, checked)
+     VALUES (?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE quantity = LEAST(quantity + VALUES(quantity), ?), checked = VALUES(checked)`,
+    [userId, productId, skuId, safeQty, checked ? 1 : 0, cap]
   )
-  if (existing) {
-    await pool.query('UPDATE cart_item SET quantity = ? WHERE id = ?',
-      [Math.min(Number(existing.quantity) + qty, cap), existing.id])
-  } else {
-    await pool.query('INSERT INTO cart_item (user_id, product_id, sku_id, quantity) VALUES (?, ?, ?, ?)',
-      [userId, productId, skuId, qty])
-  }
 }
 
 // 购物车列表（含商品 / SKU 快照信息）
@@ -82,13 +78,15 @@ router.post('/merge', async (req, res, next) => {
       if (!it.productId || !Number.isInteger(qty) || qty < 1) continue
       const [products] = await pool.query('SELECT stock, is_on_sale FROM product WHERE id = ?', [it.productId])
       if (!products.length || !products[0].is_on_sale) continue
-      let cap = products[0].stock
+      let cap = Number(products[0].stock) || 0
       if (sid > 0) {
         const [skus] = await pool.query('SELECT product_id, stock, status FROM product_sku WHERE id = ?', [sid])
         if (!skus.length || skus[0].product_id !== Number(it.productId) || !skus[0].status) continue
-        cap = skus[0].stock
+        cap = Number(skus[0].stock) || 0
       }
-      await addToCart(req.user.id, it.productId, sid, Math.min(qty, cap), cap)
+      if (cap <= 0) continue
+      const checked = it.checked === 0 || it.checked === false ? 0 : 1
+      await addToCart(req.user.id, it.productId, sid, Math.min(qty, cap), cap, checked)
     }
     const [rows] = await pool.query(CART_SELECT, [req.user.id])
     ok(res, decorate(rows))

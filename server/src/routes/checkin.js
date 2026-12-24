@@ -20,14 +20,14 @@ const PRIZES = [
 ]
 
 // 服务端直接发券（签到/抽奖奖励），不走 /coupons/receive 的重复领取校验
-const grant = (userId, couponId) =>
-  pool.query(
+const grant = (userId, couponId, db = pool) =>
+  db.query(
     'INSERT INTO user_coupon (user_id, coupon_id, expire_at) SELECT ?, id, DATE_ADD(NOW(), INTERVAL valid_days DAY) FROM coupon WHERE id = ?',
     [userId, couponId]
   )
 
-const chancesLeft = async userId => {
-  const [[r]] = await pool.query(
+const chancesLeft = async (userId, db = pool) => {
+  const [[r]] = await db.query(
     'SELECT (SELECT COUNT(*) FROM check_in WHERE user_id = ?) - (SELECT COUNT(*) FROM lottery_log WHERE user_id = ?) AS n',
     [userId, userId]
   )
@@ -90,18 +90,25 @@ router.post('/', async (req, res, next) => {
     ok(res, { streak, bonus, pointsEarned: POINTS.CHECKIN, points, lotteryLeft: await chancesLeft(uid) })
   } catch (e) {
     await conn.rollback().catch(() => {})
+    if (e.code === 'ER_DUP_ENTRY') return fail(res, '今日已签到，明天再来吧')
     next(e)
   } finally {
     conn.release()
   }
 })
 
-// 抽奖：消耗 1 次机会（每次签到 +1），服务端加权随机决定奖品
+// 抽奖：消耗 1 次机会（每次签到 +1），事务锁用户行防并发白嫖
 router.post('/lottery', async (req, res, next) => {
+  const conn = await pool.getConnection()
   try {
     const uid = req.user.id
-    const left = await chancesLeft(uid)
-    if (left <= 0) return fail(res, '抽奖次数不足，每日签到可获得 1 次机会')
+    await conn.beginTransaction()
+    await conn.query('SELECT id FROM user WHERE id = ? FOR UPDATE', [uid])
+    const left = await chancesLeft(uid, conn)
+    if (left <= 0) {
+      await conn.rollback()
+      return fail(res, '抽奖次数不足，每日签到可获得 1 次机会')
+    }
     const totalWeight = PRIZES.reduce((s, p) => s + p.weight, 0)
     let roll = Math.random() * totalWeight
     let hit = PRIZES[PRIZES.length - 1]
@@ -109,10 +116,16 @@ router.post('/lottery', async (req, res, next) => {
       roll -= p.weight
       if (roll < 0) { hit = p; break }
     }
-    await pool.query('INSERT INTO lottery_log (user_id, prize, coupon_id) VALUES (?, ?, ?)', [uid, hit.label, hit.couponId])
-    if (hit.couponId) await grant(uid, hit.couponId)
+    await conn.query('INSERT INTO lottery_log (user_id, prize, coupon_id) VALUES (?, ?, ?)', [uid, hit.label, hit.couponId])
+    if (hit.couponId) await grant(uid, hit.couponId, conn)
+    await conn.commit()
     ok(res, { index: hit.index, label: hit.label, couponId: hit.couponId, lotteryLeft: left - 1 })
-  } catch (e) { next(e) }
+  } catch (e) {
+    await conn.rollback().catch(() => {})
+    next(e)
+  } finally {
+    conn.release()
+  }
 })
 
 export default router

@@ -150,40 +150,49 @@ const logAction = async (req, action, target = '', detail = null) => {
   } catch (e) { console.warn('[admin-log]', e.message) }
 }
 
-// 同步商品 SKU：有 id 更新、无 id 新增，未在列表中的删除；有 SKU 时回写商品总库存 / 起步价
+// 同步商品 SKU：有 id 更新、无 id 新增，未在列表中的删除；有启用 SKU 时回写商品总库存 / 起步价
 const syncSkus = async (productId, skus) => {
   const list = Array.isArray(skus) ? skus : []
   const keepIds = []
   for (const k of list) {
-    const price = Number(k.price)
-    const stock = Number(k.stock)
+    const rawPrice = Number(k.price)
+    const rawStock = Number(k.stock)
+    const price = Number.isFinite(rawPrice) ? Math.max(0, rawPrice) : 0
+    const stock = Number.isFinite(rawStock) ? Math.max(0, Math.floor(rawStock)) : 0
     const specs = typeof k.specs === 'string' ? k.specs : JSON.stringify(k.specs || [])
+    const skuCode = String(k.skuCode || '').trim().slice(0, 64)
     const status = k.status === 0 ? 0 : 1
     if (k.id) {
       keepIds.push(Number(k.id))
       await pool.query(
-        'UPDATE product_sku SET specs = ?, price = ?, stock = ?, image = ?, status = ? WHERE id = ? AND product_id = ?',
-        [specs, Number.isFinite(price) ? price : 0, Number.isFinite(stock) ? stock : 0, k.image || '', status, k.id, productId]
+        'UPDATE product_sku SET sku_code = ?, specs = ?, price = ?, stock = ?, image = ?, status = ? WHERE id = ? AND product_id = ?',
+        [skuCode, specs, price, stock, k.image || '', status, k.id, productId]
       )
     } else {
       const [r] = await pool.query(
-        'INSERT INTO product_sku (product_id, specs, price, stock, image, status) VALUES (?, ?, ?, ?, ?, ?)',
-        [productId, specs, Number.isFinite(price) ? price : 0, Number.isFinite(stock) ? stock : 0, k.image || '', status]
+        'INSERT INTO product_sku (product_id, sku_code, specs, price, stock, image, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [productId, skuCode, specs, price, stock, k.image || '', status]
       )
       keepIds.push(r.insertId)
     }
   }
   if (keepIds.length) {
     await pool.query('DELETE FROM product_sku WHERE product_id = ? AND id NOT IN (?)', [productId, keepIds])
+    await pool.query('DELETE FROM cart_item WHERE product_id = ? AND sku_id > 0 AND sku_id NOT IN (?)', [productId, keepIds])
   } else {
     await pool.query('DELETE FROM product_sku WHERE product_id = ?', [productId])
+    await pool.query('DELETE FROM cart_item WHERE product_id = ? AND sku_id > 0', [productId])
   }
   if (list.length) {
     const [[agg]] = await pool.query(
-      'SELECT COALESCE(SUM(stock), 0) AS totalStock, COALESCE(MIN(price), 0) AS minPrice FROM product_sku WHERE product_id = ? AND status = 1',
+      'SELECT COUNT(*) AS activeCount, COALESCE(SUM(stock), 0) AS totalStock, MIN(price) AS minPrice FROM product_sku WHERE product_id = ? AND status = 1',
       [productId]
     )
-    await pool.query('UPDATE product SET stock = ?, price = ? WHERE id = ?', [agg.totalStock, agg.minPrice, productId])
+    if (Number(agg.activeCount) > 0 && agg.minPrice !== null) {
+      await pool.query('UPDATE product SET stock = ?, price = ? WHERE id = ?', [agg.totalStock, agg.minPrice, productId])
+    } else {
+      await pool.query('UPDATE product SET stock = ? WHERE id = ?', [agg.totalStock, productId])
+    }
   }
 }
 
@@ -349,6 +358,7 @@ router.post('/products/batch', requireRole(['admin', 'operator']), async (req, r
       await pool.query('DELETE FROM cart_item WHERE product_id IN (?)', [ids])
       await pool.query('DELETE FROM product_qa WHERE product_id IN (?)', [ids])
       await pool.query('DELETE FROM review WHERE product_id IN (?)', [ids])
+      await pool.query('DELETE FROM seckill WHERE product_id IN (?)', [ids])
       await pool.query('DELETE FROM product WHERE id IN (?)', [ids])
       await logAction(req, 'batch_delete_products', `${ids.length} products`, { ids })
     } else {
@@ -368,9 +378,12 @@ router.put('/products/:id', requireRole(['admin', 'operator']), async (req, res,
     if (b.categoryId !== undefined && !b.categoryId) return fail(res, '分类不能为空')
     if (b.price !== undefined && b.price === null) return fail(res, '价格不能为空')
     const r = rows[0]
+    const nextOrigPrice = b.originalPrice === undefined
+      ? r.original_price
+      : (b.originalPrice === null || b.originalPrice === '' ? null : b.originalPrice)
     await pool.query(
       `UPDATE product SET name=?, price=?, original_price=?, category_id=?, stock=?, freight=?, brand=?, specs=?, description=?, video_url=?, rich_detail=?, image=?, is_new=?, is_hot=?, is_on_sale=? WHERE id=?`,
-      [b.name ?? r.name, b.price ?? r.price, b.originalPrice ?? r.original_price, b.categoryId ?? r.category_id,
+      [b.name ?? r.name, b.price ?? r.price, nextOrigPrice, b.categoryId ?? r.category_id,
         b.stock ?? r.stock, b.freight ?? r.freight, b.brand ?? r.brand, b.specs ?? r.specs,
         b.description ?? r.description, b.videoUrl ?? r.video_url, b.richDetail ?? r.rich_detail,
         b.image ?? r.image, b.isNew === undefined ? r.is_new : (b.isNew ? 1 : 0),
@@ -401,6 +414,7 @@ router.delete('/products/:id', requireRole(['admin', 'operator']), async (req, r
     await pool.query('DELETE FROM cart_item WHERE product_id = ?', [req.params.id])
     await pool.query('DELETE FROM product_qa WHERE product_id = ?', [req.params.id])
     await pool.query('DELETE FROM review WHERE product_id = ?', [req.params.id])
+    await pool.query('DELETE FROM seckill WHERE product_id = ?', [req.params.id])
     await pool.query('DELETE FROM product WHERE id = ?', [req.params.id])
     await logAction(req, 'delete_product', `product#${req.params.id}`)
     ok(res, null)
@@ -479,7 +493,11 @@ router.get('/orders/export', requireRole(['admin', 'operator']), async (req, res
        ${whereSql} ORDER BY o.id DESC LIMIT 5000`,
       params
     )
-    const csvCell = v => `"${String(v ?? '').replace(/"/g, '""')}"`
+    const csvCell = v => {
+      let s = String(v ?? '')
+      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`
+      return `"${s.replace(/"/g, '""')}"`
+    }
     const fmtTime = v => v ? new Date(v).toLocaleString('sv-SE', { hour12: false }) : ''
     const payLabel = { weixin: '微信支付', alipay: '支付宝', balance: '余额支付', cod: '货到付款' }
     const head = ['订单号', '下单时间', '支付时间', '状态', '实付金额', '支付方式', '收货人', '收货地址', '承运商', '运单号', '买家备注', '用户昵称', '用户手机']
@@ -533,28 +551,53 @@ router.get('/orders/:id', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-// 售后退款：after_sale processing→done，订单 after_sale→completed，事务回滚库存
+// 售后退款：after_sale processing→completed，订单 after_sale→completed，事务回滚库存/积分/余额
 router.post('/orders/:id/refund', requireRole(['admin', 'operator']), async (req, res, next) => {
   const conn = await pool.getConnection()
+  const abort = async (msg, code = 400) => {
+    await conn.rollback().catch(() => {})
+    return fail(res, msg, code)
+  }
   try {
-    const [orders] = await conn.query('SELECT * FROM orders WHERE id = ? FOR UPDATE', [req.params.id])
-    if (!orders.length) return fail(res, '订单不存在', 404)
-    if (orders[0].status !== 'after_sale') return fail(res, '仅售后中订单可退款')
-    const [sales] = await conn.query('SELECT * FROM after_sale WHERE order_id = ? AND status = ? FOR UPDATE', [req.params.id, 'processing'])
-    if (!sales.length) return fail(res, '无待处理的售后申请')
-    const [items] = await conn.query('SELECT * FROM order_item WHERE order_id = ?', [req.params.id])
     await conn.beginTransaction()
-    for (const it of items) {
-      if (it.sku_id > 0) {
-        await conn.query('UPDATE product_sku SET stock = stock + ? WHERE id = ?', [it.quantity, it.sku_id])
+    const [orders] = await conn.query('SELECT * FROM orders WHERE id = ? FOR UPDATE', [req.params.id])
+    if (!orders.length) return abort('订单不存在', 404)
+    const ord = orders[0]
+    if (ord.status !== 'after_sale') return abort('仅售后中订单可退款')
+    const [sales] = await conn.query('SELECT * FROM after_sale WHERE order_id = ? AND status = ? FOR UPDATE', [req.params.id, 'processing'])
+    if (!sales.length) return abort('无待处理的售后申请')
+    const a = sales[0]
+    const [items] = await conn.query('SELECT * FROM order_item WHERE order_id = ?', [req.params.id])
+    if (a.type === 'return_refund') {
+      const isSeckillOrder = !!ord.seckill_id
+      for (const it of items) {
+        if (isSeckillOrder) {
+          await conn.query('UPDATE seckill SET sold = GREATEST(sold - ?, 0) WHERE id = ?', [it.quantity, ord.seckill_id])
+          await conn.query('UPDATE product SET sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.product_id])
+        } else {
+          if (it.sku_id > 0) {
+            await conn.query('UPDATE product_sku SET stock = stock + ? WHERE id = ?', [it.quantity, it.sku_id])
+          }
+          await conn.query('UPDATE product SET stock = stock + ?, sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.quantity, it.product_id])
+        }
       }
-      await conn.query('UPDATE product SET stock = stock + ?, sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.quantity, it.product_id])
     }
-    if (Number(orders[0].points_earned) > 0) {
-      await changePoints(conn, orders[0].user_id, -Number(orders[0].points_earned), 'refund', '售后退款扣回积分', Number(req.params.id))
+    const maxRefund = Number((Number(ord.total_amount) + Number(ord.balance_used)).toFixed(2))
+    const amount = Math.min(Math.max(0, Number(a.refund_amount) || maxRefund), maxRefund)
+    const balRefund = Math.min(amount, Number(ord.balance_used))
+    if (balRefund > 0) {
+      await changeBalance(conn, ord.user_id, balRefund, 'refund', `售后退款退回余额 ¥${balRefund.toFixed(2)}`, Number(req.params.id))
+      await conn.query('UPDATE orders SET balance_used = GREATEST(balance_used - ?, 0) WHERE id = ?', [balRefund.toFixed(2), req.params.id])
+    }
+    if (Number(ord.points_used) > 0) {
+      await changePoints(conn, ord.user_id, Number(ord.points_used), 'refund', '售后退款退回抵扣积分', Number(req.params.id))
+      await conn.query('UPDATE orders SET points_used = 0 WHERE id = ?', [req.params.id])
+    }
+    if (Number(ord.points_earned) > 0) {
+      await changePoints(conn, ord.user_id, -Number(ord.points_earned), 'refund', '售后退款扣回积分', Number(req.params.id), { allowFloor: true })
       await conn.query('UPDATE orders SET points_earned = 0 WHERE id = ?', [req.params.id])
     }
-    await conn.query('UPDATE after_sale SET status = ?, handled_at = NOW() WHERE id = ?', ['completed', sales[0].id])
+    await conn.query('UPDATE after_sale SET status = ?, handled_at = NOW() WHERE id = ?', ['completed', a.id])
     await conn.query('UPDATE orders SET status = ? WHERE id = ?', ['completed', req.params.id])
     await conn.commit()
     ok(res, { id: Number(req.params.id), status: 'completed' })
@@ -566,16 +609,20 @@ router.post('/orders/:id/refund', requireRole(['admin', 'operator']), async (req
   }
 })
 
-// 关闭待付款订单：后台处理异常单，事务回滚库存/积分/余额
+// 关闭待付款订单：后台处理异常单，事务回滚库存/积分/余额/优惠券
 router.post('/orders/:id/close', requireRole(['admin', 'operator']), async (req, res, next) => {
   const conn = await pool.getConnection()
+  const abort = async (msg, code = 400) => {
+    await conn.rollback().catch(() => {})
+    return fail(res, msg, code)
+  }
   try {
-    const [orders] = await conn.query('SELECT * FROM orders WHERE id = ? FOR UPDATE', [req.params.id])
-    if (!orders.length) return fail(res, '订单不存在', 404)
-    const order = orders[0]
-    if (order.status !== 'pending_payment') return fail(res, '仅待付款订单可关闭')
-    const [items] = await conn.query('SELECT * FROM order_item WHERE order_id = ?', [req.params.id])
     await conn.beginTransaction()
+    const [orders] = await conn.query('SELECT * FROM orders WHERE id = ? FOR UPDATE', [req.params.id])
+    if (!orders.length) return abort('订单不存在', 404)
+    const order = orders[0]
+    if (order.status !== 'pending_payment') return abort('仅待付款订单可关闭')
+    const [items] = await conn.query('SELECT * FROM order_item WHERE order_id = ?', [req.params.id])
     const isSeckillOrder = !!order.seckill_id
     for (const it of items) {
       if (isSeckillOrder) {
@@ -588,6 +635,13 @@ router.post('/orders/:id/close', requireRole(['admin', 'operator']), async (req,
         await conn.query('UPDATE product SET stock = stock + ?, sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.quantity, it.product_id])
       }
     }
+    if (order.coupon_id) {
+      await conn.query(
+        `UPDATE user_coupon SET status = IF(expire_at >= NOW(), 'unused', 'expired'), used_at = NULL, order_id = NULL WHERE id = ? AND status = 'used'`,
+        [order.coupon_id]
+      )
+    }
+    await conn.query('DELETE FROM invoice WHERE order_id = ? AND status = ?', [req.params.id, 'pending'])
     if (Number(order.points_used) > 0) {
       await changePoints(conn, order.user_id, Number(order.points_used), 'refund', '后台关闭订单退回积分', Number(req.params.id))
     }
@@ -608,8 +662,8 @@ router.post('/orders/:id/close', requireRole(['admin', 'operator']), async (req,
 // 修正 / 补录物流信息
 router.put('/orders/:id/tracking', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
-    const carrier = String(req.body?.carrier || '').trim().slice(0, 50)
-    const trackingNo = String(req.body?.trackingNo || '').trim().slice(0, 80)
+    const carrier = String(req.body?.carrier || '').trim().slice(0, 40)
+    const trackingNo = String(req.body?.trackingNo || '').trim().slice(0, 40)
     if (!carrier || !trackingNo) return fail(res, '承运商和运单号不能为空')
     const [orders] = await pool.query('SELECT id, status FROM orders WHERE id = ?', [req.params.id])
     if (!orders.length) return fail(res, '订单不存在', 404)
@@ -635,7 +689,7 @@ router.get('/after-sales', async (req, res, next) => {
     const size = Math.min(100, Math.max(1, Number(pageSize) || 10))
     const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM after_sale a ${whereSql}`, params)
     const [list] = await pool.query(
-      `SELECT a.*, o.order_no, o.total_amount AS order_amount, o.status AS order_status, u.nickname AS userNickname
+      `SELECT a.*, o.order_no, (o.total_amount + o.balance_used) AS order_amount, o.status AS order_status, u.nickname AS userNickname
        FROM after_sale a
        LEFT JOIN orders o ON o.id = a.order_id
        LEFT JOIN user u ON u.id = a.user_id
@@ -649,7 +703,7 @@ router.get('/after-sales', async (req, res, next) => {
 router.get('/after-sales/:id', async (req, res, next) => {
   try {
     const [rows] = await pool.query(
-      `SELECT a.*, o.order_no, o.total_amount AS order_amount, o.status AS order_status,
+      `SELECT a.*, o.order_no, (o.total_amount + o.balance_used) AS order_amount, o.status AS order_status,
               o.receiver, o.address, u.nickname AS userNickname, u.phone AS userPhone
        FROM after_sale a
        LEFT JOIN orders o ON o.id = a.order_id
@@ -662,32 +716,53 @@ router.get('/after-sales/:id', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-// 审核通过：可编辑退款金额，模拟即时退款；退货退款回滚库存
+// 审核通过：可编辑退款金额，模拟即时退款；退货退款回滚库存；同步退回余额/抵扣积分
 router.post('/after-sales/:id/approve', requireRole(['admin', 'operator', 'service']), async (req, res, next) => {
   const conn = await pool.getConnection()
+  const abort = async (msg, code = 400) => {
+    await conn.rollback().catch(() => {})
+    return fail(res, msg, code)
+  }
   try {
     const { refundAmount, remark = '' } = req.body || {}
+    await conn.beginTransaction()
     const [sales] = await conn.query('SELECT * FROM after_sale WHERE id = ? FOR UPDATE', [req.params.id])
-    if (!sales.length) return fail(res, '售后单不存在', 404)
-    if (sales[0].status !== 'processing') return fail(res, '该售后单已处理')
+    if (!sales.length) return abort('售后单不存在', 404)
+    if (sales[0].status !== 'processing') return abort('该售后单已处理')
     const a = sales[0]
     const [orders] = await conn.query('SELECT * FROM orders WHERE id = ? FOR UPDATE', [a.order_id])
-    if (!orders.length) return fail(res, '订单不存在', 404)
+    if (!orders.length) return abort('订单不存在', 404)
+    const ord = orders[0]
+    const maxRefund = Number((Number(ord.total_amount) + Number(ord.balance_used)).toFixed(2))
     let amount = Number(refundAmount)
     if (!Number.isFinite(amount) || amount <= 0) amount = Number(a.refund_amount)
-    amount = Math.min(amount, Number(orders[0].total_amount))
+    amount = Math.min(amount, maxRefund)
     const [items] = await conn.query('SELECT * FROM order_item WHERE order_id = ?', [a.order_id])
-    await conn.beginTransaction()
     if (a.type === 'return_refund') {
+      const isSeckillOrder = !!ord.seckill_id
       for (const it of items) {
-        if (it.sku_id > 0) {
-          await conn.query('UPDATE product_sku SET stock = stock + ? WHERE id = ?', [it.quantity, it.sku_id])
+        if (isSeckillOrder) {
+          await conn.query('UPDATE seckill SET sold = GREATEST(sold - ?, 0) WHERE id = ?', [it.quantity, ord.seckill_id])
+          await conn.query('UPDATE product SET sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.product_id])
+        } else {
+          if (it.sku_id > 0) {
+            await conn.query('UPDATE product_sku SET stock = stock + ? WHERE id = ?', [it.quantity, it.sku_id])
+          }
+          await conn.query('UPDATE product SET stock = stock + ?, sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.quantity, it.product_id])
         }
-        await conn.query('UPDATE product SET stock = stock + ?, sales = GREATEST(sales - ?, 0) WHERE id = ?', [it.quantity, it.quantity, it.product_id])
       }
     }
-    if (Number(orders[0].points_earned) > 0) {
-      await changePoints(conn, orders[0].user_id, -Number(orders[0].points_earned), 'refund', '售后退款扣回积分', Number(a.order_id))
+    const balRefund = Math.min(amount, Number(ord.balance_used))
+    if (balRefund > 0) {
+      await changeBalance(conn, ord.user_id, balRefund, 'refund', `售后退款退回余额 ¥${balRefund.toFixed(2)}`, Number(a.order_id))
+      await conn.query('UPDATE orders SET balance_used = GREATEST(balance_used - ?, 0) WHERE id = ?', [balRefund.toFixed(2), a.order_id])
+    }
+    if (Number(ord.points_used) > 0) {
+      await changePoints(conn, ord.user_id, Number(ord.points_used), 'refund', '售后退款退回抵扣积分', Number(a.order_id))
+      await conn.query('UPDATE orders SET points_used = 0 WHERE id = ?', [a.order_id])
+    }
+    if (Number(ord.points_earned) > 0) {
+      await changePoints(conn, ord.user_id, -Number(ord.points_earned), 'refund', '售后退款扣回积分', Number(a.order_id), { allowFloor: true })
       await conn.query('UPDATE orders SET points_earned = 0 WHERE id = ?', [a.order_id])
     }
     await conn.query('UPDATE after_sale SET status = ?, refund_amount = ?, admin_remark = ?, handled_at = NOW() WHERE id = ?',
@@ -706,17 +781,22 @@ router.post('/after-sales/:id/approve', requireRole(['admin', 'operator', 'servi
 // 拒绝：填写拒绝原因，订单恢复申请前状态
 router.post('/after-sales/:id/reject', requireRole(['admin', 'operator', 'service']), async (req, res, next) => {
   const conn = await pool.getConnection()
+  const abort = async (msg, code = 400) => {
+    await conn.rollback().catch(() => {})
+    return fail(res, msg, code)
+  }
   try {
     const { rejectReason = '' } = req.body || {}
-    if (!rejectReason || !rejectReason.trim()) return fail(res, '请填写拒绝原因')
+    const reasonStr = String(rejectReason || '').trim()
+    if (!reasonStr) return fail(res, '请填写拒绝原因')
+    await conn.beginTransaction()
     const [sales] = await conn.query('SELECT * FROM after_sale WHERE id = ? FOR UPDATE', [req.params.id])
-    if (!sales.length) return fail(res, '售后单不存在', 404)
-    if (sales[0].status !== 'processing') return fail(res, '该售后单已处理')
+    if (!sales.length) return abort('售后单不存在', 404)
+    if (sales[0].status !== 'processing') return abort('该售后单已处理')
     const a = sales[0]
     const restore = a.prev_status || 'completed'
-    await conn.beginTransaction()
     await conn.query('UPDATE after_sale SET status = ?, reject_reason = ?, handled_at = NOW() WHERE id = ?',
-      ['rejected', rejectReason.trim().slice(0, 255), a.id])
+      ['rejected', reasonStr.slice(0, 255), a.id])
     await conn.query('UPDATE orders SET status = ? WHERE id = ?', [restore, a.order_id])
     await conn.commit()
     ok(res, { id: a.id, status: 'rejected' })
@@ -842,7 +922,10 @@ router.post('/coupons/:id/grant', requireRole(['admin', 'operator']), async (req
       const [rows] = await pool.query('SELECT id FROM user WHERE status = 1')
       userIds = rows.map(r => r.id)
     } else if (userId) {
-      userIds = [Number(userId)]
+      const uid = Number(userId)
+      const [rows] = await pool.query('SELECT id FROM user WHERE id = ? LIMIT 1', [uid])
+      if (!rows.length) return fail(res, '用户不存在', 404)
+      userIds = [rows[0].id]
     } else if (username) {
       const [rows] = await pool.query('SELECT id FROM user WHERE username = ? OR nickname = ? LIMIT 1', [username, username])
       if (!rows.length) return fail(res, '用户不存在', 404)
@@ -852,6 +935,7 @@ router.post('/coupons/:id/grant', requireRole(['admin', 'operator']), async (req
     }
     let granted = 0
     for (const uid of userIds) {
+      if (c.total_count > 0 && c.received_count + granted >= c.total_count) break
       const [[h]] = await pool.query('SELECT COUNT(*) c FROM user_coupon WHERE user_id = ? AND coupon_id = ?', [uid, c.id])
       if (c.per_user_limit > 0 && h.c >= c.per_user_limit) continue
       await pool.query('INSERT INTO user_coupon (user_id, coupon_id, expire_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? DAY))', [uid, c.id, c.valid_days])
@@ -863,6 +947,17 @@ router.post('/coupons/:id/grant', requireRole(['admin', 'operator']), async (req
 })
 
 /* ---------- 秒杀活动管理 ---------- */
+const normalizeDateTime = value => {
+  const s = String(value || '').trim()
+  if (!s) return ''
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s)) return s
+  const d = new Date(s)
+  if (Number.isNaN(d.getTime())) return ''
+  const bj = new Date(d.getTime() + 8 * 3600_000)
+  const pad = n => String(n).padStart(2, '0')
+  return `${bj.getUTCFullYear()}-${pad(bj.getUTCMonth() + 1)}-${pad(bj.getUTCDate())} ${pad(bj.getUTCHours())}:${pad(bj.getUTCMinutes())}:${pad(bj.getUTCSeconds())}`
+}
+
 const parseSeckill = body => {
   const productId = Number(body.product_id)
   if (!productId) throw new Error('请选择商品')
@@ -872,9 +967,14 @@ const parseSeckill = body => {
   if (!Number.isInteger(stock) || stock < 0) throw new Error('库存需为非负整数')
   const limit = Number(body.limit_per_user)
   if (!Number.isInteger(limit) || limit < 0) throw new Error('每人限购需为非负整数')
-  const start = body.start_time, end = body.end_time
-  if (!start || !end) throw new Error('请选择开始与结束时间')
-  if (new Date(start).getTime() >= new Date(end).getTime()) throw new Error('结束时间需晚于开始时间')
+  const start = normalizeDateTime(body.start_time)
+  const end = normalizeDateTime(body.end_time)
+  if (!start || !end) throw new Error('请选择有效的开始与结束时间')
+  const startMs = new Date(`${start.replace(' ', 'T')}+08:00`).getTime()
+  const endMs = new Date(`${end.replace(' ', 'T')}+08:00`).getTime()
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs >= endMs) {
+    throw new Error('结束时间需晚于开始时间')
+  }
   return {
     product_id: productId, seckill_price: price, stock, limit_per_user: limit,
     start_time: start, end_time: end, sort: Number(body.sort) || 0,
@@ -887,7 +987,16 @@ router.get('/seckill', async (req, res, next) => {
     const { keyword, page = 1, pageSize = 10 } = req.query
     const where = []
     const params = []
-    if (keyword) { where.push('(s.id = ? OR p.name LIKE ?)'); params.push(keyword, `%${keyword}%`) }
+    if (keyword) {
+      const kw = String(keyword).trim()
+      if (/^\d+$/.test(kw)) {
+        where.push('(s.id = ? OR p.name LIKE ?)')
+        params.push(Number(kw), `%${kw}%`)
+      } else {
+        where.push('p.name LIKE ?')
+        params.push(`%${kw}%`)
+      }
+    }
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : ''
     const p = Math.max(1, Number(page) || 1)
     const size = Math.min(50, Math.max(1, Number(pageSize) || 10))
@@ -903,8 +1012,9 @@ router.get('/seckill', async (req, res, next) => {
 })
 
 router.post('/seckill', requireRole(['admin', 'operator']), async (req, res, next) => {
+  let f
+  try { f = parseSeckill(req.body || {}) } catch (e) { return fail(res, e.message) }
   try {
-    const f = parseSeckill(req.body || {})
     const [[p]] = await pool.query('SELECT price FROM product WHERE id = ?', [f.product_id])
     if (!p) return fail(res, '商品不存在', 404)
     const { insertId } = (await pool.query(
@@ -913,14 +1023,16 @@ router.post('/seckill', requireRole(['admin', 'operator']), async (req, res, nex
       [f.product_id, f.seckill_price, p.price, f.stock, f.limit_per_user, f.start_time, f.end_time, f.status, f.sort]
     ))[0]
     ok(res, { id: insertId })
-  } catch (e) { fail(res, e.message) }
+  } catch (e) { next(e) }
 })
 
 router.put('/seckill/:id', requireRole(['admin', 'operator']), async (req, res, next) => {
+  let f
+  try { f = parseSeckill(req.body || {}) } catch (e) { return fail(res, e.message) }
   try {
-    const [exist] = await pool.query('SELECT id FROM seckill WHERE id = ?', [req.params.id])
+    const [exist] = await pool.query('SELECT id, sold FROM seckill WHERE id = ?', [req.params.id])
     if (!exist.length) return fail(res, '活动不存在', 404)
-    const f = parseSeckill(req.body || {})
+    if (f.stock < Number(exist[0].sold)) return fail(res, `库存不能小于已售数量（${exist[0].sold}）`)
     const [[p]] = await pool.query('SELECT price FROM product WHERE id = ?', [f.product_id])
     if (!p) return fail(res, '商品不存在', 404)
     await pool.query(
@@ -928,7 +1040,7 @@ router.put('/seckill/:id', requireRole(['admin', 'operator']), async (req, res, 
       [f.product_id, f.seckill_price, p.price, f.stock, f.limit_per_user, f.start_time, f.end_time, f.status, f.sort, req.params.id]
     )
     ok(res, {})
-  } catch (e) { fail(res, e.message) }
+  } catch (e) { next(e) }
 })
 
 router.post('/seckill/:id/status', requireRole(['admin', 'operator']), async (req, res, next) => {
@@ -993,7 +1105,7 @@ router.get('/users', async (req, res, next) => {
     const [list] = await pool.query(
       `SELECT u.id, u.username, u.nickname, u.avatar, u.phone, u.status, u.created_at,
          (SELECT COUNT(*) FROM orders o WHERE o.user_id = u.id) AS order_count,
-         (SELECT COALESCE(SUM(o.total_amount), 0) FROM orders o WHERE o.user_id = u.id AND o.status <> 'cancelled') AS total_spent
+         (SELECT COALESCE(SUM(o.total_amount + o.balance_used), 0) FROM orders o WHERE o.user_id = u.id AND o.status <> 'cancelled') AS total_spent
        FROM user u ${whereSql}
        ORDER BY u.id DESC LIMIT ? OFFSET ?`,
       [...params, pageSize, (page - 1) * pageSize]
@@ -1010,7 +1122,7 @@ router.get('/users/:id', async (req, res, next) => {
     if (!u) return fail(res, '用户不存在', 404)
     const [[agg]] = await pool.query(
       `SELECT COUNT(*) AS order_count,
-              COALESCE(SUM(CASE WHEN status <> 'cancelled' THEN total_amount ELSE 0 END), 0) AS total_spent
+              COALESCE(SUM(CASE WHEN status <> 'cancelled' THEN total_amount + balance_used ELSE 0 END), 0) AS total_spent
        FROM orders WHERE user_id = ?`,
       [id]
     )
@@ -1051,11 +1163,12 @@ router.get('/reviews', async (req, res, next) => {
   const where = []
   const args = []
   if (keyword) { where.push('(r.content LIKE ? OR p.name LIKE ? OR u.nickname LIKE ?)'); args.push(`%${keyword}%`, `%${keyword}%`, `%${keyword}%`) }
-  if (rating) { where.push('r.rating = ?'); args.push(Number(rating)) }
-  if (status !== '') { where.push('r.status = ?'); args.push(Number(status)) }
-  if (productId) { where.push('r.product_id = ?'); args.push(Number(productId)) }
+  if (rating !== '' && Number.isFinite(Number(rating))) { where.push('r.rating = ?'); args.push(Number(rating)) }
+  if (status !== '' && Number.isFinite(Number(status))) { where.push('r.status = ?'); args.push(Number(status)) }
+  if (productId !== '' && Number.isFinite(Number(productId))) { where.push('r.product_id = ?'); args.push(Number(productId)) }
   const ws = where.length ? 'WHERE ' + where.join(' AND ') : ''
-  const pg = Number(page), ps = Number(pageSize)
+  const pg = Math.max(1, Number(page) || 1)
+  const ps = Math.min(100, Math.max(1, Number(pageSize) || 10))
   try {
     const [[t]] = await pool.query(`SELECT COUNT(*) c FROM review r LEFT JOIN product p ON p.id=r.product_id LEFT JOIN user u ON u.id=r.user_id ${ws}`, args)
     const [rows] = await pool.query(
@@ -1077,7 +1190,7 @@ router.put('/reviews/:id/status', requireRole(['admin', 'operator']), async (req
   } catch (e) { next(e) }
 })
 // 商家回复
-router.put('/reviews/:id/reply', requireRole(['admin', 'operator', 'service']), async (req, res, next) => {
+router.put('/reviews/:id/reply', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const id = Number(req.params.id)
     const reply = String(req.body?.reply || '').slice(0, 500)
@@ -1133,9 +1246,6 @@ router.post('/chat/:userId', requireRole(['admin', 'service']), async (req, res,
       'INSERT INTO chat_record (user_id, group_id, sender, content, is_read) VALUES (?, ?, ?, ?, ?)',
       [uid, groupId, 'service', content.slice(0, 500), 0]
     )
-    // 同步群组摘要，用户消息列表才能看到最新回复并置顶
-    await pool.query('UPDATE message_group SET last_content = ?, last_time = NOW() WHERE id = ?',
-      [content.slice(0, 255), groupId])
     await pool.query("UPDATE chat_record SET is_read = 1 WHERE user_id = ? AND sender = 'user'", [uid])
     const [[row]] = await pool.query('SELECT * FROM chat_record WHERE id = ?', [r.insertId])
     ok(res, row)

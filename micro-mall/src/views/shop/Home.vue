@@ -131,9 +131,14 @@ const fmtCd = sec => {
   return `${h}:${m}:${s}`
 }
 const tick = () => {
-  const ends = activeList.value.map(s => s.countdown).filter(c => c > 0)
+  activeList.value.forEach(s => {
+    if (s.countdown > 0) {
+      s.countdown -= 1
+      if (s.countdown <= 0 && s.status === 'active') s.status = 'ended'
+    }
+  })
+  const ends = activeList.value.filter(s => s.status === 'active').map(s => s.countdown).filter(c => c > 0)
   endCountdown.value = ends.length ? Math.min(...ends) : 0
-  activeList.value.forEach(s => { if (s.countdown > 0) s.countdown -= 1 })
 }
 const goSeckill = s => router.push(`/product/${s.product_id}?seckill=${s.id}`)
 
@@ -292,7 +297,7 @@ onUnmounted(() => {
                     <b>{{ formatPriceEditorial(s.seckill_price) }}</b>
                     <s v-if="s.original_price">{{ formatPriceEditorial(s.original_price) }}</s>
                   </span>
-                  <span v-if="s.stock != null" class="flash-stock">现货 {{ s.stock }} 件</span>
+                  <span v-if="s.remain != null || s.stock != null" class="flash-stock">仅剩 {{ s.remain ?? s.stock }} 件</span>
                 </span>
               </button>
             </div>

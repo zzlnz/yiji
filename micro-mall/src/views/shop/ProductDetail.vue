@@ -100,7 +100,15 @@ const fmtCd = sec => {
   return `${h}:${m}:${s}`
 }
 let seckillTimer = null
-const tick = () => { if (seckill.value && seckill.value.countdown > 0) seckill.value.countdown -= 1 }
+const tick = () => {
+  if (!seckill.value) return
+  if (seckill.value.countdown > 0) {
+    seckill.value.countdown -= 1
+    if (seckill.value.countdown <= 0 && seckill.value.status === 'active') {
+      seckill.value.status = 'ended'
+    }
+  }
+}
 
 const buyNow = () => {
   if (buySeckill.value) {
@@ -130,16 +138,18 @@ const selectSpec = (gName, value) => {
   selectedSpecs.value = { ...selectedSpecs.value, [gName]: value }
 }
 
-// 打开弹层 / 加载商品时，顺序预选第一个有货组合
+// 打开弹层 / 加载商品时，优先预选第一个有货 SKU（全售罄时回退首个 SKU）
 const initSelection = () => {
-  const sel = {}
-  if (hasSku.value) {
-    for (const g of specGroups.value) {
-      const first = g.values.find(v => !isValueDisabled(g.name, v))
-      if (first) sel[g.name] = first
-    }
+  if (!hasSku.value) {
+    selectedSpecs.value = {}
+    return
   }
-  selectedSpecs.value = sel
+  const firstSku = product.value.skus.find(s => Number(s.stock) > 0) || product.value.skus[0]
+  if (firstSku) {
+    selectedSpecs.value = { ...skuSpecMap(firstSku) }
+    return
+  }
+  selectedSpecs.value = {}
 }
 
 const isFav = computed(() => !!product.value && fav.isFav(product.value.id))
@@ -171,7 +181,7 @@ const submitQA = async () => {
     showAsk.value = false
     askContent.value = ''
     await loadQA()
-  } catch (e) { showToast(e?.response?.data?.message || '提交失败') }
+  } catch (e) { showToast(e?.message || '提交失败') }
   finally { qaSubmitting.value = false }
 }
 
@@ -371,7 +381,7 @@ const onSkuConfirm = async () => {
 
 // 联系客服：跳到默认旗舰店，携带当前商品上下文
 const contactShop = () => {
-  if (!user.isLogin) {
+  if (!user.isUser) {
     showToast('请先登录后再联系客服')
     router.push('/login')
     return

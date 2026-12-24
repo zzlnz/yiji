@@ -1,10 +1,10 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getAfterSale } from '@/api/shop'
 import { formatPrice, afterSaleStatusText, afterSaleTypeText, formatTime } from '@/utils/format'
 import PageState from '@/components/PageState.vue'
-import { ImagePreview } from 'vant'
+import { showImagePreview } from 'vant'
 
 const route = useRoute()
 const router = useRouter()
@@ -53,9 +53,10 @@ const load = async () => {
     loading.value = false
   }
 }
-const preview = i => ImagePreview({ images: images.value, startPosition: i, zoom: true, closeable: true })
+const preview = i => showImagePreview({ images: images.value, startPosition: i, closeable: true })
 
 onMounted(load)
+watch(() => route.params.id, load)
 </script>
 
 <template>

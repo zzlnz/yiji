@@ -65,7 +65,7 @@ const loadList = async () => {
     state.list = data.list || []
     state.total = data.total || 0
   } catch (e) {
-    console.warn(e)
+    ElMessage.error(e.message || '加载日志失败')
   } finally { loading.value = false }
 }
 
@@ -107,7 +107,7 @@ onMounted(loadList)
       subtitle="谁在什么时候改了什么，按时间倒序留痕。"
     >
       <template #actions>
-        <el-button icon="Download" :loading="exporting" :disabled="!state.total || exporting" @click="onExport">导出全量 CSV</el-button>
+        <el-button :loading="exporting" :disabled="!state.total || exporting" @click="onExport">导出全量 CSV</el-button>
       </template>
     </AdminPageHeader>
 
@@ -197,7 +197,7 @@ onMounted(loadList)
           v-model:page-size="state.pageSize"
           :page-sizes="[10, 20, 50, 100]"
           @current-change="loadList"
-          @size-change="loadList"
+          @size-change="() => { state.page = 1; loadList() }"
         />
       </template>
     </AdminTableCard>

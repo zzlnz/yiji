@@ -18,9 +18,9 @@ const MINE_SELECT = `SELECT c.id, uc.id AS record_id, uc.status, uc.received_at,
   FROM user_coupon uc JOIN coupon c ON c.id = uc.coupon_id WHERE uc.user_id = ?`
 
 // 判断用户是否新人（无已支付订单）
-async function isNewUser(userId) {
-  const [[r]] = await pool.query(
-    `SELECT COUNT(*) c FROM orders WHERE user_id = ? AND status IN ('pending_shipment','pending_receipt','completed','pending_review')`,
+async function isNewUser(userId, db = pool) {
+  const [[r]] = await db.query(
+    `SELECT COUNT(*) c FROM orders WHERE user_id = ? AND status IN ('pending_receipt','pending_review','completed','after_sale')`,
     [userId]
   )
   return r.c === 0
@@ -48,6 +48,13 @@ router.get('/available', async (req, res, next) => {
       .split(',')
       .map(Number)
       .filter(Boolean)
+    let categoryAmounts = null
+    if (req.query.categoryAmounts) {
+      try {
+        const parsed = JSON.parse(String(req.query.categoryAmounts))
+        if (parsed && typeof parsed === 'object') categoryAmounts = parsed
+      } catch { categoryAmounts = null }
+    }
     const [rows] = await pool.query(
       `${MINE_SELECT} AND uc.status = 'unused' AND uc.expire_at >= NOW() ORDER BY c.amount DESC`,
       [req.user.id]
@@ -58,7 +65,15 @@ router.get('/available', async (req, res, next) => {
     for (const cid of needed) descMap[cid] = new Set(await getDescendantIds(cid))
     const avail = rows.filter(c => {
       if (c.type === 'category' && c.category_id) {
-        const hit = categoryIds.some(id => descMap[c.category_id].has(id))
+        const desc = descMap[c.category_id]
+        if (categoryAmounts) {
+          let catSum = 0
+          for (const [k, v] of Object.entries(categoryAmounts)) {
+            if (desc.has(Number(k))) catSum += Number(v) || 0
+          }
+          return catSum > 0 && catSum >= Number(c.min_amount)
+        }
+        const hit = categoryIds.some(id => desc.has(id))
         return hit && amount >= Number(c.min_amount)
       }
       return amount >= Number(c.min_amount)
@@ -95,33 +110,46 @@ router.get('/center', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-// 领券：校验启用/总量/每人限领/新人券，领取后 received_count +1
+// 领券：校验启用/免费/总量/每人限领/新人券，事务内领取并 received_count +1
 router.post('/receive', async (req, res, next) => {
+  const conn = await pool.getConnection()
+  const abort = async (msg, code = 400) => {
+    await conn.rollback().catch(() => {})
+    return fail(res, msg, code)
+  }
   try {
     const couponId = Number(req.body?.couponId)
     if (!couponId) return fail(res, '参数错误')
-    const [coupons] = await pool.query('SELECT * FROM coupon WHERE id = ?', [couponId])
-    if (!coupons.length) return fail(res, '优惠券不存在', 404)
+    await conn.beginTransaction()
+    const [coupons] = await conn.query('SELECT * FROM coupon WHERE id = ? FOR UPDATE', [couponId])
+    if (!coupons.length) return abort('优惠券不存在', 404)
     const c = coupons[0]
-    if (c.status !== 1) return fail(res, '优惠券已停用')
-    if (c.total_count > 0 && c.received_count >= c.total_count) return fail(res, '优惠券已被领完')
-    const [[heldRow]] = await pool.query(
+    if (c.status !== 1) return abort('优惠券已停用')
+    if (Number(c.points_cost) > 0) return abort('该优惠券需使用积分兑换')
+    if (c.total_count > 0 && c.received_count >= c.total_count) return abort('优惠券已被领完')
+    const [[heldRow]] = await conn.query(
       'SELECT COUNT(*) c FROM user_coupon WHERE user_id = ? AND coupon_id = ?',
       [req.user.id, couponId]
     )
     if (c.per_user_limit > 0 && heldRow.c >= c.per_user_limit) {
-      return fail(res, `每人限领 ${c.per_user_limit} 张`)
+      return abort(`每人限领 ${c.per_user_limit} 张`)
     }
-    if (c.type === 'new_user' && !(await isNewUser(req.user.id))) {
-      return fail(res, '该优惠券仅限新人领取')
+    if (c.type === 'new_user' && !(await isNewUser(req.user.id, conn))) {
+      return abort('该优惠券仅限新人领取')
     }
-    const [result] = await pool.query(
+    const [result] = await conn.query(
       'INSERT INTO user_coupon (user_id, coupon_id, expire_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? DAY))',
       [req.user.id, couponId, c.valid_days]
     )
-    await pool.query('UPDATE coupon SET received_count = received_count + 1 WHERE id = ?', [couponId])
+    await conn.query('UPDATE coupon SET received_count = received_count + 1 WHERE id = ?', [couponId])
+    await conn.commit()
     ok(res, { id: result.insertId })
-  } catch (e) { next(e) }
+  } catch (e) {
+    await conn.rollback().catch(() => {})
+    next(e)
+  } finally {
+    conn.release()
+  }
 })
 
 export default router

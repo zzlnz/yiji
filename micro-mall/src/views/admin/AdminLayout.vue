@@ -35,6 +35,7 @@ watch(
   { immediate: true }
 )
 // 客服未读消息角标（仅 admin/service 查询，其他角色 403）
+const unreadChat = ref(0)
 const canSeeChat = computed(() => ['admin', 'service'].includes(currentRole.value))
 const loadUnread = async () => {
   if (!canSeeChat.value) return
@@ -54,7 +55,10 @@ const onResize = () => {
 }
 onMounted(() => {
   window.addEventListener('resize', onResize)
-  if (canSeeChat.value) unreadTimer = setInterval(loadUnread, 30000)
+  if (canSeeChat.value) {
+    loadUnread()
+    unreadTimer = setInterval(loadUnread, 30000)
+  }
 })
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
@@ -119,7 +123,6 @@ const onCommand = cmd => {
             </el-avatar>
             {{ user.userInfo?.nickname || user.userInfo?.username || '管理员' }}
             <span class="caret">▾</span>
-        <MusicToggle />
           </button>
           <template #dropdown>
             <el-dropdown-menu>
@@ -138,6 +141,7 @@ const onCommand = cmd => {
         </router-view>
       </el-main>
     </el-container>
+    <MusicToggle />
   </el-container>
 </template>
 

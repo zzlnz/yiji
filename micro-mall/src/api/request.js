@@ -25,20 +25,23 @@ const clearSession = () => {
 }
 
 const tryRefresh = async () => {
-  const rt = localStorage.getItem('refreshToken')
-  if (!rt) return false
   try {
+    const rt = localStorage.getItem('refreshToken')
+    if (!rt) throw new Error('missing refresh token')
     const { data } = await axios.post('/api/auth/refresh', { refreshToken: rt })
     if (data.code === 0) {
       localStorage.setItem('token', data.data.token)
       localStorage.setItem('refreshToken', data.data.refreshToken)
-      pendingQueue.forEach(cb => cb())
+      const q = pendingQueue
       pendingQueue = []
+      q.forEach(item => item.resolve())
       return true
     }
     throw new Error('refresh failed')
-  } catch {
+  } catch (e) {
+    const q = pendingQueue
     pendingQueue = []
+    q.forEach(item => item.reject(new Error('登录已过期，请重新登录')))
     clearSession()
     return false
   } finally {
@@ -69,14 +72,22 @@ request.interceptors.response.use(
         const ok = await tryRefresh()
         if (!ok) return Promise.reject(new Error('登录已过期，请重新登录'))
       } else {
-        await new Promise(resolve => pendingQueue.push(resolve))
+        await new Promise((resolve, reject) => pendingQueue.push({ resolve, reject }))
       }
       original._retried = true
       original.headers.Authorization = `Bearer ${localStorage.getItem('token')}`
       return request(original)
     }
     if (err.response?.status === 401) clearSession()
-    return Promise.reject(new Error(err.response?.data?.message || '网络错误，请稍后重试'))
+    let message = err.response?.data?.message
+    if (!message && err.response?.data instanceof Blob) {
+      try {
+        const text = await err.response.data.text()
+        const json = JSON.parse(text)
+        message = json?.message
+      } catch { /* 非 JSON Blob */ }
+    }
+    return Promise.reject(new Error(message || '网络错误，请稍后重试'))
   }
 )
 

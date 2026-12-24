@@ -24,7 +24,7 @@ const ROOTS = [
 const ok = (res, data) => res.json({ code: 0, message: 'ok', data })
 const fail = (res, message, status = 400) => res.status(status).json({ code: status, message })
 
-const readUInt24BE = (buf, offset) => (buf[offset] << 16) | (buf[offset + 1] << 8) | buf[offset + 2]
+const readUInt24LE = (buf, offset) => buf[offset] | (buf[offset + 1] << 8) | (buf[offset + 2] << 16)
 
 const imageSize = buf => {
   if (!buf || buf.length < 12) return { width: 0, height: 0 }
@@ -53,7 +53,7 @@ const imageSize = buf => {
   // WebP
   if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') {
     const type = buf.toString('ascii', 12, 16)
-    if (type === 'VP8X') return { width: readUInt24BE(buf, 24) + 1, height: readUInt24BE(buf, 27) + 1 }
+    if (type === 'VP8X' && buf.length >= 30) return { width: readUInt24LE(buf, 24) + 1, height: readUInt24LE(buf, 27) + 1 }
     if (type === 'VP8 ' && buf.length >= 30) {
       return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff }
     }
@@ -164,10 +164,19 @@ router.post('/check', async (req, res, next) => {
       const url = String(raw || '')
       const root = ROOTS.find(r => url === r.prefix || url.startsWith(`${r.prefix}/`))
       if (!root) { missing.push(url); continue }
-      const rel = decodeURIComponent(url.slice(root.prefix.length).replace(/^\/+/, ''))
+      let rel
+      try {
+        rel = decodeURIComponent(url.slice(root.prefix.length).replace(/^\/+/, ''))
+      } catch {
+        missing.push(url); continue
+      }
+      if (!rel) { missing.push(url); continue }
       const full = path.resolve(root.dir, rel)
-      if (!full.startsWith(`${root.dir}${path.sep}`) && full !== root.dir) { missing.push(url); continue }
-      try { await fsp.access(full) } catch { missing.push(url) }
+      if (!full.startsWith(`${root.dir}${path.sep}`)) { missing.push(url); continue }
+      try {
+        const st = await fsp.stat(full)
+        if (!st.isFile()) missing.push(url)
+      } catch { missing.push(url) }
     }
     ok(res, { missing })
   } catch (e) { next(e) }

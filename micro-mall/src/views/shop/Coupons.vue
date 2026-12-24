@@ -54,7 +54,7 @@ const dateOnly = t => formatDate(t)
     <PageState v-else-if="!filtered.length" scene="coupons" :description="`暂无${tabs[active].label}的优惠券`" />
 
     <div v-else class="list stagger">
-      <div v-for="(c, i) in filtered" :key="c.id" class="coupon ed-ticket" :class="c.status" :style="{ '--i': i }">
+      <div v-for="(c, i) in filtered" :key="c.record_id" class="coupon ed-ticket" :class="c.status" :style="{ '--i': i }">
         <div class="left">
           <div v-if="c.type === 'discount'" class="amount">{{ (Number(c.discount) * 10).toFixed(1) }}<span class="symbol">折</span></div>
           <div v-else class="amount"><span class="symbol">¥</span>{{ Number(c.amount) }}</div>

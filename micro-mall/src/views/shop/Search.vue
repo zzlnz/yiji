@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getProducts } from '@/api/shop'
 import { formatPrice } from '@/utils/format'
@@ -168,6 +168,7 @@ onMounted(async () => {
     // 热词/推荐为辅助内容，失败静默
   }
 })
+onBeforeUnmount(() => { clearTimeout(suggestTimer) })
 </script>
 
 <template>

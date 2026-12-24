@@ -25,7 +25,7 @@ const SELECT = `SELECT s.id, s.product_id, s.seckill_price, s.original_price, s.
   s.limit_per_user, s.start_time, s.end_time, s.sort,
   p.name AS product_name, p.image AS product_image, p.price AS product_price
   FROM seckill s JOIN product p ON p.id = s.product_id
-  WHERE s.status = 1`
+  WHERE s.status = 1 AND p.is_on_sale = 1`
 
 // 秒杀活动列表（公开）：进行中 / 即将开始 / 已结束，前端按状态分 tab
 router.get('/', async (req, res, next) => {
@@ -37,10 +37,14 @@ router.get('/', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-// 某商品当前进行中的秒杀活动（商品详情页用）
+// 某商品当前进行中的秒杀活动（优先进行中，其次即将开始，最后已结束）
 router.get('/product/:productId', async (req, res, next) => {
   try {
-    const [rows] = await pool.query(`${SELECT} AND s.product_id = ? ORDER BY s.sort DESC, s.id DESC LIMIT 1`, [req.params.productId])
+    const [rows] = await pool.query(
+      `${SELECT} AND s.product_id = ?
+       ORDER BY CASE WHEN NOW() BETWEEN s.start_time AND s.end_time THEN 0 WHEN NOW() < s.start_time THEN 1 ELSE 2 END, s.sort DESC, s.id DESC LIMIT 1`,
+      [req.params.productId]
+    )
     if (!rows.length) return ok(res, null)
     ok(res, decorate(rows[0], Date.now()))
   } catch (e) { next(e) }

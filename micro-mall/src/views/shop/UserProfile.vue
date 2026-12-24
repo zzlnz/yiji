@@ -113,7 +113,7 @@ const onPwdSave = async () => {
         <van-loading v-if="uploading" size="14" />
         <span v-else>点击更换头像</span>
       </div>
-      <input ref="fileRef" type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden />
+      <input ref="fileRef" type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden @change="onFile" />
     </div>
 
     <van-form @submit="onSave">

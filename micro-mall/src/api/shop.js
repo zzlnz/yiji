@@ -54,8 +54,14 @@ export const setDefaultAddress = id => request.put(`/addresses/${id}/default`)
 
 // 优惠券
 export const getMyCoupons = params => request.get('/coupons/mine', { params })
-export const getAvailableCoupons = (amount, categoryIds) =>
-  request.get('/coupons/available', { params: { amount, categoryIds: categoryIds?.join(',') } })
+export const getAvailableCoupons = (amount, categoryIds, categoryAmounts) =>
+  request.get('/coupons/available', {
+    params: {
+      amount,
+      categoryIds: categoryIds?.join(','),
+      ...(categoryAmounts ? { categoryAmounts: JSON.stringify(categoryAmounts) } : {})
+    }
+  })
 export const getCouponCenter = () => request.get('/coupons/center')
 
 // 秒杀

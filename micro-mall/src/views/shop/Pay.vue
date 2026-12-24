@@ -50,6 +50,8 @@ const startCountdown = () => {
   timer = setInterval(tick, 1000)
 }
 
+let payTimer = null
+let redirectTimer = null
 const doPay = async () => {
   if (paying.value) return
   paying.value = true
@@ -63,7 +65,7 @@ const doPay = async () => {
     phase.value = 'success'
     hapticHeavy()
     showSuccessToast('支付成功')
-    setTimeout(() => router.replace(`/order/${order.value.id}`), 1100)
+    redirectTimer = setTimeout(() => router.replace(`/order/${order.value.id}`), 1100)
   } catch (e) {
     phase.value = 'idle'
     showCashier.value = false
@@ -77,13 +79,14 @@ const doPay = async () => {
 }
 
 const onPayClick = async () => {
+  if (paying.value || phase.value === 'processing') return
   if (selected.value === 'cod') {
     try {
       await showConfirmDialog({ title: '货到付款', message: '选择货到付款后，订单将直接发货，收货时支付给快递员，确认吗？' })
     } catch { return }
     showCashier.value = true
     phase.value = 'processing'
-    setTimeout(doPay, 600)
+    payTimer = setTimeout(doPay, 600)
     return
   }
   if (balanceInsufficient.value) {
@@ -93,7 +96,7 @@ const onPayClick = async () => {
   showCashier.value = true
   phase.value = 'processing'
   // 模拟收银台处理动画，1.2s 后调用支付
-  setTimeout(doPay, 1200)
+  payTimer = setTimeout(doPay, 1200)
 }
 
 onMounted(async () => {
@@ -108,7 +111,11 @@ onMounted(async () => {
     loading.value = false
   }
 })
-onBeforeUnmount(() => { if (timer) clearInterval(timer) })
+onBeforeUnmount(() => {
+  if (timer) clearInterval(timer)
+  if (payTimer) clearTimeout(payTimer)
+  if (redirectTimer) clearTimeout(redirectTimer)
+})
 </script>
 
 <template>
