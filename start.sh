@@ -7,14 +7,28 @@
 set -e
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-SERVER_DIR="$ROOT/server"
-CLIENT_DIR="$ROOT/micro-mall"
+SERVER_DIR="$ROOT/backend"
+CLIENT_DIR="$ROOT/frontend"
 RUNTIME_DIR="$ROOT/.runtime"
 SERVER_LOG="$RUNTIME_DIR/server.log"
 VITE_LOG="$RUNTIME_DIR/vite.log"
 SERVER_PID="$RUNTIME_DIR/server.pid"
 VITE_PID="$RUNTIME_DIR/vite.pid"
 mkdir -p "$RUNTIME_DIR"
+
+# 自动加载 backend/.env（如果存在）
+if [ -f "$SERVER_DIR/.env" ]; then
+  set -a
+  # shellcheck disable=SC1090
+  source "$SERVER_DIR/.env"
+  set +a
+fi
+
+PORT="${PORT:-3030}"
+DB_HOST="${DB_HOST:-127.0.0.1}"
+DB_PORT="${DB_PORT:-3306}"
+DB_USER="${DB_USER:-root}"
+DB_NAME="${DB_NAME:-micro_mall}"
 
 # ---------- 颜色 ----------
 GREEN='\033[0;32m'
@@ -93,14 +107,19 @@ check_db() {
     MYSQL_BIN="/opt/homebrew/opt/mysql@8.4/bin/mysql"
   fi
   if ! command -v "$MYSQL_BIN" &>/dev/null && [ ! -x "$MYSQL_BIN" ]; then
-    warn "未找到 mysql 客户端，请确认 MySQL 已安装并启动（库名 micro_mall，账号 root/123456）"
+    warn "未找到 mysql 客户端，请确认 MySQL 已安装并启动（可通过 backend/.env 配置连接参数）"
     return
   fi
-  if "$MYSQL_BIN" -uroot -p123456 -e "USE micro_mall;" &>/dev/null; then
-    local cnt=$("$MYSQL_BIN" -uroot -p123456 -N -e "SELECT COUNT(*) FROM micro_mall.product;" 2>/dev/null)
-    log "MySQL 连接正常，micro_mall 商品数 ${cnt:-?}"
+  if [ -z "${DB_PASSWORD:-}" ]; then
+    warn "未检测到 DB_PASSWORD 环境变量，跳过脚本侧 MySQL 连通性探活（请先参考 backend/.env.example 创建 backend/.env）"
+    return
+  fi
+  if MYSQL_PWD="$DB_PASSWORD" "$MYSQL_BIN" -h"$DB_HOST" -P"$DB_PORT" -u"$DB_USER" -e "USE \`$DB_NAME\`;" &>/dev/null; then
+    local cnt
+    cnt=$(MYSQL_PWD="$DB_PASSWORD" "$MYSQL_BIN" -h"$DB_HOST" -P"$DB_PORT" -u"$DB_USER" -N -e "SELECT COUNT(*) FROM \`$DB_NAME\`.product;" 2>/dev/null)
+    log "MySQL 连接正常，${DB_NAME} 商品数 ${cnt:-?}"
   else
-    warn "无法连接 MySQL(micro_mall)。请先启动 MySQL 并导入数据：mysql --default-character-set=utf8mb4 -uroot -p123456 < server/sql/micro_mall-current.sql"
+    warn "无法连接 MySQL(${DB_NAME})。请先启动 MySQL 并导入初始化脚本：mysql --default-character-set=utf8mb4 -u$DB_USER -p < backend/sql/seed.example.sql"
   fi
 }
 
@@ -187,14 +206,10 @@ banner() {
  前端 (Vite)  : http://localhost:6100
  后台管理      : http://localhost:6100/admin/login
  后端 (API)   : http://localhost:3030/api
- 数据库       : MySQL micro_mall (root/123456)
+ 数据库       : MySQL (配置见 backend/.env)
 
- 测试账号:
-   admin   / 123456  超级管理员
-   operator/ 123456  运营
-   service / 123456  客服
-   readonly/ 123456  只读
-   test    / 123456  买家
+ 说明:
+   首次启动请先复制 backend/.env.example 为 backend/.env 并导入 backend/sql/seed.example.sql
 
  管理命令:
    ./start.sh stop     停止
