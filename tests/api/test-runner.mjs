@@ -2,8 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../artifacts/test-results/test-results.json')
-const API='http://localhost:3000'
+const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.runtime/test-results/test-results.json')
+const API = process.env.API_BASE || 'http://localhost:3030'
 const results=[]
 const req=async(method,path,body,token)=>{
   const h={'Content-Type':'application/json'};if(token)h.Authorization='Bearer '+token

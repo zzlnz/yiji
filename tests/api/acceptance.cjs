@@ -4,7 +4,7 @@
  * 覆盖：认证/权限/核心业务/边缘接口/性能计时/边界条件
  */
 const http = require('http');
-const BASE = 'http://localhost:3000';
+const BASE = process.env.API_BASE || 'http://localhost:3030';
 
 function req(method, path, data, token) {
   return new Promise((resolve, reject) => {

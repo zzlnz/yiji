@@ -8,7 +8,7 @@ import { config } from '../../src/config.js'
 import { PRODUCTS, buildSkus } from './fashion-seed.mjs'
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
-const IMAGE_ROOT = path.resolve(SCRIPT_DIR, '../../../micro-mall/public')
+const IMAGE_ROOT = path.resolve(SCRIPT_DIR, '../../../frontend/public')
 const localPath = url => path.join(IMAGE_ROOT, url.replace(/^\//, ''))
 
 const allSkus = buildSkus()

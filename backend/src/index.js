@@ -25,7 +25,7 @@ import notificationsRouter from './routes/notifications.js'
 import mediaRouter from './routes/media.js'
 
 const app = express()
-app.use(cors())
+app.use(cors(config.corsOrigin ? { origin: config.corsOrigin } : undefined))
 app.use(express.json())
 
 // 用户访问次数统计（后台首页图表数据源）
@@ -543,12 +543,12 @@ app.use('/uploads', express.static(config.uploadRoot))
 
 // ===== 前后端合并：serve 前端 dist =====
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-// 找前端静态目录：开发模式下是项目根的 micro-mall/dist，部署模式下前端直接在 cwd
+// 找前端静态目录：开发模式下是项目根的 frontend/dist，部署模式下前端直接在 cwd
 const candidateDirs = [
   path.resolve(process.cwd(), 'public'),                // 部署：dist/public 存放前端构建产物
-  path.resolve(__dirname, '../../micro-mall/dist'),     // 开发：server/src → micro-mall/dist
-  path.resolve(__dirname, '../../micro-mall-dist'),     // 旧部署：server/src → micro-mall-dist
-  path.resolve(process.cwd(), 'micro-mall-dist'),       // 旧部署：cwd/micro-mall-dist
+  path.resolve(__dirname, '../../frontend/dist'),       // 开发：backend/src → frontend/dist
+  path.resolve(__dirname, '../../micro-mall/dist'),     // 兼容旧目录名
+  path.resolve(process.cwd(), 'frontend-dist'),         // 部署：cwd/frontend-dist
 ].filter(d => fs.existsSync(d) && fs.existsSync(path.join(d, 'index.html')))
 const distDir = candidateDirs.find(d => fs.existsSync(d))
 if (distDir) {

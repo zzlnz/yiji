@@ -1,19 +1,21 @@
 import puppeteer from 'puppeteer-core'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
-const OUT = fileURLToPath(new URL('../../artifacts/test-results', import.meta.url))
+const OUT = fileURLToPath(new URL('../../.runtime/test-results', import.meta.url))
 fs.mkdirSync(OUT, { recursive: true })
-const API='http://localhost:3000'
+const API = process.env.API_BASE || 'http://localhost:3030'
+const WEB = process.env.WEB_BASE || 'http://localhost:6100'
+const CHROME_PATH = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 async function login(u,p){const r=await fetch(API+'/api/auth/user/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p})});return (await r.json()).data}
 const sess=await login('test','123456')
-const b=await puppeteer.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:'new',args:['--no-sandbox','--hide-scrollbars']})
+const b=await puppeteer.launch({executablePath:CHROME_PATH,headless:'new',args:['--no-sandbox','--hide-scrollbars']})
 const p=await b.newPage(); await p.setViewport({width:390,height:844,deviceScaleFactor:2,isMobile:true,hasTouch:true})
 const errs=[]; p.on('pageerror',e=>errs.push(e.message))
 await p.evaluateOnNewDocument(s=>{localStorage.setItem('token',s.token);localStorage.setItem('userInfo',JSON.stringify(s.userInfo));localStorage.setItem('refreshToken',s.refreshToken)},sess)
 const clickText=async(sel,txt)=>{const els=await p.$$(sel);for(const el of els){const t=await el.evaluate(e=>e.textContent.trim());if(t.includes(txt)){await el.click();return true}}return false}
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
 // 1 详情页选色选码加购
-await p.goto('http://localhost:5173/product/1',{waitUntil:'networkidle0',timeout:60000}); await wait(1500)
+await p.goto(`${WEB}/product/1`,{waitUntil:'networkidle0',timeout:60000}); await wait(1500)
 await clickText('.van-action-bar-button','加入购物车'); await wait(800)
 await clickText('.spec-tag','米白'); await wait(300)
 await clickText('.spec-tag','M'); await wait(300)
@@ -21,7 +23,7 @@ await p.screenshot({path:`${OUT}/flow-1-sku.png`});
 await clickText('.sku-actions .van-button','加入购物车'); await wait(1200)
 console.log('加购 toast:', await p.evaluate(()=>document.querySelector('.van-toast')?.textContent||'none'))
 // 2 购物车
-await p.goto('http://localhost:5173/cart',{waitUntil:'networkidle0',timeout:60000}); await wait(1500)
+await p.goto(`${WEB}/cart`,{waitUntil:'networkidle0',timeout:60000}); await wait(1500)
 await p.screenshot({path:`${OUT}/flow-2-cart.png`})
 const cartCount=await p.evaluate(()=>document.querySelectorAll('.cart-item').length)
 console.log('购物车条目:',cartCount)

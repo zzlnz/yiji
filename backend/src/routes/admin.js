@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import bcrypt from 'bcryptjs'
 import { pool } from '../db.js'
+import { config } from '../config.js'
 import { authRequired, requireRole } from '../middleware/auth.js'
 import { parseSpecGroups } from '../utils/sku.js'
 import { changePoints, changeBalance } from '../utils/wallet.js'
@@ -1145,11 +1146,11 @@ router.post('/users/:id/status', requireRole(['admin', 'operator']), async (req,
   } catch (e) { next(e) }
 })
 
-// 重置密码（模拟：重置为默认密码 123456）
+// 重置密码（默认口令通过 DEFAULT_RESET_PASSWORD 环境变量配置）
 router.post('/users/:id/reset-password', requireRole(['admin', 'operator']), async (req, res, next) => {
   try {
     const id = Number(req.params.id)
-    const DEFAULT = '123456'
+    const DEFAULT = config.defaultResetPassword
     const [r] = await pool.query('UPDATE user SET password_hash = ? WHERE id = ?', [bcrypt.hashSync(DEFAULT, 10), id])
     if (!r.affectedRows) return fail(res, '用户不存在', 404)
     ok(res, { password: DEFAULT })

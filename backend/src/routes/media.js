@@ -8,10 +8,10 @@ import { authRequired, requireRole } from '../middleware/auth.js'
 
 const router = Router()
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-// 部署产物中静态图在 dist/public，本地开发在 micro-mall/public
+// 部署产物中静态图在 dist/public，本地开发在 frontend/public
 const FASHION_ROOT_CANDIDATES = [
   path.resolve(process.cwd(), 'public/images/fashion'),
-  path.resolve(__dirname, '../../../micro-mall/public/images/fashion')
+  path.resolve(__dirname, '../../../frontend/public/images/fashion')
 ]
 const FASHION_ROOT = FASHION_ROOT_CANDIDATES.find(dir => fs.existsSync(dir)) || FASHION_ROOT_CANDIDATES[1]
 
